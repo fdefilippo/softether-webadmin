@@ -140,7 +140,8 @@ func StartVPNServer(t *testing.T) (apiURL string, stop func()) {
 
 // StartVPNServerArgs is StartVPNServer with extra arguments of "run", for a
 // test that needs permissions the default container lacks (the Local Bridge:
-// --cap-add NET_RAW,NET_ADMIN --device /dev/net/tun).
+// --cap-add NET_RAW --cap-add NET_ADMIN --device /dev/net/tun; one capability per
+// flag, because Docker does not take a list).
 func StartVPNServerArgs(t *testing.T, args ...string) (apiURL string, stop func()) {
 	t.Helper()
 	srv, stop := startContainer(t, engine(t), args...)

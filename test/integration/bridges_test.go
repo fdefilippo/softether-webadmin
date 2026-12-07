@@ -179,7 +179,7 @@ func (b bridgesT) remove(hub, dev string, tap bool, confirm bool) *httptest.Resp
 // runs with the permissions the Local Bridge needs: NET_RAW alone is not
 // enough (spec 3.15, 3.17), the TAP interface needs NET_ADMIN and /dev/net/tun.
 func TestRealBridges(t *testing.T) {
-	apiURL, _ := StartVPNServerArgs(t, "--cap-add", "NET_RAW,NET_ADMIN", "--device", "/dev/net/tun")
+	apiURL, _ := StartVPNServerArgs(t, "--cap-add", "NET_RAW", "--cap-add", "NET_ADMIN", "--device", "/dev/net/tun")
 	d := newDaemon(t, apiURL)
 	if st := d.probe(); st != softether.StateEmptyPassword {
 		t.Fatalf("initial probe = %v", st)
@@ -381,7 +381,8 @@ func TestRealBridges(t *testing.T) {
 // lacks the permissions: it answers 84 (not supported), and the page says so
 // and writes nothing.
 func TestRealBridgesUnsupported(t *testing.T) {
-	apiURL, _ := StartVPNServer(t)
+	// Docker grants NET_RAW by default, podman does not: drop it explicitly.
+	apiURL, _ := StartVPNServerArgs(t, "--cap-drop", "NET_RAW")
 	d := newDaemon(t, apiURL)
 	if st := d.probe(); st != softether.StateEmptyPassword {
 		t.Fatalf("initial probe = %v", st)
