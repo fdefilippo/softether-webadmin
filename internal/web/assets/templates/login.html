@@ -1,0 +1,23 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+<section class="card"><div class="card-body">
+<h1>{{$.T "login.title"}}</h1>
+<form method="post" action="/login" class="form">
+  {{with .Data.Notice}}{{if $.Data.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}{{else}}<div class="alert ok" role="status">{{icon "check"}}{{end}}<div><p>{{$.T .}}</p></div></div>{{end}}
+  {{with .Data.Error}}<div class="alert danger" role="alert">{{icon "x"}}<div><p>{{$.T .}}</p></div></div>{{end}}
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <div class="field">
+    <label for="hub">{{$.T "login.hub"}}</label>
+    <input class="input" id="hub" type="text" name="hub" value="{{.Data.Hub}}" autocomplete="username" autocapitalize="none" spellcheck="false" aria-describedby="hub-h{{if .Data.HubNote}} hub-e{{end}}">
+    <span class="hint" id="hub-h">{{$.T "login.hub_help"}}</span>
+    {{with .Data.HubNote}}<span class="err" id="hub-e">{{$.T .}}</span>{{end}}
+  </div>
+  <div class="field">
+    <label for="password">{{$.T "login.password"}}</label>
+    <input class="input" id="password" type="password" name="password" required autocomplete="current-password" autofocus>
+  </div>
+  <button class="btn primary" type="submit">{{$.T "login.submit"}}</button>
+</form>
+</div></section>
+{{end}}

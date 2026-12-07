@@ -1,0 +1,30 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{if eq .Data.State "password-set"}}
+<div id="status" role="status">
+  <div class="alert ok">{{icon "check"}}<div>
+    <p>{{$.T "status.password_set"}}</p>
+    <div class="actions"><a class="btn" href="/login">{{$.T "status.login"}}</a></div>
+  </div></div>
+</div>
+{{else if eq .Data.State "empty-password"}}
+<div id="status" role="status">
+  <div class="alert danger">{{icon "x"}}<div>
+    <p>{{$.T "status.empty_password"}}</p>
+    <div class="actions"><a class="btn" href="/setup">{{$.T "status.back_to_setup"}}</a></div>
+  </div></div>
+</div>
+{{else if eq .Data.State "cert-mismatch"}}
+<div id="status" role="status">
+  <div class="alert danger">{{icon "warn"}}<div>
+    <p>{{$.T "status.cert_mismatch"}}</p>
+    <div class="actions"><a class="btn" href="/certmismatch">{{$.T "status.details"}}</a></div>
+  </div></div>
+</div>
+{{else}}
+<div id="status" hx-get="/status" hx-trigger="every 3s" hx-swap="outerHTML" role="status">
+  <div class="alert danger">{{icon "unplug"}}<div><p>{{$.T "status.unreachable"}}</p></div></div>
+</div>
+{{end}}
+{{end}}

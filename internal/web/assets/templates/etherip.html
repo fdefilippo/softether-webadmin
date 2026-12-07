@@ -1,0 +1,34 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  <p class="breadcrumb">{{.T "nav.group.server"}} / <a href="/server/protocols">{{.T "nav.protocols"}}</a> / {{.T "protocols.etherip_ids"}}</p>
+  <h1>{{.T "etherip.title"}}</h1>
+  <p>{{.T "etherip.lead"}}</p>
+</div></div>
+<div class="stack">
+{{with $d.Notice}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}
+{{with $d.Error}}<div class="alert danger" role="alert">{{icon "x"}}<div><p>{{.}}</p></div></div>{{end}}
+<section class="card">
+<div class="card-body flush"><div class="table-wrap"><table class="data"><caption class="sr-only">{{.T "etherip.title"}}</caption><thead><tr><th scope="col">{{.T "etherip.id"}}</th><th scope="col">{{.T "etherip.hub"}}</th><th scope="col">{{.T "etherip.user"}}</th><th scope="col">{{.T "etherip.actions"}}</th></tr></thead><tbody>
+{{range $d.Rows}}<tr><td><strong class="mono">{{.ID}}</strong></td><td>{{.Hub}}</td><td>{{.User}}</td><td class="act"><div class="actions"><form method="post" action="/server/protocols/etherip/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"><button class="btn link danger-text sm">{{$.T "etherip.delete"}}</button></form></div></td></tr>{{else}}<tr><td colspan="4">{{.T "etherip.empty"}}</td></tr>{{end}}</tbody></table></div></div>
+</section>
+<section class="card">
+<div class="card-head"><div><h2>{{.T "etherip.add_title"}}</h2></div></div>
+{{if $d.Hubs}}<form method="post" action="/server/protocols/etherip/add">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<div class="card-body"><div class="form">
+<div class="field"><label for="id">{{.T "etherip.id"}}</label><input class="input mono" id="id" name="id" value="{{index $d.Input "id"}}" required maxlength="511"{{with index $d.Errors "id"}} aria-invalid="true" aria-describedby="id-e" autofocus{{else}} aria-describedby="id-h"{{end}}><span class="hint" id="id-h">{{.T "etherip.id_hint"}}</span>{{with index $d.Errors "id"}}<span class="err" id="id-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="hub">{{.T "etherip.hub"}}</label><select class="input" id="hub" name="hub"{{with index $d.Errors "hub"}} aria-invalid="true" aria-describedby="hub-e" autofocus{{end}}>{{$sel := index $d.Input "hub"}}{{range $d.Hubs}}<option value="{{.}}"{{if eq . $sel}} selected{{end}}>{{.}}</option>{{end}}</select>{{with index $d.Errors "hub"}}<span class="err" id="hub-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="user">{{.T "etherip.user"}}</label><input class="input" id="user" name="user" value="{{index $d.Input "user"}}" required maxlength="255"{{with index $d.Errors "user"}} aria-invalid="true" aria-describedby="user-e" autofocus{{end}}>{{with index $d.Errors "user"}}<span class="err" id="user-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="password">{{.T "etherip.password"}}</label><input class="input" id="password" name="password" type="password" value="" autocomplete="new-password" maxlength="255"{{with index $d.Errors "password"}} aria-invalid="true" aria-describedby="password-e" autofocus{{end}}>{{with index $d.Errors "password"}}<span class="err" id="password-e">{{.}}</span>{{end}}</div>
+</div></div>
+<div class="card-foot"><button class="btn primary">{{icon "plus"}}{{.T "etherip.add"}}</button></div>
+</form>{{else}}
+<div class="card-body"><p>{{.T "etherip.no_hubs"}}</p></div>
+<div class="card-foot"><a class="btn" href="/dashboard">{{.T "nav.overview"}}</a></div>
+{{end}}
+</section>
+</div>
+{{end}}

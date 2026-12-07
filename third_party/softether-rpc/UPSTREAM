@@ -1,0 +1,40 @@
+Repository: https://github.com/SoftEtherVPN/SoftEtherVPN
+Commit: 4db1b36b102e35e01369e02f46a4044a740deab4
+Path: developer_tools/vpnserver-jsonrpc-clients/vpnserver-jsonrpc-client-csharp/rpc-stubs/
+Copied: 2026-11-11
+License: Apache-2.0 (upstream headers retained; see repository LICENSE)
+Copyright: (c) 2014-2023 SoftEther VPN Project
+
+The two .cs files are exact upstream bytes, including UTF-8 BOM and line endings.
+SHA-256:
+0769167338019ebcd689ad8a596c26eb8bc32b7358a11d3309b5c46448fd64c8  VPNServerRpc.cs
+842407a93154146462e69287fe93053e163866bd842dfe0a80b826e773294579  VPNServerRpcTypes.cs
+
+Sources:
+https://raw.githubusercontent.com/SoftEtherVPN/SoftEtherVPN/4db1b36b102e35e01369e02f46a4044a740deab4/developer_tools/vpnserver-jsonrpc-clients/vpnserver-jsonrpc-client-csharp/rpc-stubs/VPNServerRpc.cs
+https://raw.githubusercontent.com/SoftEtherVPN/SoftEtherVPN/4db1b36b102e35e01369e02f46a4044a740deab4/developer_tools/vpnserver-jsonrpc-clients/vpnserver-jsonrpc-client-csharp/rpc-stubs/VPNServerRpcTypes.cs
+
+Generation scope: all 135 distinct RPC methods in these stubs, all 102 classes and
+16 enums, plus GetServerCipherList from the pinned Admin.c dispatcher. This is
+the documented stub surface, not a claim of complete AdminDispatch coverage.
+Generation uses these checked-in files only; no network or C# compiler is needed.
+
+Explicit Go naming correction (internal/rpcapi/gen/extra.json, go_names):
+VpnAdminOption (single option, VPNServerRpcTypes.cs:3366) and VpnRpcAdminOption
+(options list, :3387) both normalize to AdminOption. Preserve AdminOption for
+VpnAdminOption and name VpnRpcAdminOption RpcAdminOption. This is the only
+collision in the pinned type names. Unconfigured collisions remain errors;
+overrides must name an existing type and a valid, unique, unreserved Go name.
+
+Supplemental wire fields (extra.json records the rules as JSON string metadata):
+https://github.com/SoftEtherVPN/SoftEtherVPN/blob/4db1b36b102e35e01369e02f46a4044a740deab4/src/Cedar/Admin.c
+  :1512 GetServerCipherList uses RPC_STR (no input).
+  :14545-14569 In/OutRpcKeyPair use PackGet/AddInt("Flag1") and
+  PackGet/AddXList("Chain"). :9439-9444 define Flag1's returned meaning.
+https://github.com/SoftEtherVPN/SoftEtherVPN/blob/4db1b36b102e35e01369e02f46a4044a740deab4/src/Mayaqua/Pack.c
+  :960-987 PackAddXList emits certificates via PackAddBufEx; :1548 sets
+  JsonHint_IsArray. No group name is assigned here. :2077-2123 select _u32 for
+  VALUE_INT and _bin for VALUE_DATA. :2499-2521 serialize ungrouped arrays;
+  :1920-1934 encode each binary element as base64. Consequently Flag1_u32 is
+  uint32 and Chain_bin is [][]byte (an array of base64 strings, including for
+  one certificate), not an object array. No additional chain item type is needed.

@@ -1,0 +1,46 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+<div class="page-head"><div>
+  <p class="breadcrumb">{{.T "nav.group.server"}} / {{.T "nav.certificate"}}</p>
+  <h1>{{.T "cert.title"}}</h1>
+</div><div class="actions"><a class="btn" href="/server/certificate/download">{{icon "download"}}{{.T "cert.download"}}</a></div></div>
+<div class="stack">
+{{with .Data.Conflict}}<div class="alert danger" role="alert">{{icon "x"}}<div><p>{{.}}</p></div></div>{{end}}
+{{with .Data.Warning}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{end}}
+{{with .Data.Result}}{{if eq . "cert.applied"}}<div class="alert ok" role="status">{{icon "check"}}{{else if eq . "cert.uncertain"}}<div class="alert warn" role="status">{{icon "warn"}}{{else}}<div class="alert danger" role="alert">{{icon "x"}}{{end}}<div><p>{{$.T .}}</p>{{with $.Data.ResultDetail}}<p>{{.}}</p>{{end}}</div></div>{{end}}
+{{with .Data.Presented}}<div class="alert info">{{icon "info"}}<div><p>{{$.T "cert.presented"}} <code class="fp">{{.}}</code></p></div></div>{{end}}
+<section class="card"><div class="card-body"><dl class="kv">
+<dt>{{.T "cert.subject"}}</dt><dd>{{.Data.Summary.Subject}}</dd>
+<dt>{{.T "cert.issuer"}}</dt><dd>{{.Data.Summary.Issuer}}</dd>
+<dt>{{.T "cert.validity"}}</dt><dd>{{.Data.Summary.NotBeforeText}} – {{.Data.Summary.NotAfterText}}</dd>
+<dt>{{.T "cert.dns"}}</dt><dd>{{range .Data.Summary.DNSNames}}{{.}} {{end}}</dd>
+<dt>{{.T "cert.ips"}}</dt><dd>{{range .Data.Summary.IPs}}{{.}} {{end}}</dd>
+<dt>{{.T "cert.fingerprint"}}</dt><dd class="fp">{{.Data.Summary.SHA256}}</dd>
+<dt>{{.T "cert.self_signed"}}</dt><dd>{{if .Data.Summary.SelfSigned}}{{.T "cert.yes"}}{{else}}{{.T "cert.no"}}{{end}}</dd>
+</dl></div></section>
+<div class="grid-2">
+<section class="card">
+<div class="card-head"><div><h2>{{.T "cert.upload"}}</h2><p>{{.T "cert.upload_help"}}</p></div></div>
+<div class="card-body"><form class="form" method="post" action="/server/certificate/upload" enctype="multipart/form-data">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="orig_fp" value="{{.Data.Summary.SHA256}}">
+{{with .Data.UploadError}}<div class="alert danger" role="alert" id="upload-e">{{icon "x"}}<div><p>{{.}}</p></div></div>{{end}}
+<div class="field"><label for="cert">{{.T "cert.cert_file"}}</label><input class="input" id="cert" type="file" name="cert" accept=".pem,.crt,.cer" required{{if .Data.UploadError}} aria-describedby="upload-e" autofocus{{end}}></div>
+<div class="field"><label for="key">{{.T "cert.key_file"}}</label><input class="input" id="key" type="file" name="key" accept=".pem,.key" required></div>
+<label><input type="checkbox" name="confirm" value="yes" required> {{.T "cert.upload_confirm"}}</label>
+<div><button class="btn primary" type="submit">{{.T "cert.upload"}}</button></div>
+</form></div>
+</section>
+<section class="card">
+<div class="card-head"><div><h2>{{.T "cert.generate"}}</h2></div></div>
+<div class="card-body"><form class="form" method="post" action="/server/certificate/generate">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="orig_fp" value="{{.Data.Summary.SHA256}}">
+<div class="field"><label for="cn">{{.T "cert.cn"}}</label><input class="input" id="cn" name="cn" value="{{.Data.CN}}" required maxlength="253"{{if .Data.CNError}} aria-invalid="true" aria-describedby="cn-e" autofocus{{end}}>{{with .Data.CNError}}<span class="err" id="cn-e">{{.}}</span>{{end}}</div>
+<div><button class="btn" type="submit">{{.T "cert.generate"}}</button></div>
+</form></div>
+</section>
+</div>
+</div>
+{{end}}

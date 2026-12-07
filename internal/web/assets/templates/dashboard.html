@@ -1,0 +1,55 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+<div class="page-head"><div>
+  <p class="breadcrumb">{{$.T "nav.group.server"}} / {{$.T "nav.overview"}}</p>
+  <h1>{{$.T "dashboard.title"}}</h1>
+</div></div>
+<div class="stack">
+{{with .Data.Notice}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}
+
+{{with .AdminIP}}
+{{if .Unreadable}}
+<div class="alert warn" role="alert" id="adminip">{{icon "warn"}}<div><p>{{$.T "adminip.unreadable"}}</p></div></div>
+{{else if .Warn}}
+<div class="alert warn" role="alert" id="adminip">{{icon "warn"}}<div>
+  <h2>{{$.T "adminip.title"}}</h2>
+  {{if .Missing}}
+  <p>{{$.T "adminip.missing"}}</p>
+  {{else}}
+  <p>{{$.T "adminip.not_isolated"}}</p>
+  <ul>{{range .Offending}}<li><code>{{.}}</code></li>{{end}}</ul>
+  {{end}}
+  <form method="post" action="/adminip/restrict" class="stack">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <label><input type="checkbox" name="confirm" value="yes" required> {{$.T "adminip.confirm"}}</label>
+    <div><button type="submit" class="btn">{{$.T "adminip.restrict"}}</button></div>
+  </form>
+</div></div>
+{{end}}
+{{if .Ignored}}
+<div class="alert info" role="status">{{icon "info"}}<div>
+  <p>{{$.T "adminip.ignored"}}</p>
+  <ul>{{range .Ignored}}<li><code>{{.}}</code></li>{{end}}</ul>
+</div></div>
+{{end}}
+{{end}}
+
+<div class="grid">
+  <div class="card stat"><div class="label">{{$.T "dashboard.hubs"}}</div><div class="value">{{.Data.Status.NumHubTotal}}</div></div>
+  <div class="card stat"><div class="label">{{$.T "dashboard.sessions"}}</div><div class="value">{{.Data.Status.NumSessionsTotal}}</div></div>
+  <div class="card stat"><div class="label">{{$.T "dashboard.started"}}</div><div class="value text">{{.Data.Status.StartTime.UTC.Format "2006-01-02 15:04"}} UTC</div></div>
+</div>
+
+<section class="card">
+  <div class="card-head"><div><h2>{{$.T "dashboard.server"}}</h2></div></div>
+  <div class="card-body"><dl class="kv">
+    <dt>{{$.T "dashboard.product"}}</dt><dd>{{.Data.Info.ServerProductName}}</dd>
+    <dt>{{$.T "dashboard.version"}}</dt><dd>{{.Data.Info.ServerVersionString}}</dd>
+    <dt>{{$.T "dashboard.build"}}</dt><dd>{{.Data.Info.ServerBuildInfoString}}</dd>
+    <dt>{{$.T "dashboard.host"}}</dt><dd>{{.Data.Info.ServerHostName}}</dd>
+    <dt>{{$.T "dashboard.os"}}</dt><dd>{{.Data.Info.OsProductName}}</dd>
+  </dl></div>
+</section>
+</div>
+{{end}}

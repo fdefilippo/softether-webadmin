@@ -1,0 +1,10 @@
+repo https://github.com/bigskysoftware/htmx
+tag v4.0.2
+file dist/htmx.min.js
+sha256 fd25ba3fe5e44768756f23862a6daa4f928192199a121e825e882e719bc8aabd
+license 0BSD (see LICENSE, copied from the same tag)
+copied 2026-12-05
+source https://raw.githubusercontent.com/bigskysoftware/htmx/v4.0.2/dist/htmx.min.js
+
+The file internal/web/assets/static/htmx.min.js is the exact upstream bytes.
+internal/web TestHTMXPinned checks its SHA-256 and version string against this file.

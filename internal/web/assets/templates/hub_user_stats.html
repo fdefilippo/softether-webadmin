@@ -1,0 +1,27 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  {{template "hub-crumb" .}}
+  <h1><bdi>{{$d.User.Name}}</bdi></h1>
+  <p>{{.T "hubuser.lead"}}</p>
+</div><div class="actions"><a class="btn" href="{{$d.ListURL}}">{{.T "hubuser.back"}}</a></div></div>
+<div class="stack">
+{{template "tabs" .}}
+<section class="card">
+<div class="card-head"><div><h2>{{.T "hubuser.stats_title"}}</h2></div></div>
+<div class="card-body"><dl class="kv">
+<dt>{{.T "hub.st_created"}}</dt><dd class="nowrap">{{if $d.Created.IsZero}}{{.T "hub.never"}}{{else}}{{$d.Created.UTC.Format "2006-01-02 15:04:05"}} UTC{{end}}</dd>
+<dt>{{.T "hubuser.st_updated"}}</dt><dd class="nowrap">{{if $d.Updated.IsZero}}{{.T "hub.never"}}{{else}}{{$d.Updated.UTC.Format "2006-01-02 15:04:05"}} UTC{{end}}</dd>
+<dt>{{.T "hub.st_last_login"}}</dt><dd class="nowrap">{{if $d.LastLogin.IsZero}}{{.T "hub.never"}}{{else}}{{$d.LastLogin.UTC.Format "2006-01-02 15:04:05"}} UTC{{end}}</dd>
+<dt>{{.T "hub.st_logins"}}</dt><dd>{{$d.User.NumLogin}}</dd>
+</dl></div>
+</section>
+<section class="card">
+<div class="card-head"><div><h2>{{.T "hub.traffic_title"}}</h2></div></div>
+<div class="card-body flush"><div class="table-wrap"><table class="data"><caption class="sr-only">{{.T "hub.traffic_title"}}</caption><thead><tr><th scope="col">{{.T "hub.st_kind"}}</th><th scope="col" class="num">{{.T "hub.st_bytes"}}</th><th scope="col" class="num">{{.T "hub.st_packets"}}</th></tr></thead><tbody>
+{{range $d.Traffic}}<tr><td>{{$.T .Key}}</td><td class="num nowrap">{{.BytesText}}</td><td class="num">{{.Packets}}</td></tr>{{end}}</tbody></table></div></div>
+</section>
+</div>
+{{end}}

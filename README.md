@@ -1,0 +1,140 @@
+# softether-webadmin
+
+A web interface for administering a [SoftEther VPN Server](https://www.softether.org/)
+without `vpncmd` or the Windows-only VPN Server Manager.
+
+One small daemon runs next to each VPN server, talks to the server's JSON-RPC API on the
+loopback interface, and serves an HTTPS web interface for the server administrator and for
+the Virtual Hub Administrators. It is a single Go binary with no runtime dependencies:
+server-side templates and htmx, no JavaScript build, English and Italian.
+
+![Overview](docs/screenshots/01-dashboard.png)
+
+## Status
+
+Work in progress: the goal is everything SoftEther VPN Server Manager can do. Today the
+panel covers:
+
+- **Server**: dashboard, TCP listeners, SSL certificate (upload, self-signed, download),
+  encryption algorithm, protocols (OpenVPN, MS-SSTP, WireGuard, L2TP/IPsec, EtherIP/L2TPv3)
+  with WireGuard client keys and the OpenVPN client configuration.
+- **Virtual Hubs**: create, put online or offline, delete; for each Hub a section with
+  status, properties (general settings, Admin Options, Extended Options, message to clients),
+  users, groups and Security Policies.
+- **Users and groups**: the six authentication types (anonymous, password, user certificate,
+  signed certificate, RADIUS, NT domain), expiry, group membership, statistics.
+- **Cascade Connections**, **Local Bridges** and **Virtual Layer 3 Switches**.
+- **Virtual Hub Administrator** role: sign in with a Hub's password and manage only that Hub,
+  within the limits its Admin Options set.
+
+Still to come: sessions and MAC/IP tables, Access Lists, SecureNAT, trusted CAs, CRLs,
+RADIUS settings and logs, then clustering, DDNS and configuration backup.
+
+| | |
+| --- | --- |
+| ![Virtual Hubs](docs/screenshots/02-virtual-hubs.png) | ![Users of a Virtual Hub](docs/screenshots/03-hub-users.png) |
+| ![Cascade Connection](docs/screenshots/04-cascade.png) | ![Local Bridges](docs/screenshots/05-local-bridge.png) |
+| ![User certificate](docs/screenshots/06-user-authentication.png) | ![Security Policy](docs/screenshots/07-security-policy.png) |
+| ![Admin Options of a Virtual Hub](docs/screenshots/08-hub-properties.png) | |
+
+## Design choices
+
+- **Next to the server, not a central console.** No accounts or stored credentials of its
+  own: you sign in with the SoftEther administrator password (or a Virtual Hub's password),
+  which lives only in the in-memory session.
+- **Every write is checked.** SoftEther replaces many objects as a whole (users, groups,
+  options), so the panel re-reads before writing, sends the complete object, reads it back and
+  says so when the server did not apply what was asked. Values the server would accept but
+  misbehave on are refused in the form. After each change the server is asked to save its
+  configuration to disk.
+- **Secrets are write-only.** Passwords, pre-shared keys and private keys are never shown,
+  logged or audited.
+- **Hardened by default.** HTTPS only, CSRF tokens, a strict content security policy (no inline
+  script or style), `HttpOnly`/`Secure`/`SameSite=Strict` cookies, login rate limiting, session
+  expiry, an audit log of every write in the journal, and a hardened systemd unit.
+
+## Installation
+
+Packages are built for Debian 13 (`.deb`) and Enterprise Linux 8, 9 and 10 (`.rpm`), x86_64
+and aarch64, with `packaging/build.sh amd64|arm64` (the CI does the same).
+
+```sh
+dpkg -i softether-webadmin_*_amd64.deb      # Debian
+dnf install ./softether-webadmin-*.rpm      # Enterprise Linux
+systemctl enable --now softether-webadmin
+```
+
+The package installs the binary, the systemd unit and `/etc/softether-webadmin/config.toml`.
+If SoftEther's `adminip.txt` does not exist, it creates one that allows administration from
+loopback only (in `/var/lib/softether`; for other layouts set `adminip_path` and create the file
+yourself).
+
+From source (Go 1.27.3 or later):
+
+```sh
+CGO_ENABLED=0 go build -trimpath -o softether-webadmin ./cmd/softether-webadmin
+```
+
+A container image with SoftEther VPN Server and the panel together, for test and development
+servers, is in [`packaging/container`](packaging/container).
+
+## First access
+
+On a fresh server the administrator password is empty, so reaching the web interface must not
+be enough to take it over. The daemon writes a one-time setup token; read it as root:
+
+```sh
+softether-webadmin setup-token
+```
+
+Open `https://127.0.0.1:9443/`, enter the token and choose the administrator password.
+
+## Configuration
+
+`/etc/softether-webadmin/config.toml`; every key is optional and listed with its default in
+[`packaging/config.toml`](packaging/config.toml). The most common:
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `listen` | `127.0.0.1:9443` | Address of the web interface |
+| `tls_cert`, `tls_key` | self-signed | HTTPS certificate and key |
+| `softether_url` | `https://127.0.0.1:5555/api/` | JSON-RPC endpoint of the VPN server |
+| `adminip_path` | `/var/lib/softether/adminip.txt` | SoftEther's remote-administration allow list |
+| `session_idle`, `session_max` | `30m`, `8h` | Session expiry |
+| `log_level` | `info` | `debug`, `info`, `warn` or `error` |
+
+Set `listen` to an address of your management network to reach the panel from another host.
+It must **never be exposed to the internet**.
+
+## Trust model
+
+- **`adminip.txt` authorizes addresses, not processes.** With loopback only, no remote host can
+  administer the server, but any local process can still try the JSON-RPC API. The panel warns on
+  every page when the file is missing or allows other addresses, and offers an explicit
+  "restrict to loopback" action.
+- **The server certificate is pinned.** The first connection pins the SHA-256 fingerprint of the
+  vpnserver certificate (or pin it yourself with `softether-webadmin trust-server-cert`).
+  Afterwards no credentials are sent to a server with a different certificate; a certificate
+  changed from outside the panel must be re-trusted on the host.
+- The daemon runs as root because `adminip.txt` lives in a root-only directory; the systemd unit
+  locks everything else down.
+
+## Tests
+
+```sh
+go test ./...                                         # unit tests, against a fake server
+go test -tags integration ./test/integration/...      # against a real vpnserver container
+```
+
+The integration tests run `docker.io/softethervpn/vpnserver:5.2.5189` with podman or docker
+(`CONTAINER_ENGINE=podman|docker`).
+
+## License
+
+GPL-3.0-or-later, see [`LICENSE`](LICENSE). Copyright (C) 2026 Francesco Defilippo.
+
+SoftEther VPN is not part of this program and stays under the Apache License 2.0, as do the
+parts of this repository that come from it: the RPC stubs in
+[`third_party/softether-rpc`](third_party/softether-rpc), from which `internal/rpcapi` is
+generated, and SoftEther's error texts in `internal/web/assets/softether-errors`. htmx
+([`third_party/htmx`](third_party/htmx)) keeps its Zero-Clause BSD licence.

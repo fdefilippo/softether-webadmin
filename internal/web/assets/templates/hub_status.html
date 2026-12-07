@@ -1,0 +1,37 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}{{$st := $d.Status}}
+<div class="page-head"><div>
+  {{template "hub-crumb" .}}
+  <h1><bdi>{{$d.Hub}}</bdi></h1>
+</div><div class="actions"><a class="btn" href="{{$d.PropertiesURL}}">{{icon "sliders"}}{{.T "nav.hub_properties"}}</a></div></div>
+<div class="stack">
+<div class="grid">
+  <div class="card stat"><div class="label">{{.T "hub.st_state"}}</div><div class="value">{{if $st.Online}}<span class="pill ok">{{.T "hub.online"}}</span>{{else}}<span class="pill off">{{.T "hub.offline"}}</span>{{end}}</div></div>
+  <div class="card stat"><div class="label">{{.T "hub.st_sessions"}}</div><div class="value">{{$st.Sessions}}</div></div>
+  <div class="card stat"><div class="label">{{.T "hub.st_users"}}</div><div class="value">{{$st.Users}}</div></div>
+  <div class="card stat"><div class="label">{{.T "hub.st_groups"}}</div><div class="value">{{$st.Groups}}</div></div>
+</div>
+<section class="card">
+<div class="card-head"><div><h2>{{.T "hub.status_title"}}</h2></div></div>
+<div class="card-body"><dl class="kv">
+<dt>{{.T "hub.st_securenat"}}</dt><dd>{{if $st.SecureNAT}}{{.T "hub.securenat_on"}}{{else}}{{.T "hub.securenat_off"}}{{end}}</dd>
+<dt>{{.T "hub.st_sessions_client"}}</dt><dd>{{$st.SessionsClient}}</dd>
+<dt>{{.T "hub.st_sessions_bridge"}}</dt><dd>{{$st.SessionsBridge}}</dd>
+<dt>{{.T "hub.st_access_lists"}}</dt><dd>{{$st.AccessLists}}</dd>
+<dt>{{.T "hub.st_mac"}}</dt><dd>{{$st.MacTables}}</dd>
+<dt>{{.T "hub.st_ip"}}</dt><dd>{{$st.IPTables}}</dd>
+<dt>{{.T "hub.st_logins"}}</dt><dd>{{$st.Logins}}</dd>
+<dt>{{.T "hub.st_created"}}</dt><dd class="nowrap">{{if $st.Created.IsZero}}&ndash;{{else}}{{$st.Created.UTC.Format "2006-01-02 15:04:05"}} UTC{{end}}</dd>
+<dt>{{.T "hub.st_last_login"}}</dt><dd class="nowrap">{{if $st.LastLogin.IsZero}}{{.T "hub.never"}}{{else}}{{$st.LastLogin.UTC.Format "2006-01-02 15:04:05"}} UTC{{end}}</dd>
+<dt>{{.T "hub.st_last_comm"}}</dt><dd class="nowrap">{{if $st.LastComm.IsZero}}{{.T "hub.never"}}{{else}}{{$st.LastComm.UTC.Format "2006-01-02 15:04:05"}} UTC{{end}}</dd>
+</dl></div>
+</section>
+<section class="card">
+<div class="card-head"><div><h2>{{.T "hub.traffic_title"}}</h2></div></div>
+<div class="card-body flush"><div class="table-wrap"><table class="data"><caption class="sr-only">{{.T "hub.traffic_title"}}</caption><thead><tr><th scope="col">{{.T "hub.st_kind"}}</th><th scope="col" class="num">{{.T "hub.st_bytes"}}</th><th scope="col" class="num">{{.T "hub.st_packets"}}</th></tr></thead><tbody>
+{{range $st.Traffic}}<tr><td>{{$.T .Key}}</td><td class="num nowrap">{{.BytesText}}</td><td class="num">{{.Packets}}</td></tr>{{end}}</tbody></table></div></div>
+</section>
+</div>
+{{end}}

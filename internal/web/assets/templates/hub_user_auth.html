@@ -1,0 +1,64 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  {{template "hub-crumb" .}}
+  <h1><bdi>{{$d.User.Name}}</bdi></h1>
+  <p>{{.T "hubuser.lead"}}</p>
+</div><div class="actions"><a class="btn" href="{{$d.ListURL}}">{{.T "hubuser.back"}}</a></div></div>
+<div class="stack">
+{{template "tabs" .}}
+{{with $d.Notice}}{{if $d.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
+{{with $d.Block}}<p class="muted" id="user-block">{{$.T "hub.blocked_by" .}}</p>{{end}}
+{{if $d.IsStar}}<p class="muted" id="user-star">{{.T "hubuser.note_star"}}</p>{{end}}
+<section class="card">
+<div class="card-head"><div><h2>{{.T "hubuser.auth_title"}}</h2><p>{{.T "hubuser.auth_current"}}: <strong>{{.AuthText $d.User.AuthType}}</strong></p></div></div>
+<form class="auth-form" method="post" action="/hub/user/auth" enctype="multipart/form-data">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="hub" value="{{$d.Hub}}">
+<input type="hidden" name="user" value="{{$d.User.Name}}">
+<fieldset{{if $d.ReadOnly}} disabled{{end}}>
+<div class="card-body"><div class="form">
+<div class="field"><label for="auth">{{.T "hubuser.auth_type"}}</label><select class="input" id="auth" name="auth"{{with index $d.Errors "auth"}} aria-invalid="true" aria-describedby="auth-e" autofocus{{end}}>{{range $f := $d.AuthForms}}<option value="{{$f}}"{{if $d.AuthIs $f}} selected{{end}}>{{$.T (printf "hubuser.auth_%s" $f)}}</option>{{end}}</select>{{with index $d.Errors "auth"}}<span class="err" id="auth-e">{{.}}</span>{{end}}</div>
+<div class="auth-fields" data-auth="anonymous"><p class="muted">{{.T "hubuser.auth_note_anonymous"}}</p></div>
+<div class="auth-fields" data-auth="password">
+<div class="field"><label for="password">{{.T "hubuser.password"}}</label><input class="input" id="password" name="password" type="password" value="" maxlength="255" autocomplete="new-password"{{with index $d.Errors "password"}} aria-invalid="true" aria-describedby="password-e" autofocus{{else}} aria-describedby="password-h"{{end}}><span class="hint" id="password-h">{{if $d.HasPassword}}{{.T "hubuser.password_keep"}}{{else}}{{.T "hubuser.password_hint"}}{{end}}</span>{{with index $d.Errors "password"}}<span class="err" id="password-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="password2">{{.T "hubuser.password_repeat"}}</label><input class="input" id="password2" name="password2" type="password" value="" maxlength="255" autocomplete="new-password"{{with index $d.Errors "password2"}} aria-invalid="true" aria-describedby="password2-e" autofocus{{end}}>{{with index $d.Errors "password2"}}<span class="err" id="password2-e">{{.}}</span>{{end}}</div>
+<div class="field"><label><input type="checkbox" name="empty_password" value="1"{{if $d.EmptyPassword}} checked{{end}} aria-describedby="empty_password-h{{if $d.DenyEmptyPassword}} empty_password-w{{end}}"> {{.T "hubuser.password_empty"}}</label><span class="hint" id="empty_password-h">{{.T "hubuser.password_empty_hint"}}</span>{{if $d.DenyEmptyPassword}}<span class="hint" id="empty_password-w">{{.T "hubuser.empty_denied"}}</span>{{end}}</div>
+</div>
+<div class="auth-fields" data-auth="usercert">
+{{with $d.Cert}}<div class="field"><span class="label">{{$.T "hubuser.cert_current"}}</span><dl class="kv">
+<dt>{{$.T "cert.subject"}}</dt><dd><bdi>{{.Subject}}</bdi></dd>
+<dt>{{$.T "cert.issuer"}}</dt><dd><bdi>{{.Issuer}}</bdi></dd>
+<dt>{{$.T "hubuser.serial"}}</dt><dd class="mono">{{.Serial}}</dd>
+<dt>{{$.T "cert.validity"}}</dt><dd>{{.NotBeforeText}} – {{.NotAfterText}}</dd>
+<dt>{{$.T "cert.fingerprint"}}</dt><dd class="fp">{{.SHA256}}</dd>
+</dl><p><a class="btn" href="{{$d.CertURL}}">{{icon "download"}}{{$.T "hubuser.cert_download"}}</a></p></div>{{else}}{{if $d.HasCert}}<div class="field"><span class="label">{{$.T "hubuser.cert_current"}}</span><p><a class="btn" href="{{$d.CertURL}}">{{icon "download"}}{{$.T "hubuser.cert_download"}}</a></p></div>{{end}}{{end}}
+<div class="field"><label for="cert">{{.T "hubuser.cert"}}</label><input class="input" id="cert" type="file" name="cert" accept=".pem,.crt,.cer,.der"{{with index $d.Errors "cert"}} aria-invalid="true" aria-describedby="cert-e" autofocus{{else}} aria-describedby="cert-h"{{end}}><span class="hint" id="cert-h">{{.T "hubuser.cert_hint"}}{{if $d.HasCert}} {{.T "hubuser.cert_keep"}}{{end}}</span>{{with index $d.Errors "cert"}}<span class="err" id="cert-e">{{.}}</span>{{end}}</div>
+</div>
+<div class="auth-fields" data-auth="rootcert">
+<div class="field"><label for="cn">{{.T "hubuser.cn"}}</label><input class="input" id="cn" name="cn" value="{{$d.Value "cn"}}" maxlength="255" autocomplete="off" spellcheck="false"{{with index $d.Errors "cn"}} aria-invalid="true" aria-describedby="cn-e" autofocus{{else}} aria-describedby="cn-h"{{end}}><span class="hint" id="cn-h">{{.T "hubuser.cn_hint"}}</span>{{with index $d.Errors "cn"}}<span class="err" id="cn-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="serial">{{.T "hubuser.serial"}}</label><input class="input" id="serial" name="serial" value="{{$d.Value "serial"}}" maxlength="255" autocomplete="off" spellcheck="false"{{with index $d.Errors "serial"}} aria-invalid="true" aria-describedby="serial-e" autofocus{{else}} aria-describedby="serial-h"{{end}}><span class="hint" id="serial-h">{{.T "hubuser.serial_hint"}}</span>{{with index $d.Errors "serial"}}<span class="err" id="serial-e">{{.}}</span>{{end}}</div>
+<p class="hint">{{.T "hubuser.note_rootcert"}}</p>
+</div>
+<div class="auth-fields" data-auth="radius">
+<div class="field"><label for="radius_user">{{.T "hubuser.radius_user"}}</label><input class="input" id="radius_user" name="radius_user" value="{{$d.Value "radius_user"}}" maxlength="255" autocomplete="off" spellcheck="false"{{with index $d.Errors "radius_user"}} aria-invalid="true" aria-describedby="radius_user-e" autofocus{{else}} aria-describedby="radius_user-h"{{end}}><span class="hint" id="radius_user-h">{{.T "hubuser.radius_user_hint"}}</span>{{with index $d.Errors "radius_user"}}<span class="err" id="radius_user-e">{{.}}</span>{{end}}</div>
+<p class="hint">{{.T "hubuser.note_radius"}}</p>
+</div>
+<div class="auth-fields" data-auth="nt">
+<div class="field"><label for="nt_user">{{.T "hubuser.nt_user"}}</label><input class="input" id="nt_user" name="nt_user" value="{{$d.Value "nt_user"}}" maxlength="255" autocomplete="off" spellcheck="false"{{with index $d.Errors "nt_user"}} aria-invalid="true" aria-describedby="nt_user-e" autofocus{{else}} aria-describedby="nt_user-h"{{end}}><span class="hint" id="nt_user-h">{{.T "hubuser.nt_user_hint"}}</span>{{with index $d.Errors "nt_user"}}<span class="err" id="nt_user-e">{{.}}</span>{{end}}</div>
+</div>
+</div></div>
+</fieldset>
+<div class="card-foot"><button class="btn primary"{{if $d.ReadOnly}} disabled aria-describedby="user-block"{{end}}>{{icon "check"}}{{.T "hub.save"}}</button></div>
+</form>
+</section>
+<section class="card">
+<div class="card-head"><div><h2>{{.T "hubuser.auth_help_title"}}</h2></div></div>
+<div class="card-body"><ul>
+{{range $f := $d.AuthForms}}<li>{{$.T (printf "hubuser.auth_help_%s" $f)}}</li>{{end}}
+</ul></div>
+</section>
+</div>
+{{end}}

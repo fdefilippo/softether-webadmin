@@ -1,0 +1,60 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  {{template "hub-crumb" .}}
+  <h1>{{.T "hubusers.new_title"}}</h1>
+  <p>{{.T "hubusers.new_lead"}}</p>
+</div></div>
+<div class="stack">
+{{with $d.Error}}<div class="alert danger" role="alert">{{icon "x"}}<div><p>{{.}}</p></div></div>{{end}}
+{{if $d.Full}}<p class="muted" id="user-new-why">{{.T "hubusers.full" $d.MaxUsers}}</p>{{end}}
+{{with $d.Block}}<p class="muted" id="user-new-block">{{$.T "hub.blocked_by" .}}</p>{{end}}
+<section class="card">
+<form class="auth-form" method="post" action="/hub/users/new" enctype="multipart/form-data">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="hub" value="{{$d.Hub}}">
+<fieldset{{if $d.ReadOnly}} disabled{{end}}>
+<div class="card-body"><div class="form">
+<div class="field"><label for="name">{{.T "hubusers.new_name"}}</label><input class="input" id="name" name="name" value="{{index $d.Input "name"}}" required maxlength="255" autocomplete="off" spellcheck="false"{{with index $d.Errors "name"}} aria-invalid="true" aria-describedby="name-e" autofocus{{else}} aria-describedby="name-h"{{end}}><span class="hint" id="name-h">{{.T "hubusers.new_name_hint"}}</span>{{with index $d.Errors "name"}}<span class="err" id="name-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="realname">{{.T "hubusers.new_realname"}}</label><input class="input" id="realname" name="realname" value="{{index $d.Input "realname"}}" maxlength="255" autocomplete="off"{{with index $d.Errors "realname"}} aria-invalid="true" aria-describedby="realname-e" autofocus{{end}}>{{with index $d.Errors "realname"}}<span class="err" id="realname-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="note">{{.T "hubusers.new_note"}}</label><input class="input" id="note" name="note" value="{{index $d.Input "note"}}" maxlength="255" autocomplete="off"{{with index $d.Errors "note"}} aria-invalid="true" aria-describedby="note-e" autofocus{{end}}>{{with index $d.Errors "note"}}<span class="err" id="note-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="usergroup">{{.T "hubusers.new_group"}}</label><select class="input" id="usergroup" name="usergroup"{{with index $d.Errors "usergroup"}} aria-invalid="true" aria-describedby="usergroup-e" autofocus{{end}}><option value="">{{.T "hubusers.new_group_none"}}</option>{{range $d.Groups}}<option value="{{.}}"{{if $d.GroupIs .}} selected{{end}}>{{.}}</option>{{end}}</select>{{with index $d.Errors "usergroup"}}<span class="err" id="usergroup-e">{{.}}</span>{{end}}</div>
+<div class="field"><span class="label" id="expire-l">{{.T "hubusers.new_expire"}}</span>
+<label class="choice"><input type="radio" name="expire" value="never"{{if not $d.ExpireAt}} checked{{end}}><span><strong>{{.T "hubusers.new_expire_never"}}</strong></span></label>
+<label class="choice"><input type="radio" name="expire" value="at"{{if $d.ExpireAt}} checked{{end}}><span><strong>{{.T "hubusers.new_expire_at"}}</strong></span></label>
+<label class="sr-only" for="expire_at">{{.T "hubusers.new_expire_at"}}</label><input class="input" id="expire_at" name="expire_at" type="datetime-local" value="{{index $d.Input "expire_at"}}"{{with index $d.Errors "expire_at"}} aria-invalid="true" aria-describedby="expire_at-e" autofocus{{else}} aria-describedby="expire_at-h"{{end}}><span class="hint" id="expire_at-h">{{.T "hubusers.new_expire_hint"}}</span>{{with index $d.Errors "expire_at"}}<span class="err" id="expire_at-e">{{.}}</span>{{end}}</div>
+</div></div>
+<div class="card-head"><div><h2>{{.T "hubusers.new_auth"}}</h2><p>{{.T "hubusers.new_auth_lead"}}</p></div></div>
+<div class="card-body"><div class="form">
+<div class="field"><label for="auth">{{.T "hubusers.new_auth_type"}}</label><select class="input" id="auth" name="auth"{{with index $d.Errors "auth"}} aria-invalid="true" aria-describedby="auth-e" autofocus{{else}} aria-describedby="auth-h"{{end}}>{{range $f := $d.AuthForms}}<option value="{{$f}}"{{if $d.AuthIs $f}} selected{{end}}>{{$.T (printf "hubuser.auth_%s" $f)}}</option>{{end}}</select><span class="hint" id="auth-h">{{.T "hubusers.new_auth_hint"}}</span>{{with index $d.Errors "auth"}}<span class="err" id="auth-e">{{.}}</span>{{end}}</div>
+<div class="auth-fields" data-auth="anonymous"><p class="muted">{{.T "hubuser.auth_note_anonymous"}}</p></div>
+<div class="auth-fields" data-auth="password">
+<div class="field"><label for="password">{{.T "hubuser.password"}}</label><input class="input" id="password" name="password" type="password" value="" maxlength="255" autocomplete="new-password"{{with index $d.Errors "password"}} aria-invalid="true" aria-describedby="password-e" autofocus{{else}} aria-describedby="password-h"{{end}}><span class="hint" id="password-h">{{.T "hubuser.password_hint"}}</span>{{with index $d.Errors "password"}}<span class="err" id="password-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="password2">{{.T "hubuser.password_repeat"}}</label><input class="input" id="password2" name="password2" type="password" value="" maxlength="255" autocomplete="new-password"{{with index $d.Errors "password2"}} aria-invalid="true" aria-describedby="password2-e" autofocus{{end}}>{{with index $d.Errors "password2"}}<span class="err" id="password2-e">{{.}}</span>{{end}}</div>
+<div class="field"><label><input type="checkbox" name="empty_password" value="1"{{if eq (index $d.Input "empty_password") "1"}} checked{{end}} aria-describedby="empty_password-h{{if $d.DenyEmptyPassword}} empty_password-w{{end}}"> {{.T "hubuser.password_empty"}}</label><span class="hint" id="empty_password-h">{{.T "hubuser.password_empty_hint"}}</span>{{if $d.DenyEmptyPassword}}<span class="hint" id="empty_password-w">{{.T "hubuser.empty_denied"}}</span>{{end}}</div>
+</div>
+<div class="auth-fields" data-auth="usercert">
+<div class="field"><label for="cert">{{.T "hubuser.cert"}}</label><input class="input" id="cert" type="file" name="cert" accept=".pem,.crt,.cer,.der"{{with index $d.Errors "cert"}} aria-invalid="true" aria-describedby="cert-e" autofocus{{else}} aria-describedby="cert-h"{{end}}><span class="hint" id="cert-h">{{.T "hubuser.cert_hint"}}</span>{{with index $d.Errors "cert"}}<span class="err" id="cert-e">{{.}}</span>{{end}}</div>
+</div>
+<div class="auth-fields" data-auth="rootcert">
+<div class="field"><label for="cn">{{.T "hubuser.cn"}}</label><input class="input" id="cn" name="cn" value="{{index $d.Input "cn"}}" maxlength="255" autocomplete="off" spellcheck="false"{{with index $d.Errors "cn"}} aria-invalid="true" aria-describedby="cn-e" autofocus{{else}} aria-describedby="cn-h"{{end}}><span class="hint" id="cn-h">{{.T "hubuser.cn_hint"}}</span>{{with index $d.Errors "cn"}}<span class="err" id="cn-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="serial">{{.T "hubuser.serial"}}</label><input class="input" id="serial" name="serial" value="{{index $d.Input "serial"}}" maxlength="255" autocomplete="off" spellcheck="false"{{with index $d.Errors "serial"}} aria-invalid="true" aria-describedby="serial-e" autofocus{{else}} aria-describedby="serial-h"{{end}}><span class="hint" id="serial-h">{{.T "hubuser.serial_hint"}}</span>{{with index $d.Errors "serial"}}<span class="err" id="serial-e">{{.}}</span>{{end}}</div>
+<p class="hint">{{.T "hubuser.note_rootcert"}}</p>
+</div>
+<div class="auth-fields" data-auth="radius">
+<div class="field"><label for="radius_user">{{.T "hubuser.radius_user"}}</label><input class="input" id="radius_user" name="radius_user" value="{{index $d.Input "radius_user"}}" maxlength="255" autocomplete="off" spellcheck="false"{{with index $d.Errors "radius_user"}} aria-invalid="true" aria-describedby="radius_user-e" autofocus{{else}} aria-describedby="radius_user-h"{{end}}><span class="hint" id="radius_user-h">{{.T "hubuser.radius_user_hint"}}</span>{{with index $d.Errors "radius_user"}}<span class="err" id="radius_user-e">{{.}}</span>{{end}}</div>
+<p class="hint">{{.T "hubuser.note_radius"}}</p>
+</div>
+<div class="auth-fields" data-auth="nt">
+<div class="field"><label for="nt_user">{{.T "hubuser.nt_user"}}</label><input class="input" id="nt_user" name="nt_user" value="{{index $d.Input "nt_user"}}" maxlength="255" autocomplete="off" spellcheck="false"{{with index $d.Errors "nt_user"}} aria-invalid="true" aria-describedby="nt_user-e" autofocus{{else}} aria-describedby="nt_user-h"{{end}}><span class="hint" id="nt_user-h">{{.T "hubuser.nt_user_hint"}}</span>{{with index $d.Errors "nt_user"}}<span class="err" id="nt_user-e">{{.}}</span>{{end}}</div>
+</div>
+</div></div>
+</fieldset>
+<div class="card-foot"><a class="btn" href="{{$d.ListURL}}">{{.T "hubusers.cancel"}}</a><button class="btn primary"{{if $d.ReadOnly}} disabled{{end}}>{{icon "plus"}}{{.T "hubusers.create"}}</button></div>
+</form>
+</section>
+<p class="muted">{{.T "hubusers.policy_note"}}</p>
+</div>
+{{end}}

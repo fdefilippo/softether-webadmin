@@ -1,0 +1,33 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  <p class="breadcrumb">{{.T "nav.group.server"}} / <a href="/server/protocols">{{.T "nav.protocols"}}</a> / OpenVPN</p>
+  <h1>{{.T "openvpn.title"}}</h1>
+  <p>{{.T "openvpn.lead"}}</p>
+</div></div>
+<div class="stack">
+{{with $d.Notice}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}
+{{with $d.Conflict}}<div class="alert danger" role="alert">{{icon "x"}}<div><p>{{.}}</p></div></div>{{end}}
+<section class="card">
+<div class="card-head"><div><h2>{{.T "openvpn.options_title"}}</h2></div></div>
+{{if $d.Fields}}<form method="post" action="/server/protocols/openvpn">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+{{range $d.Fields}}{{if eq .Kind "readonly"}}<div class="card-body"><div class="form"><div class="field"><span class="label">{{.Label}}</span><code class="mono">{{.Value}}</code><span class="hint">{{.Hint}}</span></div></div></div>
+{{else}}<input type="hidden" name="orig_{{.Name}}" value="{{.Orig}}">
+{{if eq .Kind "bool"}}<div class="toggle-row"><div><label for="opt_{{.Name}}"><strong>{{.Label}}</strong></label><div class="desc" id="opt_{{.Name}}-d">{{.Hint}}</div></div><input class="switch" type="checkbox" role="switch" id="opt_{{.Name}}" name="opt_{{.Name}}" value="1" aria-describedby="opt_{{.Name}}-d"{{if .Checked}} checked{{end}}></div>
+{{else if .Multiline}}<div class="card-body"><div class="form"><div class="field"><label for="opt_{{.Name}}">{{.Label}}</label><textarea class="input mono" id="opt_{{.Name}}" name="opt_{{.Name}}" rows="3" maxlength="4096" autocomplete="off" spellcheck="false"{{if .Error}} aria-invalid="true" aria-describedby="opt_{{.Name}}-e" autofocus{{else}} aria-describedby="opt_{{.Name}}-h"{{end}}>{{.Value}}</textarea><span class="hint" id="opt_{{.Name}}-h">{{.Hint}}</span>{{if .Error}}<span class="err" id="opt_{{.Name}}-e">{{.Error}}</span>{{end}}</div></div></div>
+{{else}}<div class="card-body"><div class="form"><div class="field"><label for="opt_{{.Name}}">{{.Label}}</label><input class="input mono" id="opt_{{.Name}}" name="opt_{{.Name}}" value="{{.Value}}" autocomplete="off"{{if eq .Kind "uint32"}} inputmode="numeric"{{else}} maxlength="4096"{{end}}{{if .Error}} aria-invalid="true" aria-describedby="opt_{{.Name}}-e" autofocus{{else}} aria-describedby="opt_{{.Name}}-h"{{end}}><span class="hint" id="opt_{{.Name}}-h">{{.Hint}}</span>{{if .Error}}<span class="err" id="opt_{{.Name}}-e">{{.Error}}</span>{{end}}</div></div></div>
+{{end}}{{end}}{{end}}<div class="card-foot"><button class="btn primary">{{.T "openvpn.save"}}</button></div>
+</form>{{else}}
+<div class="card-body"><p>{{.T "openvpn.no_options"}}</p></div>
+{{end}}
+</section>
+<section class="card">
+<div class="card-head"><div><h2>{{.T "openvpn.config_title"}}</h2></div></div>
+<div class="card-body"><p>{{if $d.Enabled}}{{.T "openvpn.config_lead"}}{{else}}{{.T "openvpn.disabled"}}{{end}}</p></div>
+{{if $d.Enabled}}<div class="card-foot"><a class="btn" href="/server/protocols/openvpn/config.zip">{{.T "openvpn.download"}}</a></div>{{end}}
+</section>
+</div>
+{{end}}

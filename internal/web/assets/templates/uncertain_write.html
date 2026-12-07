@@ -1,0 +1,11 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+<div class="page-head"><div><h1>{{.T "write.title"}}</h1></div></div>
+<section class="card">
+  <div class="state warn">{{icon "help"}}<p role="alert">{{.T "write.uncertain"}}</p></div>
+  <div class="card-body">
+    {{if .Data}}<pre class="fp">{{.Data.Text}}</pre>{{else}}<p class="muted">{{.T "write.uncertain_unreadable"}}</p>{{end}}
+  </div>
+</section>
+{{end}}

@@ -1,0 +1,73 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="htmx-config" content='{"mode":"same-origin","implicitInheritance":false,"includeIndicatorCSS":false,"history":false,"noSwap":[204,304,"4xx","5xx"]}'>
+<title>{{.T "app.title"}}</title>
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/htmx.min.js"></script>
+</head>
+<body{{if .Session}} hx-headers:inherited='{{.HXHeaders}}'{{end}}>
+{{if .Session}}
+<a class="skip" href="#main">{{.T "layout.skip"}}</a>
+{{if .Nav}}<input type="checkbox" id="nav-toggle" aria-label="{{.T "layout.menu"}}" aria-controls="sidebar">{{end}}
+<div class="app{{if not .Nav}} nomenu{{end}}">
+<header class="masthead">
+  {{if .Nav}}<label class="menu-btn" for="nav-toggle" aria-hidden="true">{{icon "menu"}}</label>{{end}}
+  <a class="brand" href="/" aria-label="{{.T "app.short"}}">{{icon "logo"}}<span class="txt">{{.T "app.short"}}</span></a>
+  {{if .Host}}<div class="host"><span class="dot{{if or (eq .Page "unreachable") (eq .Page "certmismatch")}} bad{{end}}"></span><span class="name">{{.Host}}</span><span class="sr-only">— {{if or (eq .Page "unreachable") (eq .Page "certmismatch")}}{{.T "host.down"}}{{else}}{{.T "host.ok"}}{{end}}</span></div>{{end}}
+  <span class="spacer"></span>
+  <div class="tools">
+    <nav class="langs" aria-label="{{.T "lang.label"}}">
+      <a href="/lang?l=en&amp;next={{.Next}}" hreflang="en" lang="en" title="{{.T "lang.en"}}"{{if eq .Lang "en"}} aria-current="true"{{end}}>{{.T "lang.en_short"}}</a>
+      <a href="/lang?l=it&amp;next={{.Next}}" hreflang="it" lang="it" title="{{.T "lang.it"}}"{{if eq .Lang "it"}} aria-current="true"{{end}}>{{.T "lang.it_short"}}</a>
+    </nav>
+    <span class="user">{{icon "user"}}{{if .ServerAdmin}}<span class="role">{{.T "role.server_admin"}}</span>{{else}}<span class="role">{{.T "role.hub_admin"}}</span><span class="who"><bdi>{{.Session.Hub}}</bdi></span>{{end}}</span>
+    <form method="post" action="/logout">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <button class="btn-header" type="submit">{{.T "nav.logout"}}</button>
+    </form>
+  </div>
+</header>
+{{with .Nav}}
+<nav class="sidebar" id="sidebar" aria-label="{{if $.HubAdmin}}{{$.T "nav.hub_menu"}}{{else}}{{$.T "nav.server"}}{{end}}">
+{{range $g := .}}
+<div class="nav-group"><h2>{{if .Hub}}{{$.TName .Key .Hub}}{{else}}{{$.T .Key}}{{end}}</h2><ul>{{range .Items}}<li><a href="{{if .Href}}{{.Href}}{{else}}{{.Path}}{{end}}"{{with $.NavCurrent $g .Path}} aria-current="{{.}}"{{end}}>{{icon .Icon}}{{$.T .Key}}</a></li>{{end}}</ul></div>
+{{end}}
+</nav>
+{{end}}
+<main class="content" id="main">
+{{if .Unsaved}}<section class="alert warn banner-global" aria-label="{{.T "unsaved.title"}}">{{icon "warn"}}<div><p><strong>{{.T "unsaved.title"}}.</strong>
+{{.T "unsaved.body"}}</p>
+{{if .SaveFailed}}<p role="alert"><strong>{{.T "unsaved.save_failed"}}</strong></p>{{end}}
+{{if .ServerAdmin}}<form method="post" action="/config/flush" class="actions">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="back" value="{{.SaveBack}}">
+<button class="btn sm" type="submit">{{.T "unsaved.save_now"}}</button>
+</form>{{end}}</div></section>{{end}}
+{{if and .AdminIP .AdminIP.Warn (ne .Page "dashboard")}}{{with .AdminIP}}<section class="alert warn banner-global" aria-label="adminip.txt">{{icon "warn"}}<div><p>{{if not .Unreadable}}<strong>{{$.T "adminip.title"}}.</strong>{{end}}
+{{if .Unreadable}}{{$.T "adminip.unreadable"}}{{else if .Missing}}{{$.T "adminip.missing"}}{{else}}{{$.T "adminip.not_isolated"}} {{range $i, $e := .Offending}}{{if $i}}, {{end}}<code>{{$e}}</code>{{end}}{{end}}
+<a href="/dashboard#adminip">{{$.T "adminip.fix"}}</a></p></div></section>{{end}}{{end}}
+{{template "content" .}}
+{{if and .HubAdmin .Hub}}<p class="muted note-foot">{{icon "info"}}{{.T "hub.autosave_note"}}</p>{{end}}
+</main>
+</div>
+{{else}}
+<main class="bare" id="main">
+<div class="bare-box">
+<div class="bare-brand">{{icon "logo"}}{{.T "app.short"}}</div>
+{{template "content" .}}
+<div class="bare-foot">{{if .Host}}<span class="mono">{{.Host}}</span>{{else}}<span></span>{{end}}<nav class="langs" aria-label="{{.T "lang.label"}}">
+  <a href="/lang?l=en&amp;next={{.Next}}" hreflang="en" lang="en" title="{{.T "lang.en"}}"{{if eq .Lang "en"}} aria-current="true"{{end}}>{{.T "lang.en_short"}}</a>
+  <a href="/lang?l=it&amp;next={{.Next}}" hreflang="it" lang="it" title="{{.T "lang.it"}}"{{if eq .Lang "it"}} aria-current="true"{{end}}>{{.T "lang.it_short"}}</a>
+</nav></div>
+</div>
+</main>
+{{end}}
+</body>
+</html>
+{{define "tabs"}}{{if gt (len .Data.Tabs) 1}}<nav class="tabs" aria-label="{{.T "tabs.label"}}">{{range .Data.Tabs}}<a href="{{if .Href}}{{.Href}}{{else}}{{.Path}}{{end}}"{{if $.TabCurrent .Path}} aria-current="page"{{end}}>{{$.T .Key}}</a>{{end}}</nav>{{end}}{{end}}
+{{define "hub-crumb"}}<p class="breadcrumb">{{if .ServerAdmin}}<a href="/hubs">{{.T "hub.crumb"}}</a>{{else}}{{.T "hub.crumb"}}{{end}} / <bdi>{{.Hub}}</bdi> / {{.T .HubPageKey}}</p>{{end}}

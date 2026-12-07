@@ -1,0 +1,75 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  <p class="breadcrumb">{{.T "nav.group.server"}} / {{.T "nav.protocols"}}</p>
+  <h1>{{.T "protocols.title"}}</h1>
+  <p>{{.T "protocols.lead"}}</p>
+</div></div>
+<div class="stack">
+{{with $d.Notice}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}
+{{with $d.Conflict}}<div class="alert danger" role="alert">{{icon "x"}}<div><p>{{.}}</p></div></div>{{end}}
+<div class="grid-2">
+<section class="card">
+<form method="post" action="/server/protocols/compat">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="orig_openvpn" value="{{if $d.OpenVPN}}1{{else}}0{{end}}">
+<input type="hidden" name="orig_sstp" value="{{if $d.SSTP}}1{{else}}0{{end}}">
+<input type="hidden" name="orig_wireguard" value="{{if $d.WireGuard}}1{{else}}0{{end}}">
+<div class="card-head"><div><h2>{{.T "protocols.compat"}}</h2></div></div>
+<div class="card-body flush">
+<div class="toggle-row"><div><label for="openvpn"><strong>OpenVPN</strong></label><div class="desc" id="openvpn-d">{{.T "protocols.openvpn_desc"}}</div></div><input class="switch" type="checkbox" role="switch" id="openvpn" name="openvpn" value="1" aria-describedby="openvpn-d"{{if $d.OpenVPN}} checked{{end}}></div>
+<div class="toggle-row"><div><label for="sstp"><strong>MS-SSTP</strong></label><div class="desc" id="sstp-d">{{.T "protocols.sstp_desc"}}</div></div><input class="switch" type="checkbox" role="switch" id="sstp" name="sstp" value="1" aria-describedby="sstp-d"{{if $d.SSTP}} checked{{end}}></div>
+<div class="toggle-row"><div><label for="wireguard"><strong>WireGuard</strong></label><div class="desc" id="wireguard-d">{{.T "protocols.wireguard_desc"}}</div></div><input class="switch" type="checkbox" role="switch" id="wireguard" name="wireguard" value="1" aria-describedby="wireguard-d"{{if $d.WireGuard}} checked{{end}}></div>
+</div>
+<div class="card-foot"><button class="btn primary">{{.T "protocols.save"}}</button></div>
+</form>
+</section>
+<section class="card">
+<form method="post" action="/server/protocols/ipsec">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="orig_l2tp_ipsec" value="{{$d.Orig "l2tp_ipsec"}}">
+<input type="hidden" name="orig_l2tp_raw" value="{{$d.Orig "l2tp_raw"}}">
+<input type="hidden" name="orig_etherip" value="{{$d.Orig "etherip"}}">
+<input type="hidden" name="orig_default_hub" value="{{$d.Orig "default_hub"}}">
+<div class="card-head"><div><h2>IPsec</h2></div></div>
+<div class="card-body flush">
+<div class="toggle-row"><div><label for="l2tp_ipsec"><strong>{{.T "protocols.l2tp_ipsec"}}</strong></label><div class="desc" id="l2tp_ipsec-d">{{.T "protocols.l2tp_ipsec_desc"}}</div></div><input class="switch" type="checkbox" role="switch" id="l2tp_ipsec" name="l2tp_ipsec" value="1" aria-describedby="l2tp_ipsec-d"{{if $d.IPsecOn "l2tp_ipsec"}} checked{{end}}></div>
+<div class="toggle-row"><div><label for="l2tp_raw"><strong>{{.T "protocols.l2tp_raw"}}</strong></label><div class="desc" id="l2tp_raw-d">{{.T "protocols.l2tp_raw_desc"}}</div></div><input class="switch" type="checkbox" role="switch" id="l2tp_raw" name="l2tp_raw" value="1" aria-describedby="l2tp_raw-d"{{if $d.IPsecOn "l2tp_raw"}} checked{{end}}></div>
+<div class="toggle-row"><div><label for="etherip"><strong>EtherIP / L2TPv3</strong></label><div class="desc" id="etherip-d">{{.T "protocols.etherip_desc"}} <a href="/server/protocols/etherip">{{.T "protocols.etherip_ids"}}</a></div></div><input class="switch" type="checkbox" role="switch" id="etherip" name="etherip" value="1" aria-describedby="etherip-d"{{if $d.IPsecOn "etherip"}} checked{{end}}></div>
+<div class="card-body"><div class="form">
+<div class="field"><label for="psk">{{.T "protocols.psk"}}</label><input class="input" id="psk" name="psk" type="password" value="" autocomplete="new-password"{{with index $d.Errors "psk"}} aria-invalid="true" aria-describedby="psk-e" autofocus{{else}} aria-describedby="psk-h"{{end}}><span class="hint" id="psk-h">{{.T "protocols.psk_hint"}}</span>{{with index $d.Errors "psk"}}<span class="err" id="psk-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="default_hub">{{.T "protocols.default_hub"}}</label><select class="input" id="default_hub" name="default_hub"{{with index $d.Errors "default_hub"}} aria-invalid="true" aria-describedby="default_hub-e" autofocus{{end}}>{{range $d.HubOptions}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{if .None}}{{$.T "protocols.hub_none"}}{{else if .Stale}}{{$.T "protocols.hub_stale" .Value}}{{else}}{{.Value}}{{end}}</option>{{end}}</select>{{with index $d.Errors "default_hub"}}<span class="err" id="default_hub-e">{{.}}</span>{{end}}</div>
+</div></div>
+</div>
+<div class="card-foot"><button class="btn primary">{{.T "protocols.save"}}</button></div>
+</form>
+</section>
+<section class="card">
+<form method="post" action="/server/protocols/ports">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="orig_ports" value="{{$d.Orig "ports"}}">
+<div class="card-head"><div><h2>{{.T "protocols.ports_title"}}</h2></div></div>
+<div class="card-body"><div class="form">
+<div class="field"><label for="ports">{{.T "protocols.ports"}}</label><input class="input mono" id="ports" name="ports" value="{{with index $d.Input "ports"}}{{.}}{{else}}{{$d.Ports}}{{end}}"{{with index $d.Errors "ports"}} aria-invalid="true" aria-describedby="ports-e" autofocus{{else}} aria-describedby="ports-h"{{end}}><span class="hint" id="ports-h">{{.T "protocols.ports_hint"}}</span>{{with index $d.Errors "ports"}}<span class="err" id="ports-e">{{.}}</span>{{end}}</div>
+</div></div>
+<div class="card-foot"><button class="btn primary">{{.T "protocols.save"}}</button></div>
+</form>
+</section>
+<section class="card">
+<div class="card-head"><div><h2>OpenVPN</h2></div></div>
+<div class="card-body"><p>{{.T "protocols.openvpn_card"}}</p></div>
+<div class="card-foot wrap">{{if $d.OpenVPN}}<a class="btn" href="/server/protocols/openvpn/config.zip">{{.T "openvpn.download"}}</a>{{end}}<a class="btn" href="/server/protocols/openvpn">{{.T "protocols.openvpn_link"}}</a></div>
+</section>
+<section class="card">
+<div class="card-head"><div><h2>WireGuard</h2></div></div>
+<div class="card-body form">
+<div class="field"><span class="label">{{.T "protocols.wg_public"}}</span>{{if $d.WGPublicOK}}<code>{{$d.WGPublic}}</code>{{else}}<span>{{.T "protocols.wg_public_na"}}</span>{{end}}</div>
+<p>{{.T "protocols.wg_psk"}}: {{if $d.WGPSKSet}}{{.T "protocols.yes"}}{{else}}{{.T "protocols.no"}}{{end}}</p>
+</div>
+<div class="card-foot"><a class="btn" href="/server/protocols/wireguard">{{.T "protocols.wg_link"}}</a></div>
+</section>
+</div>
+</div>
+{{end}}

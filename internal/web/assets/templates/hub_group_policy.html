@@ -1,0 +1,31 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  {{template "hub-crumb" .}}
+  <h1><bdi>{{$d.Group.Name}}</bdi></h1>
+  <p>{{.T "hubgroup.lead"}}</p>
+</div><div class="actions"><a class="btn" href="{{$d.ListURL}}">{{.T "hubgroup.back"}}</a></div></div>
+<div class="stack">
+{{template "tabs" .}}
+{{with $d.Notice}}{{if $d.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
+{{with $d.Block}}<p class="muted" id="group-block">{{$.T "hub.blocked_by" .}}</p>{{end}}
+<form method="post" action="/hub/group/policy" class="stack">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="hub" value="{{$d.Hub}}">
+<input type="hidden" name="group" value="{{$d.Group.Name}}">
+<fieldset class="stack"{{if $d.ReadOnly}} disabled{{end}}>
+<section class="card">
+<div class="card-head"><div><h2>{{.T "hubgroup.policy_title"}}</h2></div></div>
+<div class="card-body"><p>{{.T "policy.precedence"}}</p><p>{{.T "hubgroup.policy_note"}}</p></div>
+<div class="card-body flush">
+<div class="toggle-row"><div><label for="use_policy"><strong>{{.T "hubgroup.policy_use"}}</strong></label><div class="desc" id="use_policy-d">{{.T "hubgroup.policy_use_desc"}}</div></div><input class="switch" type="checkbox" role="switch" id="use_policy" name="use_policy" value="1" aria-describedby="use_policy-d"{{if $d.UsePolicy}} checked{{end}}></div>
+</div>
+</section>
+{{template "policy_fields" .}}
+</fieldset>
+<section class="card"><div class="card-foot"><button class="btn primary"{{if $d.ReadOnly}} disabled aria-describedby="group-block"{{end}}>{{icon "check"}}{{.T "hub.save"}}</button></div></section>
+</form>
+</div>
+{{end}}

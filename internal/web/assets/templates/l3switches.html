@@ -1,0 +1,109 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+{{with $d.Row}}{{$row := .}}
+<div class="page-head"><div>
+  <p class="breadcrumb">{{$.T "nav.group.network"}} / <a href="/l3switches">{{$.T "nav.l3switches"}}</a> / <bdi>{{$row.Name}}</bdi></p>
+  <h1><bdi>{{$row.Name}}</bdi></h1>
+</div><div class="actions">
+{{if $row.Active}}<form method="post" action="/l3switches/stop"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="name" value="{{$row.Name}}"><input type="hidden" name="back" value="{{$.Next}}"><button class="btn">{{icon "unplug"}}{{$.T "l3.stop"}}</button></form>
+{{else}}<form method="post" action="/l3switches/start"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="name" value="{{$row.Name}}"><input type="hidden" name="back" value="{{$.Next}}"><button class="btn primary"{{if not $row.Ifs}} disabled title="{{$.T "l3.state_no_interfaces"}}"{{end}}>{{icon "link"}}{{$.T "l3.start"}}</button></form>{{end}}
+<form method="post" action="/l3switches/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="name" value="{{$row.Name}}"><button class="btn danger">{{$.T "l3.delete"}}</button></form>
+</div></div>
+<div class="stack">
+{{template "tabs" $}}
+{{with $d.Notice}}{{if $d.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
+{{with $d.Outcome}}<div class="alert warn" role="alert">{{icon "warn"}}<div><p>{{if .Applied}}{{$.T "l3.outcome_applied"}}{{else if and .Uncertain (not .Reason)}}{{$.T "l3.outcome_uncertain"}}{{else}}{{$.T "l3.outcome_not_applied"}}{{end}}</p>{{with .Reason}}<p>{{.}}</p>{{end}}{{if .WasActive}}{{if .LeftStopped}}<p>{{$.T "l3.outcome_left_stopped"}}{{with .StartReason}} {{.}}{{end}}</p>{{if $row.Ifs}}<form method="post" action="/l3switches/start"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="name" value="{{$row.Name}}"><input type="hidden" name="back" value="{{$.Next}}"><button class="btn primary sm">{{icon "link"}}{{$.T "l3.start"}}</button></form>{{end}}{{else}}<p>{{$.T "l3.outcome_state" ($.T $row.State)}}</p>{{end}}{{end}}</div></div>{{end}}
+{{if $.TabCurrent "/l3switches/interfaces"}}
+{{with $d.Warnings}}<div class="alert warn" role="alert">{{icon "warn"}}<div>{{range .}}<p>{{.}}</p>{{end}}<p>{{$.T "l3.warn_confirm"}}</p></div></div>{{end}}
+{{if $d.NeedRestart}}<div class="alert warn" role="alert">{{icon "warn"}}<div><p>{{$.T "l3.restart_needed"}}</p></div></div>{{end}}
+<section class="card">
+<div class="card-head"><div><h2>{{$.T "l3.ifs_title"}}</h2></div></div>
+<div class="card-body flush"><div class="table-wrap"><table class="data"><caption class="sr-only">{{$.T "l3.ifs_title"}}</caption><thead><tr><th scope="col">{{$.T "l3.hub"}}</th><th scope="col">{{$.T "l3.ip"}}</th><th scope="col">{{$.T "l3.mask"}}</th><th scope="col">{{$.T "l3.network"}}</th><th scope="col" class="act-end">{{$.T "l3.actions"}}</th></tr></thead><tbody>
+{{range $d.Ifs}}<tr><td>{{if .Hub}}<bdi>{{.Hub}}</bdi>{{else}}<span class="muted">{{$.T "l3.hub_empty"}}</span>{{end}}<br><span class="pill {{.HubClass}}">{{$.T .HubState}}</span></td><td class="mono">{{.IP}}</td><td><span class="mono">{{.Mask}}</span> <span class="muted mono">{{.MaskBits}}</span></td><td class="mono">{{.Network}}</td><td class="act act-end"><div class="actions"><form method="post" action="/l3switches/interfaces/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="name" value="{{$row.Name}}"><input type="hidden" name="hub" value="{{.Hub}}"><button class="btn link danger-text sm">{{$.T "l3.delete"}}</button></form></div></td></tr>{{else}}<tr><td colspan="5">{{$.T "l3.ifs_empty"}}</td></tr>{{end}}</tbody></table></div></div>
+</section>
+<section class="card">
+<div class="card-head"><div><h2>{{$.T "l3.if_add_title"}}</h2></div></div>
+{{if $d.Hubs}}<form method="post" action="/l3switches/interfaces/add">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="name" value="{{$row.Name}}">
+{{if $row.Active}}<input type="hidden" name="restart" value="yes">
+{{end}}{{if $d.Warnings}}<input type="hidden" name="confirm_key" value="{{$d.ConfirmKey}}">
+{{end}}<div class="card-body"><div class="form">
+<div class="field"><label for="hub">{{$.T "l3.hub"}}</label><select class="input" id="hub" name="hub"{{with index $d.Errors "hub"}} aria-invalid="true" aria-describedby="hub-e" autofocus{{else}} aria-describedby="hub-h"{{end}}>{{range $d.Hubs}}<option value="{{.}}"{{if $d.HubSelected .}} selected{{end}}>{{.}}</option>{{end}}</select><span class="hint" id="hub-h">{{$.T "l3.if_hub_hint"}}</span>{{with index $d.Errors "hub"}}<span class="err" id="hub-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="ip">{{$.T "l3.ip"}}</label><input class="input mono" id="ip" name="ip" value="{{index $d.Input "ip"}}" required maxlength="64" autocomplete="off" spellcheck="false"{{with index $d.Errors "ip"}} aria-invalid="true" aria-describedby="ip-e" autofocus{{else}} aria-describedby="ip-h"{{end}}><span class="hint" id="ip-h">{{$.T "l3.if_ip_hint"}}</span>{{with index $d.Errors "ip"}}<span class="err" id="ip-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="mask">{{$.T "l3.mask"}}</label><input class="input mono" id="mask" name="mask" value="{{index $d.Input "mask"}}" required maxlength="64" autocomplete="off" spellcheck="false"{{with index $d.Errors "mask"}} aria-invalid="true" aria-describedby="mask-e" autofocus{{else}} aria-describedby="mask-h"{{end}}><span class="hint" id="mask-h">{{$.T "l3.if_mask_hint"}}</span>{{with index $d.Errors "mask"}}<span class="err" id="mask-e">{{.}}</span>{{end}}</div>
+{{if and $row.Active (not $d.NeedRestart)}}<div class="alert info">{{icon "info"}}<div><p>{{$.T "l3.restart_needed"}}</p></div></div>{{end}}
+</div></div>
+<div class="card-foot"><button class="btn{{if not $d.Warnings}} primary{{end}}">{{icon "plus"}}{{if $row.Active}}{{$.T "l3.restart_button"}}{{else}}{{$.T "l3.if_add"}}{{end}}</button>{{if $d.Warnings}}<button class="btn primary" name="confirm" value="yes">{{$.T "l3.add_anyway"}}</button>{{end}}</div>
+</form>{{else}}<div class="card-body"><p class="muted">{{$.T "l3.if_no_hubs"}}</p></div>{{end}}
+</section>
+{{else if $.TabCurrent "/l3switches/routes"}}
+{{if $d.NeedRestart}}<div class="alert warn" role="alert">{{icon "warn"}}<div><p>{{$.T "l3.restart_needed"}}</p></div></div>{{end}}
+<section class="card">
+<div class="card-head"><div><h2>{{$.T "l3.routes_title"}}</h2></div></div>
+<div class="card-body flush"><div class="table-wrap"><table class="data"><caption class="sr-only">{{$.T "l3.routes_title"}}</caption><thead><tr><th scope="col">{{$.T "l3.network"}}</th><th scope="col">{{$.T "l3.gateway"}}</th><th scope="col" class="num">{{$.T "l3.metric"}}</th><th scope="col" class="act-end">{{$.T "l3.actions"}}</th></tr></thead><tbody>
+{{range $d.Routes}}<tr><td class="mono">{{or .Prefix .Network}}</td><td class="mono">{{.Gateway}}</td><td class="num">{{.Metric}}</td><td class="act act-end"><div class="actions"><form method="post" action="/l3switches/routes/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="name" value="{{$row.Name}}"><input type="hidden" name="network" value="{{.Network}}"><input type="hidden" name="mask" value="{{.Mask}}"><input type="hidden" name="gateway" value="{{.Gateway}}"><input type="hidden" name="metric" value="{{.Metric}}"><button class="btn link danger-text sm">{{$.T "l3.delete"}}</button></form></div></td></tr>{{else}}<tr><td colspan="4">{{$.T "l3.routes_empty"}}</td></tr>{{end}}</tbody></table></div></div>
+</section>
+<section class="card">
+<div class="card-head"><div><h2>{{$.T "l3.route_add_title"}}</h2></div></div>
+{{if $d.Ifs}}<form method="post" action="/l3switches/routes/add">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="name" value="{{$row.Name}}">
+{{if $row.Active}}<input type="hidden" name="restart" value="yes">
+{{end}}<div class="card-body"><div class="form">
+<div class="field"><label for="network">{{$.T "l3.network"}}</label><input class="input mono" id="network" name="network" value="{{index $d.Input "network"}}" required maxlength="64" autocomplete="off" spellcheck="false"{{with index $d.Errors "network"}} aria-invalid="true" aria-describedby="network-e" autofocus{{else}} aria-describedby="network-h"{{end}}><span class="hint" id="network-h">{{$.T "l3.route_net_hint"}} {{$.T "l3.route_default_note"}}</span>{{with index $d.Errors "network"}}<span class="err" id="network-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="mask">{{$.T "l3.mask"}}</label><input class="input mono" id="mask" name="mask" value="{{index $d.Input "mask"}}" required maxlength="64" autocomplete="off" spellcheck="false"{{with index $d.Errors "mask"}} aria-invalid="true" aria-describedby="mask-e" autofocus{{else}} aria-describedby="mask-h"{{end}}><span class="hint" id="mask-h">{{$.T "l3.route_mask_hint"}}</span>{{with index $d.Errors "mask"}}<span class="err" id="mask-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="gateway">{{$.T "l3.gateway"}}</label><input class="input mono" id="gateway" name="gateway" value="{{index $d.Input "gateway"}}" required maxlength="64" autocomplete="off" spellcheck="false"{{with index $d.Errors "gateway"}} aria-invalid="true" aria-describedby="gateway-e" autofocus{{else}} aria-describedby="gateway-h"{{end}}><span class="hint" id="gateway-h">{{$.T "l3.route_gw_hint"}}</span>{{with index $d.Errors "gateway"}}<span class="err" id="gateway-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="metric">{{$.T "l3.metric"}}</label><input class="input mono" id="metric" name="metric" value="{{if $d.Input}}{{index $d.Input "metric"}}{{else}}1{{end}}" required maxlength="16" inputmode="numeric" autocomplete="off" spellcheck="false"{{with index $d.Errors "metric"}} aria-invalid="true" aria-describedby="metric-e" autofocus{{else}} aria-describedby="metric-h"{{end}}><span class="hint" id="metric-h">{{$.T "l3.route_metric_hint"}}</span>{{with index $d.Errors "metric"}}<span class="err" id="metric-e">{{.}}</span>{{end}}</div>
+{{if and $row.Active (not $d.NeedRestart)}}<div class="alert info">{{icon "info"}}<div><p>{{$.T "l3.restart_needed"}}</p></div></div>{{end}}
+</div></div>
+<div class="card-foot"><button class="btn primary">{{icon "plus"}}{{if $row.Active}}{{$.T "l3.restart_button"}}{{else}}{{$.T "l3.route_add"}}{{end}}</button></div>
+</form>{{else}}<div class="card-body"><p class="muted">{{$.T "l3.route_no_interfaces"}} <a href="{{$row.InterfacesURL}}">{{$.T "l3.tab_interfaces"}}</a></p></div>{{end}}
+</section>
+{{else}}
+{{if eq $row.State "l3.state_error"}}<div class="alert warn" role="status">{{icon "warn"}}<div>{{if $row.Blocking}}<p>{{$.T "l3.blocked_head"}}</p><ul>{{range $row.Blocking}}<li>{{if .Hub}}<bdi>{{.Hub}}</bdi>{{else}}{{$.T "l3.hub_empty"}}{{end}}: {{$.T .HubState}}. {{if eq .HubState "l3.hub_offline"}}{{$.T "l3.fix_offline"}}{{else if eq .HubState "l3.hub_dynamic"}}{{$.T "l3.fix_dynamic"}}{{else}}{{$.T "l3.fix_missing"}}{{end}}</li>{{end}}</ul>{{else}}<p>{{$.T "l3.waiting"}}</p>{{end}}</div></div>{{end}}
+<section class="card">
+<div class="card-head"><div><h2>{{$.T "l3.status_title"}}</h2></div></div>
+<div class="card-body"><dl class="kv">
+<dt>{{$.T "l3.state"}}</dt><dd><span class="pill {{$row.StateClass}}">{{$.T $row.State}}</span></dd>
+<dt>{{$.T "l3.interfaces"}}</dt><dd>{{$row.Ifs}}{{if not $row.Ifs}} <span class="muted">{{$.T "l3.state_no_interfaces"}}</span>{{end}}</dd>
+<dt>{{$.T "l3.routes"}}</dt><dd>{{$row.Routes}}</dd>
+</dl></div>
+</section>
+<section class="card">
+<div class="card-head"><div><h2>{{$.T "l3.ifs_title"}}</h2></div></div>
+<div class="card-body flush"><div class="table-wrap"><table class="data"><caption class="sr-only">{{$.T "l3.ifs_title"}}</caption><thead><tr><th scope="col">{{$.T "l3.hub"}}</th><th scope="col">{{$.T "l3.state"}}</th><th scope="col">{{$.T "l3.ip"}}</th></tr></thead><tbody>
+{{range $d.Ifs}}<tr><td>{{if .Hub}}<bdi>{{.Hub}}</bdi>{{else}}<span class="muted">{{$.T "l3.hub_empty"}}</span>{{end}}</td><td><span class="pill {{.HubClass}}">{{$.T .HubState}}</span></td><td class="mono">{{or .Prefix .IP}}</td></tr>{{else}}<tr><td colspan="3">{{$.T "l3.ifs_empty"}}</td></tr>{{end}}</tbody></table></div></div>
+</section>
+{{end}}
+</div>
+{{else}}
+<div class="page-head"><div>
+  <p class="breadcrumb">{{.T "nav.group.network"}} / {{.T "nav.l3switches"}}</p>
+  <h1>{{.T "l3.title"}}</h1>
+  <p>{{.T "l3.lead"}}</p>
+</div></div>
+<div class="stack">
+{{template "tabs" .}}
+{{with $d.Notice}}{{if $d.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
+{{if .TabCurrent "/l3switches/new"}}
+<div class="alert info">{{icon "info"}}<div><p>{{.T "l3.warning"}}</p></div></div>
+<section class="card">
+<div class="card-head"><div><h2>{{.T "l3.new_title"}}</h2></div></div>
+<form method="post" action="/l3switches/new">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<div class="card-body"><div class="form">
+<div class="field"><label for="name">{{.T "l3.new_name"}}</label><input class="input" id="name" name="name" value="{{index $d.Input "name"}}" required maxlength="255" autocomplete="off" spellcheck="false"{{with index $d.Errors "name"}} aria-invalid="true" aria-describedby="name-e" autofocus{{else}} aria-describedby="name-h"{{end}}><span class="hint" id="name-h">{{.T "l3.new_name_hint"}}</span>{{with index $d.Errors "name"}}<span class="err" id="name-e">{{.}}</span>{{end}}</div>
+</div></div>
+<div class="card-foot"><button class="btn primary">{{icon "plus"}}{{.T "l3.create"}}</button></div>
+</form>
+</section>
+{{else}}
+<section class="card">
+<div class="card-body flush"><div class="table-wrap"><table class="data"><caption class="sr-only">{{.T "l3.title"}}</caption><thead><tr><th scope="col">{{.T "l3.name"}}</th><th scope="col" class="num">{{.T "l3.interfaces"}}</th><th scope="col" class="num">{{.T "l3.routes"}}</th><th scope="col">{{.T "l3.state"}}</th><th scope="col" class="act-end">{{.T "l3.actions"}}</th></tr></thead><tbody>
+{{range $d.Rows}}<tr><td><a href="{{.StatusURL}}"><strong><bdi>{{.Name}}</bdi></strong></a></td><td class="num">{{.Ifs}}</td><td class="num">{{.Routes}}</td><td><span class="pill {{.StateClass}}">{{$.T .State}}</span>{{if eq .State "l3.state_error"}}{{range .Blocking}}<br><span class="muted">{{if .Hub}}<bdi>{{.Hub}}</bdi>{{else}}{{$.T "l3.hub_empty"}}{{end}}: {{$.T .HubState}}</span>{{else}}<br><span class="muted">{{$.T "l3.waiting_short"}}</span>{{end}}{{else if not .Ifs}}<br><span class="muted">{{$.T "l3.state_no_interfaces"}}</span>{{end}}</td><td class="act act-end"><div class="actions">{{if .Active}}<form method="post" action="/l3switches/stop"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="name" value="{{.Name}}"><input type="hidden" name="back" value="{{$.Next}}"><button class="btn link sm">{{$.T "l3.stop"}}</button></form>{{else}}<form method="post" action="/l3switches/start"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="name" value="{{.Name}}"><input type="hidden" name="back" value="{{$.Next}}"><button class="btn link sm"{{if not .Ifs}} disabled title="{{$.T "l3.state_no_interfaces"}}"{{end}}>{{$.T "l3.start"}}</button></form>{{end}}<form method="post" action="/l3switches/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="name" value="{{.Name}}"><button class="btn link danger-text sm">{{$.T "l3.delete"}}</button></form></div></td></tr>{{else}}<tr><td colspan="5">{{.T "l3.empty"}} <a href="/l3switches/new">{{.T "l3.empty_link"}}</a></td></tr>{{end}}</tbody></table></div></div>
+</section>
+{{end}}
+</div>
+{{end}}
+{{end}}

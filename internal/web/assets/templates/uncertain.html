@@ -1,0 +1,11 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+<div class="page-head"><div><h1>{{$.T "uncertain.title"}}</h1></div></div>
+<div class="stack">
+  <section class="card"><div class="state warn">{{icon "help"}}<p role="alert">{{$.T "uncertain.body"}}</p></div></section>
+  <div id="status" hx-get="/status" hx-trigger="load, every 3s" hx-swap="outerHTML">
+    <p class="muted">{{$.T "uncertain.checking"}}</p>
+  </div>
+</div>
+{{end}}

@@ -1,0 +1,17 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+<div class="page-head"><div>
+  {{if and .InHubSection (not .CascadePage)}}{{template "hub-crumb" .}}{{else}}{{with .ConfirmCrumb}}<p class="breadcrumb">{{if $.HubAdmin}}{{$.T "hub.crumb"}} / <bdi>{{$.Hub}}</bdi>{{else}}{{$.T .GroupKey}}{{end}} / <a href="{{.Path}}">{{$.T .ItemKey}}</a> / {{$.T "confirm.submit"}}</p>{{end}}{{end}}
+  <h1>{{.ConfirmTitle}}</h1>
+</div></div>
+<section class="card">
+<form method="post" action="{{.Data.Action}}">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="confirm" value="yes">
+{{range $key,$value := .Data.Fields}}<input type="hidden" name="{{$key}}" value="{{$value}}">{{end}}
+<div class="card-body">{{with .ConfirmBody}}<p>{{.}}</p>{{end}}{{with .Data.Notes}}<ul class="confirm-notes">{{range .}}<li>{{.Text}}{{if .Href}} <a href="{{.Href}}">{{$.T .LinkKey}}</a>{{end}}</li>{{end}}</ul>{{end}}</div>
+<div class="card-foot"><a class="btn" href="{{.Data.Back}}">{{.T "confirm.cancel"}}</a><button type="submit" class="btn {{if .Data.Danger}}danger{{else}}primary{{end}}">{{if .Data.SubmitKey}}{{.T .Data.SubmitKey}}{{else}}{{.T "confirm.submit"}}{{end}}</button></div>
+</form>
+</section>
+{{end}}

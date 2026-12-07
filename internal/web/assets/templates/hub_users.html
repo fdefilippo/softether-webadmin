@@ -1,0 +1,25 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  {{template "hub-crumb" .}}
+  <h1>{{.T "hubusers.title"}}</h1>
+  <p>{{.T "hubusers.lead"}}</p>
+</div><div class="actions">{{if or $d.Full $d.Block}}<button class="btn primary" id="user-new" disabled aria-describedby="user-new-why">{{icon "plus"}}{{.T "hubusers.new"}}</button>{{else}}<a class="btn primary" id="user-new" href="{{$d.NewURL}}">{{icon "plus"}}{{.T "hubusers.new"}}</a>{{end}}</div></div>
+<div class="stack">
+{{with $d.Notice}}{{if $d.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
+{{if or $d.Full $d.Block}}<div id="user-new-why">{{if $d.Full}}<p class="muted">{{.T "hubusers.full" $d.MaxUsers}}</p>{{end}}{{with $d.Block}}<p class="muted">{{$.T "hub.blocked_by" .}}</p>{{end}}</div>{{end}}
+<section class="card users-list">
+<form class="toolbar" method="get" action="/hub/users" role="search">
+<input type="hidden" name="hub" value="{{$d.Hub}}">
+<label class="sr-only" for="q">{{.T "hubusers.search"}}</label><input class="input search" id="q" name="q" type="search" value="{{$d.Query}}" maxlength="255" placeholder="{{.T "hubusers.search_hint"}}" autocomplete="off">
+<label class="sr-only" for="filter_group">{{.T "hubusers.filter_group"}}</label><select class="input" id="filter_group" name="filter_group"><option value="">{{.T "hubusers.filter_all"}}</option><option value="-"{{if eq $d.Group "-"}} selected{{end}}>{{.T "hubusers.filter_none"}}</option>{{range $d.Groups}}<option value="{{.}}"{{if eq $d.Group .}} selected{{end}}>{{.}}</option>{{end}}</select>
+<button class="btn">{{.T "hubusers.filter"}}</button>{{if $d.Filtered}}<a class="btn link" href="{{$d.ListURL}}">{{.T "hubusers.filter_clear"}}</a>{{end}}
+</form>
+<div class="card-body flush"><div class="table-wrap"><table class="data"><caption class="sr-only">{{.T "hubusers.title"}}</caption><thead><tr><th scope="col">{{.T "hubusers.col_name"}}</th><th scope="col">{{.T "hubusers.col_realname"}}</th><th scope="col">{{.T "hubusers.col_group"}}</th><th scope="col">{{.T "hubusers.col_auth"}}</th><th scope="col">{{.T "hubusers.col_last_login"}}</th><th scope="col" class="num">{{.T "hubusers.col_logins"}}</th><th scope="col">{{.T "hubusers.col_expires"}}</th><th scope="col">{{.T "hubusers.col_access"}}</th><th scope="col" class="act-end">{{.T "hubusers.col_actions"}}</th></tr></thead><tbody>
+{{range $d.Rows}}<tr><td><a href="{{$d.UserURL .Name}}"><strong><bdi>{{.Name}}</bdi></strong></a></td><td>{{with .Realname}}<bdi>{{.}}</bdi>{{else}}&ndash;{{end}}</td><td>{{with .GroupName}}<bdi>{{.}}</bdi>{{else}}&ndash;{{end}}</td><td>{{$.AuthText .Auth}}</td><td class="nowrap">{{if .LastLogin.IsZero}}{{$.T "hub.never"}}{{else}}{{.LastLogin.UTC.Format "2006-01-02 15:04:05"}} UTC{{end}}</td><td class="num">{{.NumLogin}}</td><td class="nowrap">{{if .Expires.IsZero}}{{$.T "hub.never"}}{{else}}{{.Expires.UTC.Format "2006-01-02 15:04"}} UTC{{end}}</td><td>{{if .Denied}}<span class="pill off">{{$.T "hubusers.denied"}}</span>{{else if .DeniedByGroup}}<span class="pill warn" title="{{$.T "hubusers.denied_by_group_note"}}">{{$.T "hubusers.denied_by_group"}}</span>{{else}}<span class="pill ok">{{$.T "hubusers.allowed"}}</span>{{end}}</td><td class="act act-end"><div class="actions"><form method="post" action="/hub/users/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="hub" value="{{$d.Hub}}"><input type="hidden" name="user" value="{{.Name}}"><button class="btn link danger-text sm"{{if $d.Block}} disabled aria-describedby="user-new-why"{{end}}>{{$.T "hubusers.delete"}}</button></form></div></td></tr>{{else}}<tr><td colspan="9">{{if $d.Filtered}}{{.T "hubusers.no_match"}}{{else}}{{.T "hubusers.empty"}}{{end}}</td></tr>{{end}}</tbody></table></div></div>
+{{if $d.AnyDeniedByGroup}}<p class="muted card-note" id="denied-by-group-note">{{.T "hubusers.denied_by_group"}}: {{.T "hubusers.denied_by_group_note"}}</p>{{end}}
+</section>
+</div>
+{{end}}

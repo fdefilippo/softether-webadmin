@@ -1,0 +1,36 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  {{template "hub-crumb" .}}
+  <h1><bdi>{{$d.User.Name}}</bdi></h1>
+  <p>{{.T "hubuser.lead"}}</p>
+</div><div class="actions"><a class="btn" href="{{$d.ListURL}}">{{.T "hubuser.back"}}</a></div></div>
+<div class="stack">
+{{template "tabs" .}}
+{{with $d.Notice}}{{if $d.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
+{{with $d.Block}}<p class="muted" id="user-block">{{$.T "hub.blocked_by" .}}</p>{{end}}
+<section class="card">
+<div class="card-head"><div><h2>{{.T "hubuser.general_title"}}</h2></div></div>
+<form method="post" action="/hub/user">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="hub" value="{{$d.Hub}}">
+<input type="hidden" name="user" value="{{$d.User.Name}}">
+<fieldset{{if $d.ReadOnly}} disabled{{end}}>
+<div class="card-body"><div class="form">
+<div class="field"><span class="label">{{.T "hubuser.name"}}</span><span class="mono"><bdi>{{$d.User.Name}}</bdi></span></div>
+<div class="field"><label for="realname">{{.T "hubuser.realname"}}</label><input class="input" id="realname" name="realname" value="{{$d.Value "realname"}}" maxlength="255" autocomplete="off"{{with index $d.Errors "realname"}} aria-invalid="true" aria-describedby="realname-e" autofocus{{end}}>{{with index $d.Errors "realname"}}<span class="err" id="realname-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="note">{{.T "hubuser.note"}}</label><input class="input" id="note" name="note" value="{{$d.Value "note"}}" maxlength="255" autocomplete="off"{{with index $d.Errors "note"}} aria-invalid="true" aria-describedby="note-e" autofocus{{end}}>{{with index $d.Errors "note"}}<span class="err" id="note-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="usergroup">{{.T "hubuser.group"}}</label><select class="input" id="usergroup" name="usergroup"{{with index $d.Errors "usergroup"}} aria-invalid="true" aria-describedby="usergroup-e" autofocus{{else}} aria-describedby="usergroup-h"{{end}}><option value="">{{.T "hubuser.group_none"}}</option>{{range $d.Groups}}<option value="{{.}}"{{if $d.GroupIs .}} selected{{end}}>{{.}}</option>{{end}}</select><span class="hint" id="usergroup-h">{{.T "hubuser.group_hint"}}</span>{{with index $d.Errors "usergroup"}}<span class="err" id="usergroup-e">{{.}}</span>{{end}}</div>
+<div class="field"><span class="label" id="expire-l">{{.T "hubuser.expire"}}</span>
+<label class="choice"><input type="radio" name="expire" value="never"{{if not $d.ExpireAt}} checked{{end}}><span><strong>{{.T "hubuser.expire_never"}}</strong></span></label>
+<label class="choice"><input type="radio" name="expire" value="at"{{if $d.ExpireAt}} checked{{end}}><span><strong>{{.T "hubuser.expire_at"}}</strong></span></label>
+<label class="sr-only" for="expire_at">{{.T "hubuser.expire_at"}}</label><input class="input" id="expire_at" name="expire_at" type="datetime-local" value="{{$d.Value "expire_at"}}"{{with index $d.Errors "expire_at"}} aria-invalid="true" aria-describedby="expire_at-e" autofocus{{else}} aria-describedby="expire_at-h"{{end}}><span class="hint" id="expire_at-h">{{.T "hubuser.expire_hint"}}</span>{{with index $d.Errors "expire_at"}}<span class="err" id="expire_at-e">{{.}}</span>{{end}}</div>
+</div></div>
+</fieldset>
+<div class="card-foot"><button class="btn primary"{{if $d.ReadOnly}} disabled aria-describedby="user-block"{{end}}>{{icon "check"}}{{.T "hub.save"}}</button></div>
+</form>
+</section>
+</div>
+{{end}}

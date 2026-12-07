@@ -1,0 +1,11 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+<div class="page-head"><div><h1>{{$.T "unreachable.title"}}</h1></div></div>
+<section class="card"><div class="state danger">{{icon "unplug"}}
+  <p role="alert">{{$.T "unreachable.body"}}</p>
+  <p>{{$.T "unreachable.hint"}}</p>
+  <div hx-get="/status?from=unreachable" hx-trigger="every 3s" hx-swap="none"></div>
+  <div class="actions"><a class="btn primary" href="/">{{icon "refresh"}}{{$.T "unreachable.retry"}}</a></div>
+</div></section>
+{{end}}

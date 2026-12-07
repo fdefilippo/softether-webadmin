@@ -1,0 +1,18 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  {{template "hub-crumb" .}}
+  <h1>{{.T "hubgroups.title"}}</h1>
+  <p>{{.T "hubgroups.lead"}}</p>
+</div><div class="actions">{{if or $d.Full $d.Block}}<button class="btn primary" id="group-new" disabled aria-describedby="group-new-why">{{icon "plus"}}{{.T "hubgroups.new"}}</button>{{else}}<a class="btn primary" id="group-new" href="{{$d.NewURL}}">{{icon "plus"}}{{.T "hubgroups.new"}}</a>{{end}}</div></div>
+<div class="stack">
+{{with $d.Notice}}{{if $d.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
+{{if or $d.Full $d.Block}}<div id="group-new-why">{{if $d.Full}}<p class="muted">{{.T "hubgroups.full" $d.MaxGroups}}</p>{{end}}{{with $d.Block}}<p class="muted">{{$.T "hub.blocked_by" .}}</p>{{end}}</div>{{end}}
+<section class="card">
+<div class="card-body flush"><div class="table-wrap"><table class="data"><caption class="sr-only">{{.T "hubgroups.title"}}</caption><thead><tr><th scope="col">{{.T "hubgroups.col_name"}}</th><th scope="col">{{.T "hubgroups.col_realname"}}</th><th scope="col">{{.T "hubgroups.col_note"}}</th><th scope="col" class="num">{{.T "hubgroups.col_members"}}</th><th scope="col">{{.T "hubgroups.col_access"}}</th><th scope="col" class="act-end">{{.T "hubgroups.col_actions"}}</th></tr></thead><tbody>
+{{range $d.Rows}}<tr><td><a href="{{$d.GroupURL .Name}}"><strong><bdi>{{.Name}}</bdi></strong></a></td><td>{{with .Realname}}<bdi>{{.}}</bdi>{{else}}&ndash;{{end}}</td><td>{{with .Note}}<bdi>{{.}}</bdi>{{else}}&ndash;{{end}}</td><td class="num">{{.NumUsers}}</td><td>{{if .DenyAccess}}<span class="pill off">{{$.T "hubgroups.denied"}}</span>{{else}}<span class="pill ok">{{$.T "hubgroups.allowed"}}</span>{{end}}</td><td class="act act-end"><div class="actions"><form method="post" action="/hub/groups/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="hub" value="{{$d.Hub}}"><input type="hidden" name="group" value="{{.Name}}"><button class="btn link danger-text sm"{{if $d.Block}} disabled aria-describedby="group-new-why"{{end}}>{{$.T "hubgroups.delete"}}</button></form></div></td></tr>{{else}}<tr><td colspan="6">{{.T "hubgroups.empty"}}</td></tr>{{end}}</tbody></table></div></div>
+</section>
+</div>
+{{end}}

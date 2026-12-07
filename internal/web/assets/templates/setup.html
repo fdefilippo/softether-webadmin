@@ -1,0 +1,25 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+<section class="card"><div class="card-body">
+<h1>{{$.T "setup.title"}}</h1>
+<p class="muted">{{$.T "setup.intro"}}</p>
+<form method="post" action="/setup" class="form" autocomplete="off">
+  {{with .Data.Error}}<div class="alert danger" role="alert">{{icon "x"}}<div><p>{{$.T .}}</p></div></div>{{end}}
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <div class="field">
+    <label for="token">{{$.T "setup.token"}}</label>
+    <input class="input mono" id="token" type="text" name="token" required autocomplete="off" autocapitalize="characters" spellcheck="false">
+  </div>
+  <div class="field">
+    <label for="password">{{$.T "setup.password"}}</label>
+    <input class="input" id="password" type="password" name="password" required minlength="12" autocomplete="new-password">
+  </div>
+  <div class="field">
+    <label for="password2">{{$.T "setup.password2"}}</label>
+    <input class="input" id="password2" type="password" name="password2" required minlength="12" autocomplete="new-password">
+  </div>
+  <button class="btn primary" type="submit">{{$.T "setup.submit"}}</button>
+</form>
+</div></section>
+{{end}}

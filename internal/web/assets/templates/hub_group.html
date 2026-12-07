@@ -1,0 +1,31 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  {{template "hub-crumb" .}}
+  <h1><bdi>{{$d.Group.Name}}</bdi></h1>
+  <p>{{.T "hubgroup.lead"}}</p>
+</div><div class="actions"><a class="btn" href="{{$d.ListURL}}">{{.T "hubgroup.back"}}</a></div></div>
+<div class="stack">
+{{template "tabs" .}}
+{{with $d.Notice}}{{if $d.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
+{{with $d.Block}}<p class="muted" id="group-block">{{$.T "hub.blocked_by" .}}</p>{{end}}
+<section class="card">
+<div class="card-head"><div><h2>{{.T "hubgroup.general_title"}}</h2></div></div>
+<form method="post" action="/hub/group">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="hub" value="{{$d.Hub}}">
+<input type="hidden" name="group" value="{{$d.Group.Name}}">
+<fieldset{{if $d.ReadOnly}} disabled{{end}}>
+<div class="card-body"><div class="form">
+<div class="field"><span class="label">{{.T "hubgroup.name"}}</span><span class="mono"><bdi>{{$d.Group.Name}}</bdi></span></div>
+<div class="field"><label for="realname">{{.T "hubgroup.realname"}}</label><input class="input" id="realname" name="realname" value="{{$d.Value "realname"}}" maxlength="255" autocomplete="off"{{with index $d.Errors "realname"}} aria-invalid="true" aria-describedby="realname-e" autofocus{{end}}>{{with index $d.Errors "realname"}}<span class="err" id="realname-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="note">{{.T "hubgroup.note"}}</label><input class="input" id="note" name="note" value="{{$d.Value "note"}}" maxlength="255" autocomplete="off"{{with index $d.Errors "note"}} aria-invalid="true" aria-describedby="note-e" autofocus{{end}}>{{with index $d.Errors "note"}}<span class="err" id="note-e">{{.}}</span>{{end}}</div>
+</div></div>
+</fieldset>
+<div class="card-foot"><button class="btn primary"{{if $d.ReadOnly}} disabled aria-describedby="group-block"{{end}}>{{icon "check"}}{{.T "hub.save"}}</button></div>
+</form>
+</section>
+</div>
+{{end}}

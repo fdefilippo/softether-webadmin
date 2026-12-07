@@ -1,0 +1,36 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  {{template "hub-crumb" .}}
+  <h1><bdi>{{$d.Group.Name}}</bdi></h1>
+  <p>{{.T "hubgroup.lead"}}</p>
+</div><div class="actions"><a class="btn" href="{{$d.ListURL}}">{{.T "hubgroup.back"}}</a></div></div>
+<div class="stack">
+{{template "tabs" .}}
+{{with $d.Notice}}{{if $d.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
+{{with $d.Error}}<div class="alert danger" role="alert">{{icon "x"}}<div><p>{{.}}</p></div></div>{{end}}
+{{with $d.MembersBlock}}<p class="muted" id="group-block">{{$.T "hub.blocked_by" .}}</p>{{end}}
+<section class="card">
+<div class="card-head"><div><h2>{{.T "hubgroup.members_title"}}</h2><p>{{.T "hubgroup.members_lead"}}</p></div></div>
+<div class="card-body flush"><div class="table-wrap"><table class="data" id="group-members"><caption class="sr-only">{{.T "hubgroup.members_title"}}</caption><thead><tr><th scope="col">{{.T "hubusers.col_name"}}</th><th scope="col">{{.T "hubusers.col_realname"}}</th><th scope="col">{{.T "hubusers.col_auth"}}</th><th scope="col" class="act-end">{{.T "hubusers.col_actions"}}</th></tr></thead><tbody>
+{{range $d.Members}}<tr><td><a href="{{$d.UserURL .Name}}"><strong><bdi>{{.Name}}</bdi></strong></a></td><td>{{with .Realname}}<bdi>{{.}}</bdi>{{else}}&ndash;{{end}}</td><td>{{$.AuthText .Auth}}</td><td class="act act-end"><div class="actions"><form method="post" action="/hub/group/members"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="hub" value="{{$d.Hub}}"><input type="hidden" name="group" value="{{$d.Group.Name}}"><input type="hidden" name="action" value="remove"><input type="hidden" name="member" value="{{.Name}}"><button class="btn link danger-text sm"{{if $d.MembersReadOnly}} disabled aria-describedby="group-block"{{end}}>{{$.T "hubgroup.member_remove"}}</button></form></div></td></tr>{{else}}<tr><td colspan="4">{{.T "hubgroup.members_empty"}}</td></tr>{{end}}</tbody></table></div></div>
+</section>
+<section class="card">
+<div class="card-head"><div><h2>{{.T "hubgroup.add_title"}}</h2></div></div>
+<form method="post" action="/hub/group/members">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="hub" value="{{$d.Hub}}">
+<input type="hidden" name="group" value="{{$d.Group.Name}}">
+<input type="hidden" name="action" value="add">
+<fieldset{{if $d.MembersReadOnly}} disabled{{end}}>
+<div class="card-body"><div class="form">
+{{if $d.Others}}<div class="field"><label for="member">{{.T "hubgroup.add_user"}}</label><select class="input" id="member" name="member" required aria-describedby="member-h"><option value="">{{.T "hubgroup.add_choose"}}</option>{{range $d.Others}}<option value="{{.Name}}">{{.Name}}{{with .GroupName}} ({{$.T "hubgroup.add_in_group"}} {{.}}){{end}}</option>{{end}}</select><span class="hint" id="member-h">{{.T "hubgroup.add_hint"}}</span></div>{{else}}<p class="muted">{{.T "hubgroup.add_none"}}</p>{{end}}
+</div></div>
+</fieldset>
+<div class="card-foot"><button class="btn primary"{{if or $d.MembersReadOnly (not $d.Others)}} disabled{{if $d.MembersReadOnly}} aria-describedby="group-block"{{end}}{{end}}>{{icon "plus"}}{{.T "hubgroup.add"}}</button></div>
+</form>
+</section>
+</div>
+{{end}}

@@ -1,0 +1,19 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{/* The fields of a Security Policy, shared by the Cascade Connections, the
+     users and the groups. Called with the View of the page: {{template "policy_fields" $}}.
+     It reads $.Data.PolicyForm (a policyForm); the form, the token and the save
+     button are the page's. */ -}}
+{{define "policy_fields"}}{{$p := .Data.PolicyForm}}
+<fieldset class="stack"{{if $p.Disabled}} disabled{{end}}>
+{{range $g := $p.Groups}}
+<section class="card">
+<div class="card-head"><div><h2>{{$.T $g.Title}}</h2></div></div>
+{{range $g.Policies}}{{$f := print "policy_" .Name}}{{$name := print "policy." .Name}}{{$note := index $p.Overrides .Name}}{{if .Numeric}}
+<div class="card-body"><div class="form"><div class="field"><label for="{{$f}}">{{$.T $name}}</label><input class="input" id="{{$f}}" name="{{$f}}" inputmode="numeric" value="{{index $p.Input $f}}" maxlength="10" autocomplete="off"{{with index $p.Errors $f}} aria-invalid="true" aria-describedby="{{$f}}-e" autofocus{{else}} aria-describedby="{{$f}}-h {{$f}}-l{{if $note}} {{$f}}-o{{end}}"{{end}}><span class="hint" id="{{$f}}-h">{{$.T (print $name "_help")}}</span><span class="hint" id="{{$f}}-l">{{$.T ($p.HintKey .)}}</span>{{if $note}}<span class="hint" id="{{$f}}-o">{{$note}}</span>{{end}}{{with index $p.Errors $f}}<span class="err" id="{{$f}}-e">{{.}}</span>{{end}}</div></div></div>
+{{else}}<div class="toggle-row"><div><label for="{{$f}}"><strong>{{$.T $name}}</strong></label><div class="desc" id="{{$f}}-d">{{$.T (print $name "_help")}}</div>{{if $note}}<div class="desc" id="{{$f}}-o">{{$note}}</div>{{end}}{{with index $p.Errors $f}}<span class="err" id="{{$f}}-e">{{.}}</span>{{end}}</div><input class="switch" type="checkbox" role="switch" id="{{$f}}" name="{{$f}}" value="1"{{with index $p.Errors $f}} aria-invalid="true" aria-describedby="{{$f}}-e"{{else}} aria-describedby="{{$f}}-d{{if $note}} {{$f}}-o{{end}}"{{end}}{{if eq (index $p.Input $f) "1"}} checked{{end}}></div>
+{{end}}{{end}}
+</section>
+{{end}}
+</fieldset>
+{{end}}

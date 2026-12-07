@@ -1,0 +1,184 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}{{$v := $d.View}}
+<div class="page-head"><div>
+  <p class="breadcrumb">{{if .HubAdmin}}{{.T "hub.crumb"}} / <bdi>{{.Hub}}</bdi>{{else}}{{.T "nav.group.network"}}{{end}} / <a href="/cascades">{{.T "nav.cascades"}}</a> / {{.T "cascades.crumb" (.Isolate $v.Name) (.Isolate $v.Hub)}}</p>
+  <h1><bdi>{{$v.Name}}</bdi></h1>
+</div><div class="actions">
+{{if $v.Online}}<form method="post" action="/cascades/online"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="hub" value="{{$v.Hub}}"><input type="hidden" name="name" value="{{$v.Name}}"><input type="hidden" name="online" value="0"><input type="hidden" name="back" value="status"><button class="btn"{{if $d.Block}} disabled aria-describedby="cascade-block"{{end}}>{{icon "unplug"}}{{.T "cascades.go_offline"}}</button></form>
+{{else}}<form method="post" action="/cascades/online"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="hub" value="{{$v.Hub}}"><input type="hidden" name="name" value="{{$v.Name}}"><input type="hidden" name="online" value="1"><input type="hidden" name="back" value="status"><button class="btn primary"{{if $d.Block}} disabled aria-describedby="cascade-block"{{end}}>{{icon "link"}}{{.T "cascades.go_online"}}</button></form>{{end}}
+{{if $d.Reconnect}}<form method="post" action="/cascades/reconnect"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="hub" value="{{$v.Hub}}"><input type="hidden" name="name" value="{{$v.Name}}"><input type="hidden" name="back" value="status"><button class="btn"{{if $d.Block}} disabled aria-describedby="cascade-block"{{end}}>{{icon "refresh"}}{{.T "cascades.reconnect"}}</button></form>{{end}}
+<form method="post" action="/cascades/delete"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="hub" value="{{$v.Hub}}"><input type="hidden" name="name" value="{{$v.Name}}"><input type="hidden" name="back" value="status"><button class="btn danger"{{if $d.Block}} disabled aria-describedby="cascade-block"{{end}}>{{.T "cascades.delete"}}</button></form>
+</div></div>
+<div class="stack">
+{{template "tabs" .}}
+{{with $d.Notice}}{{if $d.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
+{{with $d.Error}}<div class="alert danger" role="alert">{{icon "x"}}<div><p>{{.}}</p></div></div>{{end}}
+{{with $d.Block}}<p class="muted" id="cascade-block">{{$.T "hub.blocked_by" .}}</p>{{end}}
+{{if .TabCurrent "/cascades/connection"}}
+<section class="card">
+<div class="card-head"><div><h2>{{.T "cascades.rename_title"}}</h2><p>{{.T "cascades.rename_help"}}</p></div></div>
+<form method="post" action="/cascades/rename">
+<input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="hub" value="{{$v.Hub}}"><input type="hidden" name="name" value="{{$v.Name}}">
+<div class="card-body"><div class="form">
+<div class="field"><label for="new_name">{{.T "cascades.rename_label"}}</label><input class="input" id="new_name" name="new_name" value="{{if index $d.Errors "new_name"}}{{index $d.Input "new_name"}}{{else}}{{$v.Name}}{{end}}" required maxlength="255" autocomplete="off"{{with index $d.Errors "new_name"}} aria-invalid="true" aria-describedby="new_name-e" autofocus{{end}}>{{with index $d.Errors "new_name"}}<span class="err" id="new_name-e">{{.}}</span>{{end}}</div>
+</div></div>
+<div class="card-foot"><button class="btn"{{if $d.Block}} disabled aria-describedby="cascade-block"{{end}}>{{.T "cascades.rename"}}</button></div>
+</form>
+</section>
+<section class="card">
+<div class="card-head"><div><h2>{{.T "cascades.conn_title"}}</h2><p>{{.T "cascades.conn_help"}}</p></div></div>
+<form method="post" action="/cascades/connection" enctype="multipart/form-data">
+<input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="hub" value="{{$v.Hub}}"><input type="hidden" name="name" value="{{$v.Name}}">
+<div class="card-body">
+<dl class="kv"><dt>{{.T "cascades.hub"}}</dt><dd><bdi>{{$v.Hub}}</bdi></dd></dl>
+<div class="form">
+<div class="field"><label for="host">{{.T "cascades.new_host"}}</label><input class="input" id="host" name="host" value="{{index $d.Input "host"}}" required maxlength="255" autocomplete="off" spellcheck="false"{{with index $d.Errors "host"}} aria-invalid="true" aria-describedby="host-e" autofocus{{else}} aria-describedby="host-h"{{end}}><span class="hint" id="host-h">{{.T "cascades.new_host_hint"}}</span>{{with index $d.Errors "host"}}<span class="err" id="host-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="port">{{.T "cascades.new_port"}}</label><input class="input" id="port" name="port" inputmode="numeric" value="{{index $d.Input "port"}}" required maxlength="5" autocomplete="off"{{with index $d.Errors "port"}} aria-invalid="true" aria-describedby="port-e" autofocus{{else}} aria-describedby="port-h"{{end}}><span class="hint" id="port-h">{{.T "cascades.new_port_hint"}}</span>{{with index $d.Errors "port"}}<span class="err" id="port-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="remote_hub">{{.T "cascades.new_remote"}}</label><input class="input" id="remote_hub" name="remote_hub" value="{{index $d.Input "remote_hub"}}" required maxlength="255" autocomplete="off"{{with index $d.Errors "remote_hub"}} aria-invalid="true" aria-describedby="remote_hub-e" autofocus{{else}} aria-describedby="remote_hub-h"{{end}}><span class="hint" id="remote_hub-h">{{.T "cascades.new_remote_hint"}}</span>{{with index $d.Errors "remote_hub"}}<span class="err" id="remote_hub-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="auth">{{.T "cascades.new_auth"}}</label>{{$sel := index $d.Input "auth"}}<select class="input" id="auth" name="auth"{{with index $d.Errors "auth"}} aria-invalid="true" aria-describedby="auth-e" autofocus{{else}} aria-describedby="auth-h"{{end}}>{{if eq $sel ""}}<option value="" selected>{{.T "cascades.auth_choose"}}</option>{{end}}<option value="anonymous"{{if eq $sel "anonymous"}} selected{{end}}>{{.T "cascades.auth_anonymous"}}</option><option value="password"{{if eq $sel "password"}} selected{{end}}>{{.T "cascades.auth_password"}}</option><option value="radius"{{if eq $sel "radius"}} selected{{end}}>{{.T "cascades.auth_radius"}}</option><option value="cert"{{if eq $sel "cert"}} selected{{end}}>{{.T "cascades.auth_cert"}}</option></select><span class="hint" id="auth-h">{{.T "cascades.new_auth_hint"}}</span>{{with index $d.Errors "auth"}}<span class="err" id="auth-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="username">{{.T "cascades.new_user"}}</label><input class="input" id="username" name="username" value="{{index $d.Input "username"}}" maxlength="255" autocomplete="off" spellcheck="false"{{with index $d.Errors "username"}} aria-invalid="true" aria-describedby="username-e" autofocus{{else}} aria-describedby="username-h"{{end}}><span class="hint" id="username-h">{{.T "cascades.new_user_hint"}}</span>{{with index $d.Errors "username"}}<span class="err" id="username-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="password">{{.T "cascades.new_password"}}</label><input class="input" id="password" name="password" type="password" value="" autocomplete="new-password"{{with index $d.Errors "password"}} aria-invalid="true" aria-describedby="password-e" autofocus{{else}} aria-describedby="password-h"{{end}}><span class="hint" id="password-h">{{if $v.HasPassword}}{{.T "cascades.conn_password_set"}}{{else}}{{.T "cascades.new_password_hint"}}{{end}}</span>{{with index $d.Errors "password"}}<span class="err" id="password-e">{{.}}</span>{{end}}</div>
+{{with $v.ClientCert}}<div class="field"><span class="label">{{$.T "cascades.conn_cert_now"}}</span><dl class="kv">
+<dt>{{$.T "cert.subject"}}</dt><dd>{{.Subject}}</dd>
+<dt>{{$.T "cert.validity"}}</dt><dd>{{.NotBeforeText}} – {{.NotAfterText}}</dd>
+<dt>{{$.T "cert.fingerprint"}}</dt><dd class="fp">{{.SHA256}}</dd>
+</dl></div>{{end}}
+<div class="field"><label for="cert">{{.T "cascades.new_cert"}}</label><input class="input" id="cert" type="file" name="cert" accept=".pem,.crt,.cer"{{with index $d.Errors "cert"}} aria-invalid="true" aria-describedby="cert-e" autofocus{{else}} aria-describedby="cert-h"{{end}}><span class="hint" id="cert-h">{{.T "cascades.conn_cert_hint"}}</span>{{with index $d.Errors "cert"}}<span class="err" id="cert-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="key">{{.T "cascades.new_key"}}</label><input class="input" id="key" type="file" name="key" accept=".pem,.key"{{with index $d.Errors "key"}} aria-invalid="true" aria-describedby="key-e" autofocus{{else}} aria-describedby="key-h"{{end}}><span class="hint" id="key-h">{{.T "cascades.new_key_hint"}}</span>{{with index $d.Errors "key"}}<span class="err" id="key-e">{{.}}</span>{{end}}</div>
+</div></div>
+<div class="card-foot"><button class="btn primary"{{if $d.Block}} disabled aria-describedby="cascade-block"{{end}}>{{.T "cascades.conn_save"}}</button></div>
+</form>
+</section>
+{{else if .TabCurrent "/cascades/servercert"}}
+{{if and $v.CheckServerCert (not $v.ServerCert)}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.T "cascades.check_without_cert"}}</p></div></div>{{end}}
+<section class="card">
+<div class="card-head"><div><h2>{{.T "cascades.sc_title"}}</h2><p>{{.T "cascades.sc_help"}}</p></div></div>
+<form method="post" action="/cascades/servercert">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="hub" value="{{$v.Hub}}"><input type="hidden" name="name" value="{{$v.Name}}">
+<div class="card-body"><div class="toggle-row"><div><label for="check"><strong>{{.T "cascades.sc_check"}}</strong></label></div><input class="switch" type="checkbox" role="switch" id="check" name="check" value="1"{{if eq (index $d.Input "check") "1"}} checked{{end}}></div></div>
+<div class="card-foot"><button class="btn primary"{{if $d.Block}} disabled aria-describedby="cascade-block"{{end}}>{{.T "cascades.conn_save"}}</button></div>
+</form>
+</section>
+<section class="card">
+<div class="card-head"><div><h2>{{.T "cascades.sc_pinned_title"}}</h2><p>{{.T "cascades.sc_pinned_help"}}</p></div></div>
+<div class="card-body">
+{{with $v.ServerCert}}<dl class="kv">
+<dt>{{$.T "cert.subject"}}</dt><dd>{{.Subject}}</dd>
+<dt>{{$.T "cert.issuer"}}</dt><dd>{{.Issuer}}</dd>
+<dt>{{$.T "cert.validity"}}</dt><dd>{{.NotBeforeText}} – {{.NotAfterText}}</dd>
+<dt>{{$.T "cert.fingerprint"}}</dt><dd class="fp">{{.SHA256}}</dd>
+</dl>{{else}}<p>{{.T "cascades.sc_none"}}</p>{{end}}
+</div>
+{{if $v.ServerCert}}<div class="card-foot"><form method="post" action="/cascades/servercert/remove"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="hub" value="{{$v.Hub}}"><input type="hidden" name="name" value="{{$v.Name}}"><button class="btn danger"{{if $d.Block}} disabled aria-describedby="cascade-block"{{end}}>{{.T "cascades.sc_remove"}}</button></form></div>{{end}}
+</section>
+<section class="card">
+<div class="card-head"><div><h2>{{.T "cascades.sc_upload"}}</h2></div></div>
+<form method="post" action="/cascades/servercert/upload" enctype="multipart/form-data">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="hub" value="{{$v.Hub}}"><input type="hidden" name="name" value="{{$v.Name}}">
+<div class="card-body"><div class="form">
+<div class="field"><label for="cert">{{.T "cascades.sc_file"}}</label><input class="input" id="cert" type="file" name="cert" accept=".pem,.crt,.cer,.der" required{{with index $d.Errors "cert"}} aria-invalid="true" aria-describedby="cert-e" autofocus{{else}} aria-describedby="cert-h"{{end}}><span class="hint" id="cert-h">{{.T "cascades.sc_file_hint"}}</span>{{with index $d.Errors "cert"}}<span class="err" id="cert-e">{{.}}</span>{{end}}</div>
+</div></div>
+<div class="card-foot"><button class="btn"{{if $d.Block}} disabled aria-describedby="cascade-block"{{end}}>{{.T "cascades.sc_upload"}}</button></div>
+</form>
+</section>
+{{with $d.PresentedCert}}
+<section class="card">
+<div class="card-head"><div><h2>{{$.T "cascades.presented"}}</h2><p>{{$.T "cascades.presented_help"}}</p></div></div>
+<div class="card-body"><dl class="kv">
+<dt>{{$.T "cert.subject"}}</dt><dd>{{.Subject}}</dd>
+<dt>{{$.T "cert.issuer"}}</dt><dd>{{.Issuer}}</dd>
+<dt>{{$.T "cert.validity"}}</dt><dd>{{.NotBeforeText}} – {{.NotAfterText}}</dd>
+<dt>{{$.T "cert.fingerprint"}}</dt><dd class="fp">{{.SHA256}}</dd>
+</dl></div>
+<div class="card-foot"><form method="post" action="/cascades/servercert/presented"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="hub" value="{{$v.Hub}}"><input type="hidden" name="name" value="{{$v.Name}}"><button class="btn"{{if $d.Block}} disabled aria-describedby="cascade-block"{{end}}>{{icon "cert"}}{{$.T "cascades.presented_use"}}</button></form></div>
+</section>
+{{end}}
+{{else if .TabCurrent "/cascades/proxy"}}
+<section class="card">
+<div class="card-head"><div><h2>{{.T "cascades.proxy_title"}}</h2><p>{{.T "cascades.proxy_help"}}</p></div></div>
+<form method="post" action="/cascades/proxy">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="hub" value="{{$v.Hub}}"><input type="hidden" name="name" value="{{$v.Name}}">
+<div class="card-body"><div class="form">
+<div class="field"><label for="proxy_type">{{.T "cascades.proxy_type"}}</label>{{$sel := index $d.Input "proxy_type"}}<select class="input" id="proxy_type" name="proxy_type"{{with index $d.Errors "proxy_type"}} aria-invalid="true" aria-describedby="proxy_type-e" autofocus{{else}} aria-describedby="proxy_type-h"{{end}}>{{if eq $sel ""}}<option value="" selected>{{.T "cascades.auth_choose"}}</option>{{end}}<option value="direct"{{if eq $sel "direct"}} selected{{end}}>{{.T "cascades.proxy_direct"}}</option><option value="http"{{if eq $sel "http"}} selected{{end}}>{{.T "cascades.proxy_http"}}</option><option value="socks4"{{if eq $sel "socks4"}} selected{{end}}>{{.T "cascades.proxy_socks4"}}</option><option value="socks5"{{if eq $sel "socks5"}} selected{{end}}>{{.T "cascades.proxy_socks5"}}</option></select><span class="hint" id="proxy_type-h">{{.T "cascades.proxy_type_hint"}}</span>{{with index $d.Errors "proxy_type"}}<span class="err" id="proxy_type-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="proxy_host">{{.T "cascades.proxy_host"}}</label><input class="input" id="proxy_host" name="proxy_host" value="{{index $d.Input "proxy_host"}}" maxlength="255" autocomplete="off" spellcheck="false"{{with index $d.Errors "proxy_host"}} aria-invalid="true" aria-describedby="proxy_host-e" autofocus{{else}} aria-describedby="proxy_host-h"{{end}}><span class="hint" id="proxy_host-h">{{.T "cascades.proxy_host_hint"}}</span>{{with index $d.Errors "proxy_host"}}<span class="err" id="proxy_host-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="proxy_port">{{.T "cascades.proxy_port"}}</label><input class="input" id="proxy_port" name="proxy_port" inputmode="numeric" value="{{index $d.Input "proxy_port"}}" maxlength="5" autocomplete="off"{{with index $d.Errors "proxy_port"}} aria-invalid="true" aria-describedby="proxy_port-e" autofocus{{else}} aria-describedby="proxy_port-h"{{end}}><span class="hint" id="proxy_port-h">{{.T "cascades.proxy_port_hint"}}</span>{{with index $d.Errors "proxy_port"}}<span class="err" id="proxy_port-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="proxy_user">{{.T "cascades.proxy_user"}}</label><input class="input" id="proxy_user" name="proxy_user" value="{{index $d.Input "proxy_user"}}" maxlength="255" autocomplete="off" spellcheck="false"{{with index $d.Errors "proxy_user"}} aria-invalid="true" aria-describedby="proxy_user-e" autofocus{{end}}>{{with index $d.Errors "proxy_user"}}<span class="err" id="proxy_user-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="proxy_password">{{.T "cascades.proxy_password"}}</label><input class="input" id="proxy_password" name="proxy_password" type="password" value="" autocomplete="new-password"{{with index $d.Errors "proxy_password"}} aria-invalid="true" aria-describedby="proxy_password-e" autofocus{{else}} aria-describedby="proxy_password-h"{{end}}><span class="hint" id="proxy_password-h">{{if $v.HasProxyPassword}}{{.T "cascades.proxy_password_set"}}{{else}}{{.T "cascades.proxy_password_hint"}}{{end}}</span>{{with index $d.Errors "proxy_password"}}<span class="err" id="proxy_password-e">{{.}}</span>{{end}}</div>
+</div></div>
+<div class="card-foot"><button class="btn primary"{{if $d.Block}} disabled aria-describedby="cascade-block"{{end}}>{{.T "cascades.conn_save"}}</button></div>
+</form>
+</section>
+{{else if .TabCurrent "/cascades/advanced"}}
+<section class="card">
+<div class="card-head"><div><h2>{{.T "cascades.adv_title"}}</h2><p>{{.T "cascades.adv_help"}}</p></div></div>
+<form method="post" action="/cascades/advanced">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="hub" value="{{$v.Hub}}"><input type="hidden" name="name" value="{{$v.Name}}">
+<div class="card-body"><div class="form">
+<div class="field"><label for="max_connection">{{.T "cascades.adv_max"}}</label><input class="input" id="max_connection" name="max_connection" inputmode="numeric" value="{{index $d.Input "max_connection"}}" required maxlength="10" autocomplete="off"{{with index $d.Errors "max_connection"}} aria-invalid="true" aria-describedby="max_connection-e" autofocus{{else}} aria-describedby="max_connection-h"{{end}}><span class="hint" id="max_connection-h">{{.T "cascades.adv_max_hint"}}</span>{{with index $d.Errors "max_connection"}}<span class="err" id="max_connection-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="additional_interval">{{.T "cascades.adv_interval"}}</label><input class="input" id="additional_interval" name="additional_interval" inputmode="numeric" value="{{index $d.Input "additional_interval"}}" required maxlength="10" autocomplete="off"{{with index $d.Errors "additional_interval"}} aria-invalid="true" aria-describedby="additional_interval-e" autofocus{{else}} aria-describedby="additional_interval-h"{{end}}><span class="hint" id="additional_interval-h">{{.T "cascades.adv_interval_hint"}}</span>{{with index $d.Errors "additional_interval"}}<span class="err" id="additional_interval-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="disconnect_span">{{.T "cascades.adv_span"}}</label><input class="input" id="disconnect_span" name="disconnect_span" inputmode="numeric" value="{{index $d.Input "disconnect_span"}}" required maxlength="10" autocomplete="off"{{with index $d.Errors "disconnect_span"}} aria-invalid="true" aria-describedby="disconnect_span-e" autofocus{{else}} aria-describedby="disconnect_span-h"{{end}}><span class="hint" id="disconnect_span-h">{{.T "cascades.adv_span_hint"}}</span>{{with index $d.Errors "disconnect_span"}}<span class="err" id="disconnect_span-e">{{.}}</span>{{end}}</div>
+</div></div>
+<div class="card-body flush">
+<div class="toggle-row"><div><label for="half_connection"><strong>{{.T "cascades.adv_half"}}</strong></label><div class="desc" id="half_connection-d">{{.T "cascades.adv_half_desc"}}</div>{{with index $d.Errors "half_connection"}}<span class="err" id="half_connection-e">{{.}}</span>{{end}}</div><input class="switch" type="checkbox" role="switch" id="half_connection" name="half_connection" value="1"{{with index $d.Errors "half_connection"}} aria-invalid="true" aria-describedby="half_connection-e" autofocus{{else}} aria-describedby="half_connection-d"{{end}}{{if eq (index $d.Input "half_connection") "1"}} checked{{end}}></div>
+<div class="toggle-row"><div><label for="use_encrypt"><strong>{{.T "cascades.adv_encrypt"}}</strong></label><div class="desc" id="use_encrypt-d">{{.T "cascades.adv_encrypt_desc"}}</div></div><input class="switch" type="checkbox" role="switch" id="use_encrypt" name="use_encrypt" value="1" aria-describedby="use_encrypt-d"{{if eq (index $d.Input "use_encrypt") "1"}} checked{{end}}></div>
+<div class="toggle-row"><div><label for="use_compress"><strong>{{.T "cascades.adv_compress"}}</strong></label><div class="desc" id="use_compress-d">{{.T "cascades.adv_compress_desc"}}</div></div><input class="switch" type="checkbox" role="switch" id="use_compress" name="use_compress" value="1" aria-describedby="use_compress-d"{{if eq (index $d.Input "use_compress") "1"}} checked{{end}}></div>
+<div class="toggle-row"><div><label for="disable_qos"><strong>{{.T "cascades.adv_qos"}}</strong></label><div class="desc" id="disable_qos-d">{{.T "cascades.adv_qos_desc"}}</div></div><input class="switch" type="checkbox" role="switch" id="disable_qos" name="disable_qos" value="1" aria-describedby="disable_qos-d"{{if eq (index $d.Input "disable_qos") "1"}} checked{{end}}></div>
+<div class="toggle-row"><div><label for="no_udp_accel"><strong>{{.T "cascades.adv_udp"}}</strong></label><div class="desc" id="no_udp_accel-d">{{.T "cascades.adv_udp_desc"}}</div></div><input class="switch" type="checkbox" role="switch" id="no_udp_accel" name="no_udp_accel" value="1" aria-describedby="no_udp_accel-d"{{if eq (index $d.Input "no_udp_accel") "1"}} checked{{end}}></div>
+</div>
+<div class="card-foot"><button class="btn primary"{{if $d.Block}} disabled aria-describedby="cascade-block"{{end}}>{{.T "cascades.conn_save"}}</button></div>
+</form>
+</section>
+{{else if .TabCurrent "/cascades/policy"}}
+<form method="post" action="/cascades/policy" class="stack">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="hub" value="{{$v.Hub}}"><input type="hidden" name="name" value="{{$v.Name}}">
+<section class="card">
+<div class="card-head"><div><h2>{{.T "cascades.pol_title"}}</h2></div></div>
+<div class="card-body"><p>{{.T "cascades.pol_note"}}</p></div>
+</section>
+{{template "policy_fields" $}}
+<section class="card"><div class="card-foot"><button class="btn primary"{{if $d.Block}} disabled aria-describedby="cascade-block"{{end}}>{{.T "cascades.conn_save"}}</button></div></section>
+</form>
+{{else}}
+<section class="card">
+<div class="card-head"><div><h2>{{.T "cascades.status_title"}}</h2></div></div>
+<div class="card-body"><dl class="kv">
+<dt>{{.T "cascades.state"}}</dt><dd>{{if not $v.Online}}<span class="pill off">{{.T "cascades.offline"}}</span>{{else if not $d.Status}}&ndash;{{else if $d.Status.Connected}}<span class="pill ok">{{.T "cascades.connected"}}</span>{{else}}<span class="pill warn">{{.T "cascades.connecting"}}</span>{{end}}</dd>
+{{with $d.Status}}<dt>{{$.T "cascades.st_session"}}</dt><dd>{{$.SessionText .SessionStatus}}</dd>{{end}}
+{{with $.LastErrorText $d.LastError}}<dt>{{$.T "cascades.st_last_error"}}</dt><dd>{{.}}</dd>{{end}}
+<dt>{{.T "cascades.hub"}}</dt><dd><bdi>{{$v.Hub}}</bdi></dd>
+<dt>{{.T "cascades.target"}}</dt><dd><span class="mono">{{$v.Host}}:{{$v.Port}}</span> / <bdi>{{$v.RemoteHub}}</bdi></dd>
+{{with $d.Status}}{{if .Connected}}
+<dt>{{$.T "cascades.st_server"}}</dt><dd><span class="mono">{{.ServerName}}:{{.ServerPort}}</span></dd>
+<dt>{{$.T "cascades.st_product"}}</dt><dd>{{.ServerProduct}} {{$.T "cascades.st_version" .ServerVer .ServerBuild}}</dd>
+<dt>{{$.T "cascades.st_encryption"}}</dt><dd>{{if .UseEncrypt}}{{if .Cipher}}{{.Cipher}}{{else}}{{$.T "cascades.st_enabled"}}{{end}}{{else}}{{$.T "cascades.st_encrypt_off"}}{{end}}</dd>
+<dt>{{$.T "cascades.st_compression"}}</dt><dd>{{if .UseCompress}}{{$.T "cert.yes"}}{{else}}{{$.T "cert.no"}}{{end}}</dd>
+<dt>{{$.T "cascades.st_half"}}</dt><dd>{{if .HalfConnection}}{{$.T "cert.yes"}}{{else}}{{$.T "cert.no"}}{{end}}</dd>
+<dt>{{$.T "cascades.st_qos"}}</dt><dd>{{if .QoS}}{{$.T "cascades.st_enabled"}}{{else}}{{$.T "cascades.st_disabled"}}{{end}}</dd>
+<dt>{{$.T "cascades.st_tcp"}}</dt><dd>{{$.T "cascades.st_tcp_of" .TCP .TCPMax}}</dd>
+{{if not .StartTime.IsZero}}<dt>{{$.T "cascades.st_start"}}</dt><dd class="nowrap">{{.StartTime.UTC.Format "2006-01-02 15:04:05"}} UTC</dd>{{end}}
+{{if not .ConnectedTime.IsZero}}<dt>{{$.T "cascades.st_established"}}</dt><dd class="nowrap">{{.ConnectedTime.UTC.Format "2006-01-02 15:04:05"}} UTC</dd>{{end}}
+<dt>{{$.T "cascades.st_times"}}</dt><dd>{{$.T "cascades.st_times_n" .Connections}}</dd>
+<dt>{{$.T "cascades.st_sent"}}</dt><dd>{{.SentText}}</dd>
+<dt>{{$.T "cascades.st_recv"}}</dt><dd>{{.RecvText}}</dd>
+{{with .Underlay}}<dt>{{$.T "cascades.st_underlay"}}</dt><dd>{{.}}</dd>{{end}}
+<dt>{{$.T "cascades.st_udp"}}</dt><dd>{{if .UDPAccel}}{{$.T "cert.yes"}}{{else}}{{$.T "cert.no"}}{{end}}</dd>
+{{end}}{{end}}
+</dl></div>
+</section>
+{{with $d.PresentedCert}}
+<section class="card">
+<div class="card-head"><div><h2>{{$.T "cascades.presented"}}</h2><p>{{$.T "cascades.presented_help"}}</p></div></div>
+<div class="card-body"><dl class="kv">
+<dt>{{$.T "cert.subject"}}</dt><dd>{{.Subject}}</dd>
+<dt>{{$.T "cert.issuer"}}</dt><dd>{{.Issuer}}</dd>
+<dt>{{$.T "cert.validity"}}</dt><dd>{{.NotBeforeText}} – {{.NotAfterText}}</dd>
+<dt>{{$.T "cert.fingerprint"}}</dt><dd class="fp">{{.SHA256}}</dd>
+</dl></div>
+<div class="card-foot"><form method="post" action="/cascades/servercert/presented"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="hub" value="{{$v.Hub}}"><input type="hidden" name="name" value="{{$v.Name}}"><button class="btn"{{if $d.Block}} disabled aria-describedby="cascade-block"{{end}}>{{icon "cert"}}{{$.T "cascades.presented_use"}}</button></form></div>
+</section>
+{{end}}
+{{end}}
+</div>
+{{end}}

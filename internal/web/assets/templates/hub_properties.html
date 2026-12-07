@@ -1,0 +1,48 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  {{template "hub-crumb" .}}
+  <h1><bdi>{{$d.Hub}}</bdi></h1>
+</div></div>
+<div class="stack">
+{{template "tabs" .}}
+{{with $d.Notice}}{{if $d.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
+<section class="card">
+<div class="card-head"><div><h2>{{.T "hub.st_state"}}</h2></div></div>
+<form method="post" action="/hub/online">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="hub" value="{{$d.Hub}}">
+<div class="card-body"><p>{{if $d.Online}}<span class="pill ok">{{.T "hub.online"}}</span>{{else}}<span class="pill off">{{.T "hub.offline"}}</span>{{end}}</p>{{with $d.OnlineBlock}}<p class="muted" id="online-block">{{$.T "hub.blocked_by" .}}</p>{{end}}</div>
+<div class="card-foot">{{if $d.Online}}<input type="hidden" name="online" value="0"><button class="btn danger"{{if $d.OnlineBlock}} disabled aria-describedby="online-block"{{end}}>{{.T "hubs.go_offline"}}</button>{{else}}<input type="hidden" name="online" value="1"><button class="btn primary"{{if $d.OnlineBlock}} disabled aria-describedby="online-block"{{end}}>{{.T "hubs.go_online"}}</button>{{end}}</div>
+</form>
+</section>
+<section class="card">
+<div class="card-head"><div><h2>{{.T "hub.settings_title"}}</h2></div></div>
+<form method="post" action="/hub/settings">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="hub" value="{{$d.Hub}}">
+<div class="card-body"><div class="form">
+<div class="field"><label for="max_sessions">{{.T "hub.max_sessions"}}</label><input class="input" id="max_sessions" name="max_sessions" value="{{$d.MaxSessionValue}}" inputmode="numeric" required autocomplete="off"{{with index $d.Errors "max_sessions"}} aria-invalid="true" aria-describedby="max_sessions-e" autofocus{{else}} aria-describedby="max_sessions-h"{{end}}><span class="hint" id="max_sessions-h">{{.T "hub.max_sessions_hint"}}</span>{{with index $d.Errors "max_sessions"}}<span class="err" id="max_sessions-e">{{.}}</span>{{end}}</div>
+</div></div>
+<div class="toggle-row"><div><label for="no_enum"><strong>{{.T "hub.no_enum"}}</strong></label><div class="desc" id="no_enum-d">{{.T "hub.no_enum_desc"}}</div></div><input class="switch" type="checkbox" role="switch" id="no_enum" name="no_enum" value="1" aria-describedby="no_enum-d"{{if $d.NoEnumChecked}} checked{{end}}></div>
+<div class="card-foot"><button class="btn primary">{{icon "check"}}{{.T "hub.save"}}</button></div>
+</form>
+</section>
+<section class="card">
+<div class="card-head"><div><h2>{{.T "hub.password_title"}}</h2><p>{{.T "hub.password_lead"}}</p></div></div>
+<form method="post" action="/hub/password">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="hub" value="{{$d.Hub}}">
+<div class="card-body"><div class="form">
+{{with $d.PasswordBlock}}<p class="muted" id="password-block">{{$.T "hub.blocked_by" .}}</p>{{end}}
+<div class="field"><label for="password">{{.T "hub.password_new"}}</label><input class="input" id="password" name="password" type="password" value="" required maxlength="255" autocomplete="new-password"{{if $d.PasswordBlock}} disabled aria-describedby="password-block"{{else}}{{with index $d.Errors "password"}} aria-invalid="true" aria-describedby="password-e" autofocus{{end}}{{end}}>{{with index $d.Errors "password"}}<span class="err" id="password-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="password2">{{.T "hub.password_repeat"}}</label><input class="input" id="password2" name="password2" type="password" value="" required maxlength="255" autocomplete="new-password"{{if $d.PasswordBlock}} disabled aria-describedby="password-block"{{else}}{{with index $d.Errors "password2"}} aria-invalid="true" aria-describedby="password2-e" autofocus{{end}}{{end}}>{{with index $d.Errors "password2"}}<span class="err" id="password2-e">{{.}}</span>{{end}}</div>
+{{if .ServerAdmin}}<div class="field"><label><input type="checkbox" name="confirm" value="yes" required{{with index $d.Errors "confirm"}} aria-invalid="true" aria-describedby="confirm-e"{{end}}> {{.T "hub.password_confirm"}}</label>{{with index $d.Errors "confirm"}}<span class="err" id="confirm-e">{{.}}</span>{{end}}</div>{{end}}
+</div></div>
+<div class="card-foot"><button class="btn primary"{{if $d.PasswordBlock}} disabled aria-describedby="password-block"{{end}}>{{icon "lock"}}{{.T "hub.password_save"}}</button></div>
+</form>
+</section>
+</div>
+{{end}}

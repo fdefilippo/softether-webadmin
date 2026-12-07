@@ -1,0 +1,31 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  {{template "hub-crumb" .}}
+  <h1><bdi>{{$d.Hub}}</bdi></h1>
+</div></div>
+<div class="stack">
+{{template "tabs" .}}
+{{with $d.Notice}}{{if $d.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
+<section class="card">
+<div class="card-head"><div><h2>{{.T $d.TitleKey}}</h2><p>{{.T $d.LeadKey}}</p></div></div>
+{{if $d.Editable}}<form method="post" action="{{$d.Action}}">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="hub" value="{{$d.Hub}}">
+{{else}}<div class="card-body"><p class="muted">{{.T $d.ReadonlyKey}}</p></div>
+{{end -}}
+<div class="card-body flush"><div class="table-wrap"><table class="data"><caption class="sr-only">{{.T $d.TitleKey}}</caption><thead><tr><th scope="col">{{.T "hubopt.col_name"}}</th><th scope="col">{{.T "hubopt.col_desc"}}</th><th scope="col"{{if not $d.Editable}} class="num"{{end}}>{{.T "hubopt.col_value"}}</th></tr></thead><tbody>
+{{range $d.Rows}}{{$f := .Field}}<tr>
+<td class="key">{{if $d.Editable}}<label for="{{$f}}"><code><bdi>{{.Name}}</bdi></code></label>{{else}}<code><bdi>{{.Name}}</bdi></code>{{end}}</td>
+<td class="opt-desc" id="{{$f}}-d">{{.Desc}}</td>
+{{if $d.Editable}}<td class="nowrap">{{if .Bool}}<input type="hidden" name="optsw_{{.Name}}" value="1"><input class="switch" type="checkbox" role="switch" id="{{$f}}" name="{{$f}}" value="1" aria-describedby="{{$f}}-d"{{if $d.Checked .}} checked{{end}}{{with $d.ErrorOf .}} aria-invalid="true"{{end}}>{{else}}<input class="input opt-num" id="{{$f}}" name="{{$f}}" value="{{$d.NumberText .}}" inputmode="numeric" autocomplete="off"{{with $d.ErrorOf .}} aria-invalid="true" aria-describedby="{{$f}}-e {{$f}}-d" autofocus{{else}} aria-describedby="{{$f}}-d"{{end}}>{{if .Limit}}<div class="muted"><small>{{$.T "hub.max_sessions_hint"}}</small></div>{{end}}{{with $d.ErrorOf .}}<div class="err" id="{{$f}}-e">{{.}}</div>{{end}}{{end}}</td>
+{{else}}<td class="num nowrap">{{.Value}}</td>
+{{end}}</tr>
+{{end}}</tbody></table></div></div>
+{{if $d.Editable}}<div class="card-foot"><button class="btn primary">{{icon "check"}}{{.T "hub.save"}}</button></div>
+</form>
+{{end}}</section>
+</div>
+{{end}}

@@ -1,0 +1,38 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  <p class="breadcrumb">{{.T "nav.group.network"}} / {{.T "nav.hubs"}}</p>
+  <h1>{{.T "hubs.title"}}</h1>
+  <p>{{.T "hubs.lead"}}</p>
+</div></div>
+<div class="stack">
+{{template "tabs" .}}
+{{with $d.Notice}}{{if $d.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}{{if $d.NoticeHref}} <a href="{{$d.NoticeHref}}">{{$.T $d.NoticeLinkKey}}</a>{{end}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
+{{range $d.L3Notices}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}} <a href="/l3switches">{{$.T "hubs.open_l3"}}</a></p></div></div>{{end}}
+{{with $d.Error}}<div class="alert danger" role="alert">{{icon "x"}}<div><p>{{.}}</p></div></div>{{end}}
+{{if $d.Member}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.T "hubs.member"}}</p></div></div>{{end}}
+{{if .TabCurrent "/hubs/new"}}
+<section class="card">
+<div class="card-head"><div><h2>{{.T "hubs.create_title"}}</h2></div></div>
+<form method="post" action="/hubs/new">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<div class="card-body"><div class="form">
+<div class="field"><label for="name">{{.T "hubs.new_name"}}</label><input class="input" id="name" name="name" value="{{index $d.Input "name"}}" required maxlength="255" autocomplete="off"{{with index $d.Errors "name"}} aria-invalid="true" aria-describedby="name-e" autofocus{{else}} aria-describedby="name-h"{{end}}><span class="hint" id="name-h">{{.T "hubs.new_name_hint"}}</span>{{with index $d.Errors "name"}}<span class="err" id="name-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="password">{{.T "hubs.password"}}</label><input class="input" id="password" name="password" type="password" value="" autocomplete="new-password"{{with index $d.Errors "password"}} aria-invalid="true" aria-describedby="password-e" autofocus{{else}} aria-describedby="password-h"{{end}}><span class="hint" id="password-h">{{.T "hubs.password_hint"}}</span>{{with index $d.Errors "password"}}<span class="err" id="password-e">{{.}}</span>{{end}}</div>
+{{if $d.Controller}}<div class="field"><label for="type">{{.T "hubs.new_type"}}</label>{{$sel := index $d.Input "type"}}<select class="input" id="type" name="type"{{with index $d.Errors "type"}} aria-invalid="true" aria-describedby="type-e" autofocus{{else}} aria-describedby="type-h"{{end}}><option value="1"{{if eq $sel "1"}} selected{{end}}>{{.T "hubs.type_static"}}</option><option value="2"{{if ne $sel "1"}} selected{{end}}>{{.T "hubs.type_dynamic"}}</option></select><span class="hint" id="type-h">{{.T "hubs.new_type_hint"}}</span>{{with index $d.Errors "type"}}<span class="err" id="type-e">{{.}}</span>{{end}}</div>{{end}}
+</div></div>
+<div class="toggle-row"><div><label for="online"><strong>{{.T "hubs.new_online"}}</strong></label><div class="desc" id="online-d">{{.T "hubs.new_online_desc"}}</div></div><input class="switch" type="checkbox" role="switch" id="online" name="online" value="1" aria-describedby="online-d"{{if $d.Checked "online"}} checked{{end}}></div>
+<div class="toggle-row"><div><label for="noenum"><strong>{{.T "hubs.new_noenum"}}</strong></label><div class="desc" id="noenum-d">{{.T "hubs.new_noenum_desc"}}</div></div><input class="switch" type="checkbox" role="switch" id="noenum" name="noenum" value="1" aria-describedby="noenum-d"{{if $d.Checked "noenum"}} checked{{end}}></div>
+<div class="card-foot"><button class="btn primary">{{icon "plus"}}{{.T "hubs.create"}}</button></div>
+</form>
+</section>
+{{else}}
+<section class="card hubs-list">
+<div class="card-body flush"><div class="table-wrap"><table class="data"><caption class="sr-only">{{.T "hubs.title"}}</caption><thead><tr><th scope="col">{{.T "hubs.name"}}</th><th scope="col">{{.T "hubs.state"}}</th><th scope="col">{{.T "hubs.type"}}</th><th scope="col" class="num">{{.T "hubs.sessions"}}</th><th scope="col" class="num">{{.T "hubs.users"}}</th><th scope="col" class="num">{{.T "hubs.groups"}}</th><th scope="col">{{.T "hubs.last_login"}}</th><th scope="col">{{.T "hubs.col_created"}}</th>{{if not $d.Member}}<th scope="col" class="act-end">{{.T "hubs.actions"}}</th>{{end}}</tr></thead><tbody>
+{{range $d.Rows}}<tr><td>{{if $d.Member}}<strong><bdi>{{.Name}}</bdi></strong>{{else}}<a href="{{.StatusURL}}"><strong><bdi>{{.Name}}</bdi></strong></a>{{end}}</td><td>{{if .Online}}<span class="pill ok">{{$.T "hubs.online"}}</span>{{else}}<span class="pill off">{{$.T "hubs.offline"}}</span>{{end}}</td><td>{{$.T .TypeKey}}</td><td class="num">{{.Sessions}}</td><td class="num">{{.Users}}</td><td class="num">{{.Groups}}</td><td class="nowrap">{{if not .LastLogin.IsZero}}{{.LastLogin.Format "2006-01-02 15:04"}}{{end}}</td><td class="nowrap">{{if not .Created.IsZero}}{{.Created.Format "2006-01-02 15:04"}}{{end}}</td>{{if not $d.Member}}<td class="act act-end"><div class="actions"><a class="btn link sm" href="{{.StatusURL}}">{{$.T "hubs.manage"}}</a><form method="post" action="/hubs/online"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="hub" value="{{.Name}}">{{if .Online}}<input type="hidden" name="online" value="0"><button class="btn link danger-text sm">{{$.T "hubs.go_offline"}}</button>{{else}}<input type="hidden" name="online" value="1"><button class="btn link sm">{{$.T "hubs.go_online"}}</button>{{end}}</form><form method="post" action="/hubs/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="hub" value="{{.Name}}"><button class="btn link danger-text sm">{{$.T "hubs.delete"}}</button></form></div></td>{{end}}</tr>{{else}}<tr><td colspan="{{if $d.Member}}8{{else}}9{{end}}">{{.T "hubs.empty"}}{{if not $d.Member}} <a href="/hubs/new">{{.T "hubs.empty_link"}}</a>{{end}}</td></tr>{{end}}</tbody></table></div></div>
+</section>
+{{end}}
+</div>
+{{end}}

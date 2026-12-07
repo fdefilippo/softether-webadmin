@@ -1,0 +1,42 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  <p class="breadcrumb">{{.T "nav.group.network"}} / {{.T "nav.bridges"}}</p>
+  <h1>{{.T "bridges.title"}}</h1>
+  <p>{{.T "bridges.lead"}}</p>
+</div></div>
+<div class="stack">
+{{template "tabs" .}}
+{{with $d.Notice}}{{if $d.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
+{{if $d.Unsupported}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.T "bridges.unsupported"}}</p></div></div>
+{{else if .TabCurrent "/bridges/new"}}
+{{with $d.Warnings}}<div class="alert warn" role="alert">{{icon "warn"}}<div>{{range .}}<p>{{.}}</p>{{end}}<p>{{$.T "bridges.warn_confirm"}}</p></div></div>{{end}}
+<section class="card">
+<div class="card-head"><div><h2>{{.T "bridges.create_title"}}</h2></div></div>
+<form method="post" action="/bridges/new">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+{{if $d.Warnings}}<input type="hidden" name="confirm_device" value="{{$d.ConfirmDevice}}">
+{{end}}<div class="card-body"><div class="form">
+<div class="field"><label for="hub">{{.T "bridges.hub"}}</label><select class="input" id="hub" name="hub"{{with index $d.Errors "hub"}} aria-invalid="true" aria-describedby="hub-e" autofocus{{else}} aria-describedby="hub-h"{{end}}>{{range $d.Hubs}}<option value="{{.}}"{{if $d.HubSelected .}} selected{{end}}>{{.}}</option>{{end}}</select><span class="hint" id="hub-h">{{.T "bridges.new_hub_hint"}}</span>{{with index $d.Errors "hub"}}<span class="err" id="hub-e">{{.}}</span>{{end}}</div>
+{{if $d.TapSupported}}<fieldset class="field"><legend>{{.T "bridges.type"}}</legend>
+<label class="choice"><input type="radio" name="type" value="physical"{{if not $d.TapChosen}} checked{{end}}><span><strong>{{.T "bridges.type_physical"}}</strong><br><span class="desc">{{.T "bridges.type_physical_desc"}}</span></span></label>
+<label class="choice"><input type="radio" name="type" value="tap"{{if $d.TapChosen}} checked{{end}}><span><strong>{{.T "bridges.type_tap"}}</strong><br><span class="desc">{{.T "bridges.type_tap_desc"}}</span></span></label>
+</fieldset>{{else}}<input type="hidden" name="type" value="physical">{{end}}
+<div class="field"><label for="device">{{.T "bridges.new_device"}}</label><select class="input" id="device" name="device"{{with index $d.Errors "device"}} aria-invalid="true" aria-describedby="device-e" autofocus{{else}} aria-describedby="device-h"{{end}}>{{range $d.Devices}}<option value="{{.}}"{{if $d.DeviceSelected .}} selected{{end}}>{{.}}</option>{{end}}<option value=""{{if $d.OtherSelected}} selected{{end}}>{{.T "bridges.other_device"}}</option></select><span class="hint" id="device-h">{{if $d.Devices}}{{.T "bridges.new_device_hint"}}{{else}}{{.T "bridges.no_adapters"}}{{end}}</span>{{with index $d.Errors "device"}}<span class="err" id="device-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="device_other">{{.T "bridges.new_device_other"}}</label><input class="input" id="device_other" name="device_other" value="{{index $d.Input "device_other"}}" maxlength="15" autocomplete="off" spellcheck="false"{{with index $d.Errors "device_other"}} aria-invalid="true" aria-describedby="device_other-e" autofocus{{else}} aria-describedby="device_other-h"{{end}}><span class="hint" id="device_other-h">{{.T "bridges.new_device_other_hint"}}</span>{{with index $d.Errors "device_other"}}<span class="err" id="device_other-e">{{.}}</span>{{end}}</div>
+<div class="alert info">{{icon "info"}}<div><p>{{.T "bridges.note_physical"}}</p>{{if $d.InVM}}<p>{{.T "bridges.note_vm"}}</p>{{end}}</div></div>
+{{if $d.TapSupported}}<div class="field"><label for="tap_name">{{.T "bridges.new_tap"}}</label><input class="input" id="tap_name" name="tap_name" value="{{index $d.Input "tap_name"}}" maxlength="11" autocomplete="off" spellcheck="false"{{with index $d.Errors "tap_name"}} aria-invalid="true" aria-describedby="tap_name-e" autofocus{{else}} aria-describedby="tap_name-h"{{end}}><span class="hint" id="tap_name-h">{{.T "bridges.new_tap_hint"}}</span>{{with index $d.Errors "tap_name"}}<span class="err" id="tap_name-e">{{.}}</span>{{end}}</div>{{else}}{{with index $d.Errors "tap_name"}}<div class="alert warn" role="alert">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
+</div></div>
+<div class="card-foot"><button class="btn{{if not $d.Warnings}} primary{{end}}">{{icon "plus"}}{{.T "bridges.create"}}</button>{{if $d.Warnings}}<button class="btn primary" name="confirm" value="yes">{{.T "bridges.create_anyway"}}</button>{{end}}</div>
+</form>
+</section>
+{{else}}
+<section class="card">
+<div class="card-body flush"><div class="table-wrap"><table class="data"><caption class="sr-only">{{.T "bridges.title"}}</caption><thead><tr><th scope="col">{{.T "bridges.hub"}}</th><th scope="col">{{.T "bridges.device"}}</th><th scope="col">{{.T "bridges.type"}}</th><th scope="col">{{.T "bridges.state"}}</th><th scope="col" class="act-end">{{.T "bridges.actions"}}</th></tr></thead><tbody>
+{{range $d.Rows}}<tr><td><bdi>{{.Hub}}</bdi></td><td><strong><bdi>{{.Device}}</bdi></strong>{{if .Interface}}<br><span class="muted mono">{{.Interface}}</span>{{end}}</td><td>{{if .Tap}}{{$.T "bridges.type_tap"}}{{else}}{{$.T "bridges.type_physical"}}{{end}}</td><td>{{if eq .State "bridges.state_running"}}<span class="pill ok">{{$.T .State}}</span>{{else if eq .State "bridges.state_error_device"}}<span class="pill danger">{{$.T .State}}</span><br><span class="muted">{{$.T "bridges.state_error_device_hint"}}</span>{{else if eq .State "bridges.state_error_tap"}}<span class="pill danger">{{$.T .State}}</span><br><span class="muted">{{$.T "bridges.state_error_tap_hint"}}</span>{{else if eq .State "bridges.state_hub_missing"}}<span class="pill warn">{{$.T .State}}</span><br><span class="muted">{{$.T "bridges.state_hub_missing_hint"}}</span>{{else if eq .State "bridges.state_hub_offline"}}<span class="pill warn">{{$.T .State}}</span>{{else}}<span class="pill off">{{$.T .State}}</span>{{end}}</td><td class="act act-end"><div class="actions"><form method="post" action="/bridges/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="hub" value="{{.Hub}}"><input type="hidden" name="device" value="{{.Device}}"><input type="hidden" name="tap" value="{{if .Tap}}1{{else}}0{{end}}"><button class="btn link danger-text sm">{{$.T "bridges.delete"}}</button></form></div></td></tr>{{else}}<tr><td colspan="5">{{if $d.Hubs}}{{.T "bridges.empty"}} <a href="/bridges/new">{{.T "bridges.empty_link"}}</a>{{else}}{{.T "bridges.no_hubs"}} <a href="/hubs">{{.T "bridges.no_hubs_link"}}</a>{{end}}</td></tr>{{end}}</tbody></table></div></div>
+</section>
+{{end}}
+</div>
+{{end}}

@@ -1,0 +1,23 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+<div class="page-head"><div>
+  <p class="breadcrumb">{{.T "nav.group.server"}} / {{.T "nav.cipher"}}</p>
+  <h1>{{.T "cipher.title"}}</h1>
+</div></div>
+<div class="stack">
+{{with .Data.Notice}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}
+{{with .Data.Conflict}}<div class="alert danger" role="alert">{{icon "x"}}<div><p>{{.}}</p></div></div>{{end}}
+<section class="card">
+<form method="post" action="/server/cipher">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="orig" value="{{.Data.Current}}">
+<div class="card-body form">
+<p>{{.T "cipher.current" .Data.Current}}</p>
+<div class="field"><label for="cipher">{{.T "cipher.choose"}}</label><select class="input" id="cipher" name="cipher"{{if .Data.Error}} aria-invalid="true" aria-describedby="cipher-e" autofocus{{end}}>{{range .Data.Options}}<option value="{{.}}"{{if eq . $.Data.Current}} selected{{end}}>{{.}}</option>{{end}}</select>{{with .Data.Error}}<span class="err" id="cipher-e">{{.}}</span>{{end}}</div>
+</div>
+<div class="card-foot"><button class="btn primary">{{.T "cipher.save"}}</button></div>
+</form>
+</section>
+</div>
+{{end}}

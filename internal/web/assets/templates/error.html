@@ -1,0 +1,17 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{if .Session}}
+<div class="page-head"><div><h1>{{.T "error.title"}}</h1></div></div>
+<div class="stack">{{template "error-body" .}}</div>
+{{else}}
+<section class="card"><div class="card-body stack">
+<h1>{{.T "error.title"}}</h1>
+{{template "error-body" .}}
+</div></section>
+{{end}}
+{{end}}
+{{define "error-body"}}
+<div class="alert danger" role="alert">{{icon "x"}}<div><p>{{.Data.Message}}</p>{{with .Data.Detail}}<p>{{.}}</p>{{end}}</div></div>
+{{with .Data.Back}}<div><a class="btn" href="{{.}}">{{$.T "error.back"}}</a></div>{{end}}
+{{end}}

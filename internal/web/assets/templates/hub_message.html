@@ -1,0 +1,29 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  {{template "hub-crumb" .}}
+  <h1><bdi>{{$d.Hub}}</bdi></h1>
+</div></div>
+<div class="stack">
+{{template "tabs" .}}
+{{with $d.Notice}}{{if $d.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
+<section class="card">
+<div class="card-head"><div><h2>{{.T "hubmsg.title"}}</h2><p>{{.T "hubmsg.lead"}}</p></div></div>
+{{if $d.Editable}}<form method="post" action="/hub/properties/message">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="hub" value="{{$d.Hub}}">
+<div class="card-body"><div class="form">
+<div class="field"><label for="message">{{.T "hubmsg.label"}}</label><textarea class="input" id="message" name="message" rows="12" autocomplete="off"{{with index $d.Errors "message"}} aria-invalid="true" aria-describedby="message-e" autofocus{{else}} aria-describedby="message-h"{{end}}>
+{{$d.Message}}</textarea><span class="hint" id="message-h">{{.T "hubmsg.counter" $d.Chars $d.Max}}</span>{{with index $d.Errors "message"}}<span class="err" id="message-e">{{.}}</span>{{end}}</div>
+</div></div>
+<div class="card-foot"><button class="btn primary">{{icon "check"}}{{.T "hub.save"}}</button>{{if $d.Has}}<button class="btn danger" name="action" value="clear" formnovalidate>{{.T "hubmsg.clear"}}</button>{{end}}</div>
+</form>
+{{else}}<div class="card-body">
+<p class="muted">{{.T "hubmsg.readonly"}}</p>
+{{if $d.Has}}<pre class="mono">{{$d.Message}}</pre><p class="muted"><small>{{.T "hubmsg.counter" $d.Chars $d.Max}}</small></p>{{else}}<p>{{.T "hubmsg.none"}}</p>{{end}}
+</div>
+{{end}}</section>
+</div>
+{{end}}

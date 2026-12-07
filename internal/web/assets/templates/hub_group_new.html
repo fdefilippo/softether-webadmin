@@ -1,0 +1,30 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  {{template "hub-crumb" .}}
+  <h1>{{.T "hubgroups.new_title"}}</h1>
+  <p>{{.T "hubgroups.new_lead"}}</p>
+</div></div>
+<div class="stack">
+{{with $d.Error}}<div class="alert danger" role="alert">{{icon "x"}}<div><p>{{.}}</p></div></div>{{end}}
+{{if $d.Full}}<p class="muted" id="group-new-why">{{.T "hubgroups.full" $d.MaxGroups}}</p>{{end}}
+{{with $d.Block}}<p class="muted" id="group-new-block">{{$.T "hub.blocked_by" .}}</p>{{end}}
+<section class="card">
+<form method="post" action="/hub/groups/new">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="hub" value="{{$d.Hub}}">
+<fieldset{{if $d.ReadOnly}} disabled{{end}}>
+<div class="card-body"><div class="form">
+<div class="field"><label for="name">{{.T "hubgroups.new_name"}}</label><input class="input" id="name" name="name" value="{{index $d.Input "name"}}" required maxlength="255" autocomplete="off" spellcheck="false"{{with index $d.Errors "name"}} aria-invalid="true" aria-describedby="name-e" autofocus{{else}} aria-describedby="name-h"{{end}}><span class="hint" id="name-h">{{.T "hubgroups.new_name_hint"}}</span>{{with index $d.Errors "name"}}<span class="err" id="name-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="realname">{{.T "hubgroups.new_realname"}}</label><input class="input" id="realname" name="realname" value="{{index $d.Input "realname"}}" maxlength="255" autocomplete="off"{{with index $d.Errors "realname"}} aria-invalid="true" aria-describedby="realname-e" autofocus{{end}}>{{with index $d.Errors "realname"}}<span class="err" id="realname-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="note">{{.T "hubgroups.new_note"}}</label><input class="input" id="note" name="note" value="{{index $d.Input "note"}}" maxlength="255" autocomplete="off"{{with index $d.Errors "note"}} aria-invalid="true" aria-describedby="note-e" autofocus{{end}}>{{with index $d.Errors "note"}}<span class="err" id="note-e">{{.}}</span>{{end}}</div>
+</div></div>
+</fieldset>
+<div class="card-foot"><a class="btn" href="{{$d.ListURL}}">{{.T "hubgroups.cancel"}}</a><button class="btn primary"{{if $d.ReadOnly}} disabled{{end}}>{{icon "plus"}}{{.T "hubgroups.create"}}</button></div>
+</form>
+</section>
+<p class="muted">{{.T "hubgroups.policy_note"}}</p>
+</div>
+{{end}}
