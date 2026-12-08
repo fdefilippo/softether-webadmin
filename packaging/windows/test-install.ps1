@@ -6,13 +6,15 @@
 Install test of the Windows installer: install, checks, upgrade, uninstall.
 
 .DESCRIPTION
-Runs the setup silently against a fake SoftEther VPN Server service, checks
+Runs the setup silently against a fake SoftEther VPN Server Developer Edition
+service (SEVPNSERVERDEV), checks
 the service, the web interface, adminip.txt, the configuration, the access
 rights of the data folders, the log file and the Event Log, then upgrades
 with the same setup and uninstalls. Then it opens the kept data folder to
-writing by Users, points the fake service to another folder with a quoted
-ImagePath and an argument, and installs again: the data folder must be moved
-aside and adminip.txt created in the other folder. Exits with a non-zero code
+writing by Users, replaces the fake service with a fake Stable Edition service
+(SEVPNSERVER) in another folder, with a quoted ImagePath and an argument, and
+installs again: the data folder must be moved aside and adminip.txt created
+in the other folder. Exits with a non-zero code
 at the first failed check or unexpected error, printing which.
 
 Run it as administrator, with PowerShell 7, only on a disposable machine (the
@@ -38,7 +40,10 @@ $AdminIP = Join-Path $FakeDir 'adminip.txt'
 # Second folder of the fake service, for the run with a quoted ImagePath.
 $FakeDir2 = 'C:\fake softether x64'
 $AdminIP2 = Join-Path $FakeDir2 'adminip.txt'
-$SoftEtherKey = 'HKLM:\SYSTEM\CurrentControlSet\Services\SEVPNSERVER'
+# Fake SoftEther services: Developer Edition, then (step 10) Stable Edition.
+$DevService = 'SEVPNSERVERDEV'
+$StableService = 'SEVPNSERVER'
+$StableKey = "HKLM:\SYSTEM\CurrentControlSet\Services\$StableService"
 $DataDir = Join-Path $env:ProgramData $Name
 $ConfigFile = Join-Path $DataDir 'config.toml'
 $LogFile = Join-Path $DataDir 'log\softether-webadmin.log'
@@ -73,7 +78,9 @@ function Ok([string]$Message) {
 
 function Remove-FakeSoftEther {
     if ($script:FakeCreated) {
-        sc.exe delete SEVPNSERVER *> $null
+        foreach ($service in @($DevService, $StableService)) {
+            sc.exe delete $service *> $null
+        }
         foreach ($dir in @($FakeDir, $FakeDir2)) {
             Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue
         }
@@ -209,8 +216,10 @@ $Setup = (Resolve-Path -LiteralPath $Setup).Path
 $LogDir = [System.IO.Path]::GetTempPath()
 
 Step 1 'fake SoftEther VPN Server service'
-if ($null -ne (Get-Service -Name SEVPNSERVER -ErrorAction SilentlyContinue)) {
-    Fail 'a SEVPNSERVER service already exists: run this test only on a disposable machine without SoftEther VPN Server'
+foreach ($service in @($DevService, $StableService)) {
+    if ($null -ne (Get-Service -Name $service -ErrorAction SilentlyContinue)) {
+        Fail "a $service service already exists: run this test only on a disposable machine without SoftEther VPN Server"
+    }
 }
 if (-not (Test-ServiceAbsent $Name)) { Fail "the $Name service already exists" }
 if (Test-Path -LiteralPath $DataDir) { Fail "$DataDir already exists" }
@@ -219,9 +228,9 @@ if (Test-Path -LiteralPath $FakeDir2) { Fail "$FakeDir2 already exists" }
 if (@(Get-UntrustedDirs).Count -ne 0) { Fail "a $Name.untrusted-* folder already exists in $env:ProgramData" }
 New-Item -ItemType Directory -Path $FakeDir | Out-Null
 $script:FakeCreated = $true
-sc.exe create SEVPNSERVER binPath= "$FakeDir\vpnserver.exe" start= demand | Out-Host
-if ($LASTEXITCODE -ne 0) { Fail "sc.exe create SEVPNSERVER: exit code $LASTEXITCODE" }
-Ok "SEVPNSERVER with binPath $FakeDir\vpnserver.exe, never started"
+sc.exe create $DevService binPath= "$FakeDir\vpnserver.exe" start= demand | Out-Host
+if ($LASTEXITCODE -ne 0) { Fail "sc.exe create $DevService`: exit code $LASTEXITCODE" }
+Ok "$DevService with binPath $FakeDir\vpnserver.exe, never started"
 
 Step 2 'installation'
 $code = Invoke-Silently $Setup (Join-Path $LogDir "$Name-install.log")
@@ -271,7 +280,11 @@ $wantSetting = "adminip_path = '$AdminIP'"
 if (@(Get-Content -LiteralPath $ConfigFile) -notcontains $wantSetting) {
     Fail "$ConfigFile has no line $wantSetting"
 }
-Ok "$AdminIP loopback only; $wantSetting"
+$installLog = Get-Content -LiteralPath (Join-Path $LogDir "$Name-install.log") -Raw
+if (-not $installLog.Contains("$DevService ImagePath: $FakeDir\vpnserver.exe")) {
+    Fail "the setup log does not say that $DevService was found"
+}
+Ok "$DevService found; $AdminIP loopback only; $wantSetting"
 
 Step 6 'access rights of the data folders'
 $paths = @(
@@ -372,7 +385,7 @@ if (-not (Test-Path -LiteralPath $AdminIP)) { Fail "$AdminIP was removed" }
 if (-not (Wait-Until { -not (Test-Path -LiteralPath $ProgramDir) })) { Fail "$ProgramDir still exists" }
 Ok "service, Event Log source and $ProgramDir removed; config.toml and adminip.txt kept"
 
-Step 10 'reinstall: open data folder, quoted SEVPNSERVER ImagePath with an argument'
+Step 10 'reinstall: open data folder, Stable Edition service with a quoted ImagePath and an argument'
 # The kept data folder, closed by Setup, opened to writing by Users as one
 # made by hand in ProgramData would be: Setup must move it aside.
 icacls $DataDir /grant '*S-1-5-32-545:(OI)(CI)(W)' | Out-Host
@@ -380,13 +393,18 @@ if ($LASTEXITCODE -ne 0) { Fail "icacls /grant on $DataDir`: exit code $LASTEXIT
 if ((Get-AclSids $DataDir) -notcontains 'S-1-5-32-545') { Fail "could not add an entry for Users to $DataDir" }
 $oldConfigHash = Get-Sha256 $ConfigFile
 Ok "$DataDir writable by Users"
-# Setup reads the ImagePath from the registry: write it there, exactly.
+# Only the Stable Edition service now, in another folder.
+sc.exe delete $DevService | Out-Host
+if ($LASTEXITCODE -ne 0) { Fail "sc.exe delete $DevService`: exit code $LASTEXITCODE" }
 New-Item -ItemType Directory -Path $FakeDir2 | Out-Null
+sc.exe create $StableService binPath= "$FakeDir2\vpnserver_x64.exe" start= demand | Out-Host
+if ($LASTEXITCODE -ne 0) { Fail "sc.exe create $StableService`: exit code $LASTEXITCODE" }
+# Setup reads the ImagePath from the registry: write it there, exactly.
 $quotedImage = "`"$FakeDir2\vpnserver_x64.exe`" execsvc"
-Set-ItemProperty -LiteralPath $SoftEtherKey -Name ImagePath -Value $quotedImage -Type ExpandString
-$image = Get-ItemPropertyValue -LiteralPath $SoftEtherKey -Name ImagePath
-if ($image -ne $quotedImage) { Fail "SEVPNSERVER ImagePath: $image, want $quotedImage" }
-Ok "SEVPNSERVER ImagePath $quotedImage"
+Set-ItemProperty -LiteralPath $StableKey -Name ImagePath -Value $quotedImage -Type ExpandString
+$image = Get-ItemPropertyValue -LiteralPath $StableKey -Name ImagePath
+if ($image -ne $quotedImage) { Fail "$StableService ImagePath: $image, want $quotedImage" }
+Ok "$DevService removed; $StableService ImagePath $quotedImage"
 $reinstallLog = Join-Path $LogDir "$Name-reinstall.log"
 $code = Invoke-Silently $Setup $reinstallLog
 if ($code -ne 0) { Fail "setup exit code $code" }
@@ -401,6 +419,7 @@ $log = Get-Content -LiteralPath $reinstallLog -Raw
 $wantNote = "The existing data folder was writable by other accounts and was moved to $movedDir; check its config.toml before copying it back."
 if (-not $log.Contains($wantNote)) { Fail "the setup log has no `"$wantNote`"" }
 if (-not $log.Contains("Configuration: $ConfigFile")) { Fail "the setup log does not say that a new $ConfigFile was written" }
+if (-not $log.Contains("$StableService ImagePath: $quotedImage")) { Fail "the setup log does not say that $StableService was found" }
 Ok "$DataDir moved aside to $movedDir, and said so"
 if (-not (Wait-Until { (Get-ServiceStatus $Name) -eq 'Running' })) {
     Fail "service status: '$(Get-ServiceStatus $Name)', want Running"
@@ -424,7 +443,7 @@ Step 12 'cleanup'
 Remove-FakeSoftEther
 Remove-Item -LiteralPath $DataDir -Recurse -Force
 Remove-Item -LiteralPath $movedDir -Recurse -Force
-Ok "fake SEVPNSERVER, $FakeDir, $FakeDir2, $DataDir and $movedDir removed"
+Ok "fake $DevService and $StableService, $FakeDir, $FakeDir2, $DataDir and $movedDir removed"
 
 Write-Host 'PASS'
 exit 0

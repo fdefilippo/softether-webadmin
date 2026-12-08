@@ -96,7 +96,11 @@ Filename: "{code:GetWebURL}"; Description: "Open the web interface"; Flags: post
 const
   ServiceName = 'softether-webadmin';
   ServiceKey = 'SYSTEM\CurrentControlSet\Services\softether-webadmin';
-  SoftEtherKey = 'SYSTEM\CurrentControlSet\Services\SEVPNSERVER';
+  // Services of SoftEther VPN Server: Developer Edition (5.x) and Stable
+  // Edition (4.x), as GC_SVC_NAME_VPNSERVER in their src/GlobalConst.h.
+  SoftEtherServiceDev = 'SEVPNSERVERDEV';
+  SoftEtherServiceStable = 'SEVPNSERVER';
+  ServicesKey = 'SYSTEM\CurrentControlSet\Services\';
   // Well-known SIDs for icacls: LocalSystem, BUILTIN\Administrators, BUILTIN\Users.
   SidSystem = '*S-1-5-18';
   SidAdmins = '*S-1-5-32-544';
@@ -143,8 +147,9 @@ var
   ConfigCreated: Boolean;
   SoftEtherDir: String;
   SoftEtherFound: Boolean;
-  // The SEVPNSERVER service exists, but its folder could not be read from
-  // its ImagePath.
+  SoftEtherService: String; // SEVPNSERVERDEV or SEVPNSERVER, if one was found
+  // The SoftEther service exists, but its folder could not be read from its
+  // ImagePath.
   SoftEtherUnparsed: Boolean;
   SoftEtherImagePath: String; // as read from the registry, for the log
   AdminIPNote: String;
@@ -307,17 +312,17 @@ begin
     Result := Ord(S[1]) - Ord('0');
 end;
 
-// QueryServiceState returns the state of the service from "sc query":
+// QueryStateOf returns the state of the service Name from "sc query":
 // StateStopped, StateRunning or another SERVICE_* state number; StateAbsent
 // if it does not exist; StateUnknown if sc.exe failed or printed no STATE
 // line.
-function QueryServiceState: Integer;
+function QueryStateOf(const Name: String): Integer;
 var
   Output: TExecOutput;
   Code, I: Integer;
 begin
   Result := StateUnknown;
-  if not ExecAndCaptureOutput(ExpandConstant('{sys}\sc.exe'), 'query ' + ServiceName, '', SW_HIDE, ewWaitUntilTerminated, Code, Output) then
+  if not ExecAndCaptureOutput(ExpandConstant('{sys}\sc.exe'), 'query ' + Name, '', SW_HIDE, ewWaitUntilTerminated, Code, Output) then
   begin
     Log('sc.exe query could not be started: ' + SysErrorMessage(Code));
     Exit;
@@ -339,7 +344,14 @@ begin
       Break;
     end;
   if Result = StateUnknown then
-    Log('sc.exe query printed no STATE line');
+    Log('sc.exe query ' + Name + ' printed no STATE line');
+end;
+
+// QueryServiceState returns the state of the softether-webadmin service, as
+// QueryStateOf.
+function QueryServiceState: Integer;
+begin
+  Result := QueryStateOf(ServiceName);
 end;
 
 // ServiceStopped reports whether the service is stopped or does not exist.
@@ -448,25 +460,48 @@ end;
 // ---------------------------------------------------------------- SoftEther
 
 // DetectSoftEther sets SoftEtherDir to the folder of the SoftEther VPN Server
-// service (SEVPNSERVER) from its ImagePath, or to the default folder if the
-// service is not there. If the service is there but its folder cannot be read
-// from the ImagePath, it sets SoftEtherUnparsed, and no adminip.txt is
-// created.
+// service from its ImagePath: SEVPNSERVERDEV (Developer Edition) or
+// SEVPNSERVER (Stable Edition). If both exist, the one running is the one
+// softether-webadmin talks to; if neither or both are running, the Developer
+// Edition. Without either service SoftEtherDir is the default folder of the
+// Stable Edition, as adminip_path in config.toml. If the service is there but
+// its folder cannot be read from the ImagePath, it sets SoftEtherUnparsed, and
+// no adminip.txt is created.
 procedure DetectSoftEther;
 var
-  RawImagePath, ImagePath, Exe, Name: String;
+  RawImagePath, DevImagePath, StableImagePath, ImagePath, Exe, Name: String;
+  HasDev, HasStable: Boolean;
   P: Integer;
 begin
   SoftEtherDir := ExpandConstant('{commonpf64}\SoftEther VPN Server');
   SoftEtherFound := False;
   SoftEtherUnparsed := False;
-  if not RegQueryStringValue(HKLM, SoftEtherKey, 'ImagePath', RawImagePath) then
+  SoftEtherService := '';
+  HasDev := RegQueryStringValue(HKLM, ServicesKey + SoftEtherServiceDev, 'ImagePath', DevImagePath);
+  HasStable := RegQueryStringValue(HKLM, ServicesKey + SoftEtherServiceStable, 'ImagePath', StableImagePath);
+  if HasDev and HasStable then
   begin
-    Log('SoftEther VPN Server service (SEVPNSERVER) not found; assuming ' + SoftEtherDir);
+    if (QueryStateOf(SoftEtherServiceStable) = StateRunning) and (QueryStateOf(SoftEtherServiceDev) <> StateRunning) then
+      SoftEtherService := SoftEtherServiceStable
+    else
+      SoftEtherService := SoftEtherServiceDev;
+    Log(Format('Both %s and %s exist; using %s', [SoftEtherServiceDev, SoftEtherServiceStable, SoftEtherService]));
+  end
+  else if HasDev then
+    SoftEtherService := SoftEtherServiceDev
+  else if HasStable then
+    SoftEtherService := SoftEtherServiceStable
+  else
+  begin
+    Log(Format('SoftEther VPN Server service (%s or %s) not found; assuming %s', [SoftEtherServiceDev, SoftEtherServiceStable, SoftEtherDir]));
     Exit;
   end;
+  if SoftEtherService = SoftEtherServiceDev then
+    RawImagePath := DevImagePath
+  else
+    RawImagePath := StableImagePath;
   SoftEtherImagePath := RawImagePath;
-  Log('SEVPNSERVER ImagePath: ' + RawImagePath);
+  Log(SoftEtherService + ' ImagePath: ' + RawImagePath);
   ImagePath := Trim(RawImagePath);
   Exe := '';
   if Copy(ImagePath, 1, 1) = '"' then
@@ -501,7 +536,7 @@ begin
   end else
   begin
     SoftEtherUnparsed := True;
-    Log('Could not read the folder of SEVPNSERVER from its ImagePath: ' + RawImagePath);
+    Log('Could not read the folder of ' + SoftEtherService + ' from its ImagePath: ' + RawImagePath);
   end;
 end;
 
@@ -533,7 +568,7 @@ begin
       AdminIPNote := Format('Could not create %s: until it exists, SoftEther accepts remote administration from any address. Create it, or use "Restrict to loopback" on the dashboard.', [F]);
   end;
   if SoftEtherUnparsed then
-    Log(AdminIPNote + ' SEVPNSERVER ImagePath: ' + SoftEtherImagePath)
+    Log(AdminIPNote + ' ' + SoftEtherService + ' ImagePath: ' + SoftEtherImagePath)
   else
     Log(AdminIPNote);
 end;
@@ -578,7 +613,7 @@ begin
 end;
 
 // WriteConfig writes a new ConfigFile from the template, with adminip_path
-// after its commented-out line when the SEVPNSERVER service was found.
+// after its commented-out line when the SoftEther VPN Server service was found.
 function WriteConfig: Boolean;
 var
   Lines, NewLines: TArrayOfString;

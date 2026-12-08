@@ -24,8 +24,9 @@
 #softether_url = "https://127.0.0.1:5555/api/"
 
 # SoftEther's remote-administration allow list. When it creates this file and
-# finds the SoftEther VPN Server service (SEVPNSERVER), the installer writes
-# this key with the folder of that service.
+# finds the SoftEther VPN Server service (SEVPNSERVERDEV of the Developer
+# Edition or SEVPNSERVER of the Stable Edition), the installer writes this key
+# with the folder of that service.
 #adminip_path = 'C:\Program Files\SoftEther VPN Server\adminip.txt'
 
 # Persistent state (pinned server certificate fingerprint, self-signed TLS
