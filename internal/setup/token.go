@@ -26,6 +26,7 @@ import (
 
 	"github.com/fdefilippo/softether-webadmin/internal/rpc"
 	"github.com/fdefilippo/softether-webadmin/internal/rpcapi"
+	"github.com/fdefilippo/softether-webadmin/internal/securefs"
 	"github.com/fdefilippo/softether-webadmin/internal/softether"
 )
 
@@ -142,7 +143,9 @@ func (m *Manager) ensureToken() error {
 
 // writeFile atomically (temp file + rename) writes the token with mode 0600.
 func (m *Manager) writeFile(tok string) error {
-	if err := os.MkdirAll(m.dir, 0o700); err != nil {
+	// restricted is ignored: only serve writes the token, into RuntimeDir,
+	// which it has already created and reported itself.
+	if _, err := securefs.MkdirAll(m.dir); err != nil {
 		return fmt.Errorf("setup: runtime dir: %w", err)
 	}
 	f, err := os.CreateTemp(m.dir, ".setup-token-*")
@@ -262,4 +265,16 @@ func ReadTokenFile(runtimeDir string) (string, error) {
 		return "", err
 	}
 	return strings.TrimSpace(string(b)), nil
+}
+
+// RemoveTokenFile deletes the token file in runtimeDir, if any. The daemon
+// calls it at start, once it listens (a second instance that cannot bind
+// must not delete the token of the running one): a token left by a previous
+// process is never valid, and the setup-token subcommand must not print it.
+func RemoveTokenFile(runtimeDir string) error {
+	err := os.Remove(filepath.Join(runtimeDir, tokenFileName))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
 }

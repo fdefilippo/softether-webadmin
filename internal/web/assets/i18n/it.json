@@ -13,6 +13,7 @@
   "error.internal": "Errore interno.",
   "setup.title": "Primo accesso: impostare la password di amministrazione",
   "setup.intro": "Il VPN Server non ha ancora una password dell'amministratore del server. Inserire il token di configurazione monouso, scritto nel journal del servizio e leggibile sul server con \"softether-webadmin setup-token\", e scegliere la nuova password (almeno 12 caratteri).",
+  "setup.intro_windows": "Il VPN Server non ha ancora una password dell'amministratore del server. Inserire il token di configurazione monouso, scritto nel file di log del servizio e leggibile sul server da un Prompt dei comandi con privilegi elevati con \"%ProgramFiles%\\softether-webadmin\\softether-webadmin.exe\" setup-token, e scegliere la nuova password (almeno 12 caratteri).",
   "setup.token": "Token di configurazione",
   "setup.password": "Nuova password dell'amministratore del server",
   "setup.password2": "Ripetere la password",

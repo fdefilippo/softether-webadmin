@@ -64,7 +64,7 @@ func TestWrappersUseTransport(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	pins := rpc.PinStore{Path: filepath.Join(t.TempDir(), "pin")}
+	pins := rpc.PinStore{Path: filepath.Join(t.TempDir(), "pins", "pin")}
 	api := New(rpc.NewClient(server.URL, pins, true))
 	cred := rpc.Credential{Username: "hub", Password: "secret"}
 	listener, err := api.CreateListener(context.Background(), cred, Listener{Port: 443, Enable: true})

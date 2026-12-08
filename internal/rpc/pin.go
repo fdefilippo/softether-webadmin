@@ -12,6 +12,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/fdefilippo/softether-webadmin/internal/securefs"
 )
 
 // Fingerprint returns the SHA-256 of a DER certificate as lowercase hex.
@@ -24,7 +26,17 @@ func Fingerprint(certDER []byte) string {
 // single file.
 type PinStore struct {
 	Path string
+	// Restricted, if not nil, is called by Save with the directory of Path
+	// when creating it restricted the permissions of an existing open
+	// directory to SYSTEM and Administrators (securefs.MkdirAll, Windows
+	// only), so that a console command can tell the operator. serve leaves
+	// it nil: it creates StateDir itself first, and reports it.
+	Restricted func(dir string)
 }
+
+// secureMkdirAll is securefs.MkdirAll, replaced in the tests to report a
+// restriction on any OS.
+var secureMkdirAll = securefs.MkdirAll
 
 // normalizeFingerprint trims and lowercases fp and checks it is a SHA-256 hex
 // digest.
@@ -57,15 +69,20 @@ func (p PinStore) Load() (string, bool, error) {
 }
 
 // Save atomically writes fp (temp file + rename, mode 0600), creating the
-// parent directory (0700) if needed.
+// parent directory with securefs (0700, or closed to SYSTEM and Administrators
+// on Windows) if needed.
 func (p PinStore) Save(fp string) error {
 	fp, err := normalizeFingerprint(fp)
 	if err != nil {
 		return err
 	}
 	dir := filepath.Dir(p.Path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	restricted, err := secureMkdirAll(dir)
+	if err != nil {
 		return fmt.Errorf("rpc: create pin directory: %w", err)
+	}
+	if restricted && p.Restricted != nil {
+		p.Restricted(dir)
 	}
 	tmp, err := os.CreateTemp(dir, ".pin-*")
 	if err != nil {

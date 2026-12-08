@@ -339,7 +339,7 @@ func TestCascadeProxyUncertain(t *testing.T) {
 func TestCascadeProxyNoSecrets(t *testing.T) {
 	fake := rpctest.New(t)
 	dir := t.TempDir()
-	pins := rpc.PinStore{Path: filepath.Join(dir, "pin")}
+	pins := rpc.PinStore{Path: filepath.Join(dir, "pins", "pin")}
 	if err := pins.Save(rpc.Fingerprint(fake.Cert().Raw)); err != nil {
 		t.Fatal(err)
 	}

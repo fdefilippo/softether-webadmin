@@ -29,7 +29,7 @@ import (
 func TestDebugLogNoSecrets(t *testing.T) {
 	fake := rpctest.New(t)
 	dir := t.TempDir()
-	pins := rpc.PinStore{Path: filepath.Join(dir, "pin")}
+	pins := rpc.PinStore{Path: filepath.Join(dir, "pins", "pin")}
 	if err := pins.Save(rpc.Fingerprint(fake.Cert().Raw)); err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestLeaksInLog(t *testing.T) {
 func TestProtocolsDebugLogNoSecrets(t *testing.T) {
 	fake := rpctest.New(t)
 	dir := t.TempDir()
-	pins := rpc.PinStore{Path: filepath.Join(dir, "pin")}
+	pins := rpc.PinStore{Path: filepath.Join(dir, "pins", "pin")}
 	if err := pins.Save(rpc.Fingerprint(fake.Cert().Raw)); err != nil {
 		t.Fatal(err)
 	}
@@ -211,7 +211,7 @@ func TestProtocolsDebugLogNoSecrets(t *testing.T) {
 func TestHubsDebugLogNoSecrets(t *testing.T) {
 	fake := rpctest.New(t)
 	dir := t.TempDir()
-	pins := rpc.PinStore{Path: filepath.Join(dir, "pin")}
+	pins := rpc.PinStore{Path: filepath.Join(dir, "pins", "pin")}
 	if err := pins.Save(rpc.Fingerprint(fake.Cert().Raw)); err != nil {
 		t.Fatal(err)
 	}
@@ -293,7 +293,7 @@ func seedHubRefsOf(t *testing.T, e *env, hub, etherPwd string) {
 func TestCascadesDebugLogNoSecrets(t *testing.T) {
 	fake := rpctest.New(t)
 	dir := t.TempDir()
-	pins := rpc.PinStore{Path: filepath.Join(dir, "pin")}
+	pins := rpc.PinStore{Path: filepath.Join(dir, "pins", "pin")}
 	if err := pins.Save(rpc.Fingerprint(fake.Cert().Raw)); err != nil {
 		t.Fatal(err)
 	}

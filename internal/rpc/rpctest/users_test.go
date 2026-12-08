@@ -50,7 +50,7 @@ func TestFakeUsers(t *testing.T) {
 		f.SetPassword("srv")
 		f.SetHubs("DEFAULT", "HQ", "OTHER")
 		f.SetHubPassword("HQ", "hqpw")
-		c := rpc.NewClient(f.URL(), rpc.PinStore{Path: filepath.Join(t.TempDir(), "pin")}, true)
+		c := rpc.NewClient(f.URL(), rpc.PinStore{Path: filepath.Join(t.TempDir(), "pins", "pin")}, true)
 		return f, rpcapi.New(c), c
 	}
 	mustOK := func(t *testing.T, err error) {

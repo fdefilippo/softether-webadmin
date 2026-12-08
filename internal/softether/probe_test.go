@@ -18,7 +18,7 @@ import (
 func setup(t *testing.T) (*rpctest.FakeServer, *rpc.Client) {
 	t.Helper()
 	fake := rpctest.New(t)
-	pins := rpc.PinStore{Path: filepath.Join(t.TempDir(), "pin")}
+	pins := rpc.PinStore{Path: filepath.Join(t.TempDir(), "pins", "pin")}
 	if err := pins.Save(rpc.Fingerprint(fake.Cert().Raw)); err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,7 @@ func TestProbeUnreachable(t *testing.T) {
 
 func TestProbeCertMismatch(t *testing.T) {
 	fake, _ := setup(t)
-	pins := rpc.PinStore{Path: filepath.Join(t.TempDir(), "pin")}
+	pins := rpc.PinStore{Path: filepath.Join(t.TempDir(), "pins", "pin")}
 	if err := pins.Save("00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"); err != nil {
 		t.Fatal(err)
 	}

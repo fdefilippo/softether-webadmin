@@ -17,7 +17,7 @@ import (
 func setupMethods(t *testing.T) (*rpctest.FakeServer, *rpc.Client) {
 	t.Helper()
 	fake := rpctest.New(t)
-	pins := rpc.PinStore{Path: filepath.Join(t.TempDir(), "pin")}
+	pins := rpc.PinStore{Path: filepath.Join(t.TempDir(), "pins", "pin")}
 	if err := pins.Save(rpc.Fingerprint(fake.Cert().Raw)); err != nil {
 		t.Fatal(err)
 	}

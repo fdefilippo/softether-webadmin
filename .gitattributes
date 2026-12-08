@@ -1,0 +1,7 @@
+# Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# LF in every checkout, Windows included (core.autocrlf=true there): tests
+# compare files byte by byte (the SoftEther .cs sources pinned by sha256, the
+# generated zz_generated.go, templates, icons).
+* text=auto eol=lf

@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -68,7 +69,7 @@ func newEnv(t *testing.T) *env {
 	t.Helper()
 	fake := rpctest.New(t)
 	dir := t.TempDir()
-	pins := rpc.PinStore{Path: filepath.Join(dir, "pin")}
+	pins := rpc.PinStore{Path: filepath.Join(dir, "pins", "pin")}
 	if err := pins.Save(rpc.Fingerprint(fake.Cert().Raw)); err != nil {
 		t.Fatal(err)
 	}
@@ -743,7 +744,7 @@ func TestUnauthorizedOnHTMXRequestUsesHXRedirect(t *testing.T) {
 func TestCertMismatchPage(t *testing.T) {
 	fake := rpctest.New(t)
 	dir := t.TempDir()
-	pins := rpc.PinStore{Path: filepath.Join(dir, "pin")}
+	pins := rpc.PinStore{Path: filepath.Join(dir, "pins", "pin")}
 	wrong := strings.Repeat("ab", 32)
 	if err := pins.Save(wrong); err != nil {
 		t.Fatal(err)
@@ -1123,7 +1124,7 @@ func TestStateTransitionsAreLoggedOnce(t *testing.T) {
 func TestCertMismatchIsLoggedOnceWithFingerprints(t *testing.T) {
 	fake := rpctest.New(t)
 	dir := t.TempDir()
-	pins := rpc.PinStore{Path: filepath.Join(dir, "pin")}
+	pins := rpc.PinStore{Path: filepath.Join(dir, "pins", "pin")}
 	wrong := strings.Repeat("ab", 32)
 	if err := pins.Save(wrong); err != nil {
 		t.Fatal(err)
@@ -1167,6 +1168,9 @@ func TestRestrictAdminIPUnwritableExplainsTheFix(t *testing.T) {
 			return filepath.Join(t.TempDir(), "softether", "adminip.txt")
 		},
 		"read-only dir": func(t *testing.T, e *env) string {
+			if runtime.GOOS == "windows" {
+				t.Skip("Windows ignores the mode of a directory")
+			}
 			if os.Geteuid() == 0 {
 				t.Skip("root ignores directory permissions")
 			}

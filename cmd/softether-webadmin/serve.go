@@ -13,7 +13,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -23,6 +22,7 @@ import (
 	"github.com/fdefilippo/softether-webadmin/internal/config"
 	"github.com/fdefilippo/softether-webadmin/internal/rpc"
 	"github.com/fdefilippo/softether-webadmin/internal/rpcapi"
+	"github.com/fdefilippo/softether-webadmin/internal/securefs"
 	"github.com/fdefilippo/softether-webadmin/internal/setup"
 	"github.com/fdefilippo/softether-webadmin/internal/softether"
 	"github.com/fdefilippo/softether-webadmin/internal/tlsself"
@@ -65,6 +65,30 @@ func (s serverErrorLog) Write(p []byte) (int, error) {
 // ready, if not nil, is called with the listening address once the daemon
 // accepts connections.
 func serve(ctx context.Context, cfg config.Config, logOut io.Writer, ready func(net.Addr)) error {
+	return serveWithRestricted(ctx, cfg, logOut, nil, ready)
+}
+
+// restrictedWarning says that securefs restricted the permissions of an
+// existing directory (Windows only).
+const restrictedWarning = "directory permissions restricted to SYSTEM and Administrators"
+
+// secureMkdirAll is securefs.MkdirAll, replaced in the tests to report a
+// restriction on any OS.
+var secureMkdirAll = securefs.MkdirAll
+
+// warnRestrictedDirs records that the permissions of the directories were
+// restricted to SYSTEM and Administrators (Windows only).
+func warnRestrictedDirs(aud *audit.Logger, dirs []string) {
+	for _, p := range dirs {
+		aud.Always().Warn(restrictedWarning, "path", p)
+	}
+}
+
+// serveWithRestricted is serve for a caller that already created directories
+// whose permissions were restricted (the log directory): they are reported
+// first, then the ones created here, once the logger exists. The caller's
+// slice is not modified.
+func serveWithRestricted(ctx context.Context, cfg config.Config, logOut io.Writer, restrictedDirs []string, ready func(net.Addr)) error {
 	if err := validateSoftEtherURL(cfg.SoftEtherURL); err != nil {
 		return err
 	}
@@ -73,11 +97,17 @@ func serve(ctx context.Context, cfg config.Config, logOut io.Writer, ready func(
 	aud := audit.NewWithLevel(out, cfg.Level())
 	logger := aud.Slog()
 
-	for _, d := range []string{cfg.StateDir, filepath.Join(cfg.StateDir, "tls")} {
-		if err := os.MkdirAll(d, 0o700); err != nil {
-			return fmt.Errorf("create state directory: %w", err)
+	restrictedDirs = append([]string(nil), restrictedDirs...)
+	for _, d := range []string{cfg.StateDir, filepath.Join(cfg.StateDir, "tls"), cfg.RuntimeDir} {
+		restricted, err := secureMkdirAll(d)
+		if err != nil {
+			return fmt.Errorf("create directory %s: %w", d, err)
+		}
+		if restricted {
+			restrictedDirs = append(restrictedDirs, d)
 		}
 	}
+	warnRestrictedDirs(aud, restrictedDirs)
 
 	cert, err := loadCertificate(cfg)
 	if err != nil {
@@ -99,7 +129,7 @@ func serve(ctx context.Context, cfg config.Config, logOut io.Writer, ready func(
 		Pins:     pins,
 		API:      api,
 		Prober:   prober,
-		Setup:    setup.NewManager(cfg.RuntimeDir, api, prober, aud.Always()), // the token must reach the journal
+		Setup:    setup.NewManager(cfg.RuntimeDir, api, prober, aud.Always()), // the token must reach the journal and the log file; never the Windows Event Log (logsink hides it)
 		Sessions: web.NewSessionStore(cfg.SessionIdle, cfg.SessionMax, time.Now),
 		Audit:    aud,
 	})
@@ -107,6 +137,15 @@ func serve(ctx context.Context, cfg config.Config, logOut io.Writer, ready func(
 	ln, err := net.Listen("tcp", cfg.Listen)
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
+	}
+	// A token left by a previous process is never valid: remove it before
+	// the probe loop can make the Manager write a new one, so that
+	// setup-token cannot print it. Only once the address is ours: a second
+	// instance started by mistake fails on Listen above and leaves the token
+	// of the running one alone.
+	if err := setup.RemoveTokenFile(cfg.RuntimeDir); err != nil {
+		ln.Close()
+		return fmt.Errorf("remove stale setup token: %w", err)
 	}
 	// Plain HTTP on the HTTPS port is redirected to https; those connections
 	// never reach the HTTP server, so they leave no handshake error in the log.

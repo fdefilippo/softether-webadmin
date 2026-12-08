@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"runtime"
 	"strings"
 
 	"github.com/fdefilippo/softether-webadmin/internal/softether"
@@ -92,6 +93,16 @@ type AdminIPState struct {
 // Warn reports whether the permanent warning is due: the file is missing,
 // allows non-loopback hosts, or cannot be read.
 func (a *AdminIPState) Warn() bool { return a.Unreadable || a.Missing || !a.Isolated }
+
+// SetupIntroKey is the catalog key of the introduction of the setup page. On
+// Windows the token goes to the log file of the service, not to a journal,
+// and the program is not on the PATH: the text names its full path.
+func (v View) SetupIntroKey() string {
+	if runtime.GOOS == "windows" {
+		return "setup.intro_windows"
+	}
+	return "setup.intro"
+}
 
 // T translates key into the page language (see Catalog.T).
 func (v View) T(key string, args ...any) string { return v.cat.T(v.Lang, key, args...) }

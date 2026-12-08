@@ -36,7 +36,7 @@ func shortTimeout(t *testing.T, d time.Duration) {
 // returns the address it listens on.
 func sniffServer(t *testing.T, address string) string {
 	t.Helper()
-	dir := t.TempDir()
+	dir := filepath.Join(t.TempDir(), "tls")
 	certPath, keyPath := filepath.Join(dir, "c.pem"), filepath.Join(dir, "k.pem")
 	if _, err := tlsself.EnsureSelfSigned(certPath, keyPath, []string{"localhost", "127.0.0.1", "::1"}, time.Now()); err != nil {
 		t.Fatal(err)

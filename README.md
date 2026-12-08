@@ -91,6 +91,49 @@ softether-webadmin setup-token
 
 Open `https://127.0.0.1:9443/`, enter the token and choose the administrator password.
 
+## Windows
+
+The Windows version is new: feedback and bug reports are welcome. Download
+`softether-webadmin-<version>-setup.exe` from the [release][releases] and run it as
+administrator. It is not code-signed, so SmartScreen warns. Before choosing "More info", then
+"Run anyway", check that the file's SHA-256 is the one in `SHA256SUMS` from the same release:
+
+```powershell
+(Get-FileHash .\softether-webadmin-<version>-setup.exe -Algorithm SHA256).Hash
+```
+
+First access: from an elevated PowerShell prompt run
+
+```powershell
+& "$env:ProgramFiles\softether-webadmin\softether-webadmin.exe" setup-token
+```
+
+(this is the default install folder; the last page of the installer shows the same program and
+subcommand), then open `https://127.0.0.1:9443/`, enter the token and choose the administrator
+password.
+
+What the installer sets up:
+
+- The program goes into Program Files; configuration, data and logs into
+  `%ProgramData%\softether-webadmin`, readable only by SYSTEM and Administrators. An existing
+  folder there that other accounts own or can write to (for example one made by hand) is moved
+  aside to `softether-webadmin.untrusted-<date-time>`: check its `config.toml` before copying
+  it back.
+- `adminip.txt`, loopback only, in the SoftEther VPN Server folder (found from the
+  `SEVPNSERVER` service), only if the file is missing.
+- The `softether-webadmin` service: LocalSystem, automatic start, restarted on failure.
+- Upgrade: run the new setup.exe; configuration and data are kept. Uninstall keeps
+  `%ProgramData%\softether-webadmin` and `adminip.txt`.
+
+Logs: `%ProgramData%\softether-webadmin\log\softether-webadmin.log` and Event Viewer (Windows
+Logs, Application, source `softether-webadmin`); the setup token never goes to the Event Log.
+If the service does not start (for example after a mistake in `config.toml`), the reason is in
+the Event Log. In `config.toml` write Windows paths with single quotes (`'C:\path'`); if you
+move `state_dir`, `runtime_dir` or `log_file`, use folders that do not exist yet. Links and
+junctions in those paths are refused.
+
+[releases]: https://github.com/fdefilippo/softether-webadmin/releases
+
 ## Configuration
 
 `/etc/softether-webadmin/config.toml`; every key is optional and listed with its default in
@@ -130,6 +173,15 @@ go test -tags integration ./test/integration/...      # against a real vpnserver
 
 The integration tests run `docker.io/softethervpn/vpnserver:5.2.5189` with podman or docker
 (`CONTAINER_ENGINE=podman|docker`).
+
+On Windows the tests of the access rights, service and installer code need an elevated prompt.
+`make windows` cross-builds `softether-webadmin.exe`; `make setup` also builds the installer with
+Inno Setup 6.4 or later, for example from a container, with the `:innosetup6` tag or a newer
+one:
+
+```sh
+make setup ISCC='podman run --rm --userns=keep-id -v $(CURDIR):/work:Z docker.io/amake/innosetup:innosetup6'
+```
 
 ## License
 

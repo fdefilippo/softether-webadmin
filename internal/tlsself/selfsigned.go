@@ -20,6 +20,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/fdefilippo/softether-webadmin/internal/securefs"
 )
 
 // validity of a generated certificate.
@@ -28,7 +30,8 @@ const validity = 825 * 24 * time.Hour
 // EnsureSelfSigned creates an ECDSA P-256 self-signed certificate valid for
 // 825 days from now, with hosts as subject alternative names (IP addresses as
 // IP SANs, anything else as DNS SANs), and writes it to certPath and the key
-// to keyPath (mode 0600), creating their directories (0700) if needed.
+// to keyPath (mode 0600), creating their directories with securefs (0700 on
+// Unix, closed to SYSTEM and Administrators on Windows) if needed.
 //
 // Existing files are never overwritten: if both exist nothing is done and
 // created is false; if only one of them exists an error is returned, because
@@ -54,7 +57,9 @@ func EnsureSelfSigned(certPath, keyPath string, hosts []string, now time.Time) (
 		return false, err
 	}
 	for _, p := range []string{certPath, keyPath} {
-		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		// restricted is ignored: only serve calls this, for StateDir/tls,
+		// which it has already created and reported itself.
+		if _, err := securefs.MkdirAll(filepath.Dir(p)); err != nil {
 			return false, fmt.Errorf("tlsself: %w", err)
 		}
 	}

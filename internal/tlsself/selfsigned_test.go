@@ -11,8 +11,11 @@ import (
 	"encoding/pem"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
+
+	"github.com/fdefilippo/softether-webadmin/internal/securefs"
 )
 
 func readCert(t *testing.T, path string) *x509.Certificate {
@@ -33,7 +36,7 @@ func readCert(t *testing.T, path string) *x509.Certificate {
 }
 
 func TestEnsureSelfSignedCreatesOnce(t *testing.T) {
-	dir := t.TempDir()
+	dir := filepath.Join(t.TempDir(), "tls")
 	certPath, keyPath := filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem")
 	now := time.Date(2026, 11, 5, 12, 0, 0, 0, time.UTC)
 	hosts := []string{"vpn.example.org", "192.0.2.7", "localhost", "127.0.0.1", "::1", "127.0.0.1"}
@@ -59,7 +62,8 @@ func TestEnsureSelfSignedCreatesOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.Mode().Perm() != 0o600 {
+	// On Windows modes mean nothing: securefs tests the DACL there.
+	if runtime.GOOS != "windows" && st.Mode().Perm() != 0o600 {
 		t.Errorf("key mode = %v, want 0600", st.Mode().Perm())
 	}
 
@@ -106,7 +110,12 @@ func TestEnsureSelfSignedCreatesOnce(t *testing.T) {
 }
 
 func TestEnsureSelfSignedRejectsHalfPair(t *testing.T) {
-	dir := t.TempDir()
+	dir := filepath.Join(t.TempDir(), "tls")
+	// Closed, as EnsureSelfSigned would make it (an open one would be
+	// refused on Windows).
+	if _, err := securefs.MkdirAll(dir); err != nil {
+		t.Fatal(err)
+	}
 	certPath, keyPath := filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem")
 	if err := os.WriteFile(keyPath, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)

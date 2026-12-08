@@ -8,8 +8,11 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/fdefilippo/softether-webadmin/internal/audit"
+	"io"
+	"io/fs"
 	"log"
 	"log/slog"
 	"net"
@@ -17,6 +20,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -25,6 +29,7 @@ import (
 	"github.com/fdefilippo/softether-webadmin/internal/config"
 	"github.com/fdefilippo/softether-webadmin/internal/rpc"
 	"github.com/fdefilippo/softether-webadmin/internal/rpc/rpctest"
+	"github.com/fdefilippo/softether-webadmin/internal/securefs"
 	"github.com/fdefilippo/softether-webadmin/internal/tlsself"
 )
 
@@ -127,7 +132,7 @@ func TestTrustServerCert(t *testing.T) {
 	defer srv.Close()
 	want := rpc.Fingerprint(srv.Certificate().Raw)
 
-	state := t.TempDir()
+	state := filepath.Join(t.TempDir(), "state")
 	cfg := writeConfig(t, fmt.Sprintf("state_dir = %q\nsoftether_url = %q\n", state, srv.URL+"/api/"))
 	pin := filepath.Join(state, "server-cert.sha256")
 
@@ -177,7 +182,7 @@ func TestTrustServerCertFingerprintFormats(t *testing.T) {
 	}
 	for name, fp := range forms {
 		t.Run(name, func(t *testing.T) {
-			state := t.TempDir()
+			state := filepath.Join(t.TempDir(), "state")
 			cfg := writeConfig(t, fmt.Sprintf("state_dir = %q\nsoftether_url = %q\n", state, srv.URL+"/api/"))
 			var out, errb bytes.Buffer
 			if code := run([]string{"trust-server-cert", "--config", cfg, "--fingerprint", fp}, &out, &errb); code != 0 {
@@ -317,13 +322,15 @@ func TestServe(t *testing.T) {
 	// its fingerprint logged.
 	certPath := filepath.Join(cfg.StateDir, "tls", "cert.pem")
 	keyPath := filepath.Join(cfg.StateDir, "tls", "key.pem")
-	if st, err := os.Stat(keyPath); err != nil || st.Mode().Perm() != 0o600 {
+	// On Windows modes mean nothing: securefs tests the DACL there.
+	unix := runtime.GOOS != "windows"
+	if st, err := os.Stat(keyPath); err != nil || unix && st.Mode().Perm() != 0o600 {
 		t.Errorf("key: %v, %v", st, err)
 	}
 	if _, err := os.Stat(certPath); err != nil {
 		t.Error(err)
 	}
-	if st, err := os.Stat(cfg.StateDir); err != nil || st.Mode().Perm() != 0o700 {
+	if st, err := os.Stat(cfg.StateDir); err != nil || unix && st.Mode().Perm() != 0o700 {
 		t.Errorf("state dir: %v, %v", st, err)
 	}
 	fp := rpc.Fingerprint(resp.TLS.PeerCertificates[0].Raw)
@@ -358,7 +365,7 @@ func TestServeConfiguredCertificate(t *testing.T) {
 	// A configured certificate is served as is.
 	fake := rpctest.New(t)
 	dir := t.TempDir()
-	certPath, keyPath := filepath.Join(dir, "my-cert.pem"), filepath.Join(dir, "my-key.pem")
+	certPath, keyPath := filepath.Join(dir, "certs", "my-cert.pem"), filepath.Join(dir, "certs", "my-key.pem")
 	if _, err := tlsself.EnsureSelfSigned(certPath, keyPath, []string{"example.test"}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
@@ -627,5 +634,527 @@ func TestServerErrorLog(t *testing.T) {
 	}
 	if !strings.Contains(out, "http: panic serving") || !strings.Contains(out, `"level":"ERROR"`) {
 		t.Errorf("panic not written at error:\n%s", out)
+	}
+}
+
+// serveConfig returns a configuration of serve that listens on a free port,
+// with every directory inside a fresh temporary one and no log_file (the
+// Windows default is the real one under %ProgramData%).
+func serveConfig(t *testing.T) config.Config {
+	t.Helper()
+	dir := t.TempDir()
+	cfg := config.Default()
+	cfg.Listen = "127.0.0.1:0"
+	cfg.SoftEtherURL = rpctest.New(t).URL()
+	cfg.StateDir = filepath.Join(dir, "state")
+	cfg.RuntimeDir = filepath.Join(dir, "run")
+	cfg.AdminIPPath = filepath.Join(dir, "adminip.txt")
+	cfg.LogFile = ""
+	return cfg
+}
+
+func TestServeWritesLogFile(t *testing.T) {
+	cfg := serveConfig(t)
+	cfg.LogFile = filepath.Join(t.TempDir(), "log", "x.log")
+
+	primary := &lockedBuffer{}
+	out, closeFn, restricted, err := openLogOutput(cfg, primary)
+	if err != nil {
+		t.Fatalf("openLogOutput: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	ready := make(chan net.Addr, 1)
+	done := make(chan error, 1)
+	go func() { done <- serveWithRestricted(ctx, cfg, out, restricted, func(a net.Addr) { ready <- a }) }()
+	select {
+	case <-ready:
+	case err := <-done:
+		t.Fatalf("serve returned early: %v", err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("serve not ready")
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("serve: %v", err)
+	}
+	closeFn()
+
+	if st, err := os.Stat(filepath.Dir(cfg.LogFile)); err != nil || !st.IsDir() {
+		t.Fatalf("log directory not created: %v", err)
+	}
+	b, err := os.ReadFile(cfg.LogFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"msg":"listening"`) {
+		t.Errorf("log file lacks the listening record:\n%s", b)
+	}
+	if !strings.Contains(primary.String(), `"msg":"listening"`) {
+		t.Errorf("primary stream lacks the listening record:\n%s", primary.String())
+	}
+}
+
+func TestOpenLogOutputWithoutLogFile(t *testing.T) {
+	cfg := serveConfig(t)
+	primary := &lockedBuffer{}
+	out, closeFn, restricted, err := openLogOutput(cfg, primary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeFn()
+	if out != io.Writer(primary) || len(restricted) != 0 {
+		t.Errorf("out = %v, restricted = %v: want the primary writer untouched", out, restricted)
+	}
+}
+
+func TestServeRemovesStaleTokenFile(t *testing.T) {
+	cfg := serveConfig(t)
+	cfg.SoftEtherURL = "https://127.0.0.1:1/api/" // unreachable: no new token is written
+	// Closed, as serve makes it (an open one would be refused on Windows).
+	if _, err := securefs.MkdirAll(cfg.RuntimeDir); err != nil {
+		t.Fatal(err)
+	}
+	stale := filepath.Join(cfg.RuntimeDir, "setup-token")
+	if err := os.WriteFile(stale, []byte("OLDTOKEN\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	serveBriefly(t, cfg)
+	if _, err := os.Stat(stale); !os.IsNotExist(err) {
+		t.Errorf("stale setup token still there after start: %v", err)
+	}
+}
+
+// A second instance started by mistake fails to bind and must leave the
+// token file of the running one in place.
+func TestServeBindFailureKeepsTokenFile(t *testing.T) {
+	busy, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer busy.Close()
+	cfg := serveConfig(t)
+	cfg.Listen = busy.Addr().String()
+	cfg.SoftEtherURL = "https://127.0.0.1:1/api/"
+	// Closed, as the running instance made it.
+	if _, err := securefs.MkdirAll(cfg.RuntimeDir); err != nil {
+		t.Fatal(err)
+	}
+	live := filepath.Join(cfg.RuntimeDir, "setup-token")
+	if err := os.WriteFile(live, []byte("LIVETOKEN\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	err = serve(ctx, cfg, io.Discard, func(net.Addr) { t.Error("serve listening on a busy address") })
+	if err == nil || !strings.Contains(err.Error(), "listen") {
+		t.Fatalf("serve = %v, want the listen error", err)
+	}
+	b, err := os.ReadFile(live)
+	if err != nil {
+		t.Fatalf("token file of the running instance removed: %v", err)
+	}
+	if string(b) != "LIVETOKEN\n" {
+		t.Errorf("token file = %q, want it unchanged", b)
+	}
+}
+
+func TestWarnRestrictedDirs(t *testing.T) {
+	var buf bytes.Buffer
+	aud := audit.NewWithLevel(&buf, slog.LevelError)
+	warnRestrictedDirs(aud, []string{`C:\a`, `C:\b`})
+	out := buf.String()
+	for _, want := range []string{"directory permissions restricted to SYSTEM and Administrators", `C:\\a`, `C:\\b`, `"level":"WARN"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestSetupTokenPermissionHint(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no chmod 000 on Windows")
+	}
+	if os.Geteuid() == 0 {
+		t.Skip("root reads any file")
+	}
+	dir := t.TempDir()
+	cfg := writeConfig(t, fmt.Sprintf("runtime_dir = %q\n", dir))
+	tok := filepath.Join(dir, "setup-token")
+	if err := os.WriteFile(tok, []byte("tok\n"), 0o000); err != nil {
+		t.Fatal(err)
+	}
+	var out, errb bytes.Buffer
+	if code := run([]string{"setup-token", "--config", cfg}, &out, &errb); code != 1 {
+		t.Fatalf("exit = %d, want 1", code)
+	}
+	if want := "run as root or from an elevated prompt"; !strings.Contains(errb.String(), want) {
+		t.Errorf("stderr = %q, want it to contain %q", errb.String(), want)
+	}
+	if out.Len() != 0 {
+		t.Errorf("stdout = %q, want empty", out.String())
+	}
+}
+
+// fakeEventLog stands for the Event Log in the tests of serveAsService.
+type fakeEventLog struct {
+	lockedBuffer
+	closed bool
+}
+
+func (f *fakeEventLog) Close() error { f.closed = true; return nil }
+
+// runOnceStopped stands for svc.Run: it runs the service with a context
+// already cancelled, as after an immediate Stop, and keeps run's error.
+func runOnceStopped(runErr *error) func(func(context.Context) error) error {
+	return func(run func(context.Context) error) error {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		*runErr = run(ctx)
+		return nil
+	}
+}
+
+func TestServeAsServiceEventLogUnavailable(t *testing.T) {
+	cfg := serveConfig(t)
+	cfg.LogFile = filepath.Join(t.TempDir(), "log", "x.log")
+	var runErr error
+	openEL := func() (io.WriteCloser, error) { return nil, fmt.Errorf("source not registered") }
+	if code := serveAsService(cfg, io.Discard, openEL, runOnceStopped(&runErr), noFailedRun(t)); code != exitOK || runErr != nil {
+		t.Fatalf("serveAsService = %d, run error %v; want exitOK and nil", code, runErr)
+	}
+	b, err := os.ReadFile(cfg.LogFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	logs := string(b)
+	if !strings.Contains(logs, `"level":"WARN","msg":"Event Log not available, logging to the log file only"`) ||
+		!strings.Contains(logs, "source not registered") {
+		t.Errorf("log file lacks the Event Log warning:\n%s", logs)
+	}
+	if !strings.Contains(logs, `"msg":"listening"`) {
+		t.Errorf("log file lacks the listening record:\n%s", logs)
+	}
+}
+
+func TestServeAsServiceWritesEventLogAndFile(t *testing.T) {
+	cfg := serveConfig(t)
+	cfg.LogFile = filepath.Join(t.TempDir(), "log", "x.log")
+	el := &fakeEventLog{}
+	var runErr error
+	openEL := func() (io.WriteCloser, error) { return el, nil }
+	if code := serveAsService(cfg, io.Discard, openEL, runOnceStopped(&runErr), noFailedRun(t)); code != exitOK || runErr != nil {
+		t.Fatalf("serveAsService = %d, run error %v; want exitOK and nil", code, runErr)
+	}
+	if !strings.Contains(el.String(), `"msg":"listening"`) {
+		t.Errorf("Event Log lacks the listening record:\n%s", el.String())
+	}
+	if strings.Contains(el.String(), "Event Log not available") {
+		t.Errorf("Event Log warning written although the Event Log opened:\n%s", el.String())
+	}
+	if !el.closed {
+		t.Error("Event Log not closed")
+	}
+	b, err := os.ReadFile(cfg.LogFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"msg":"listening"`) {
+		t.Errorf("log file lacks the listening record:\n%s", b)
+	}
+}
+
+func TestServeAsServiceRunFails(t *testing.T) {
+	cfg := serveConfig(t)
+	cfg.TLSCert = "/some/cert.pem" // without tls_key: serve refuses to start
+	el := &fakeEventLog{}
+	var runErr error
+	openEL := func() (io.WriteCloser, error) { return el, nil }
+	if code := serveAsService(cfg, io.Discard, openEL, runOnceStopped(&runErr), noFailedRun(t)); code != exitFail || runErr == nil {
+		t.Fatalf("serveAsService = %d, run error %v; want exitFail and an error", code, runErr)
+	}
+	if !strings.Contains(el.String(), `"level":"ERROR","msg":"softether-webadmin serve failed"`) ||
+		!strings.Contains(el.String(), "tls_cert and tls_key must be set together") {
+		t.Errorf("Event Log lacks the failure:\n%s", el.String())
+	}
+}
+
+// noFailedRun stands for runServiceFailed in the tests where the service
+// must not report a failed start.
+func noFailedRun(t *testing.T) func() error {
+	return func() error {
+		t.Error("runServiceFailed called")
+		return nil
+	}
+}
+
+// countRuns stands for runServiceFailed and counts the calls.
+func countRuns(n *int) func() error {
+	return func() error { *n++; return nil }
+}
+
+func TestServeAsServiceLogFileUnavailable(t *testing.T) {
+	cfg := serveConfig(t)
+	blocker := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg.LogFile = filepath.Join(blocker, "log", "x.log") // parent is a file
+	el := &fakeEventLog{}
+	ran, failedRuns := false, 0
+	var stderr bytes.Buffer
+	openEL := func() (io.WriteCloser, error) { return el, nil }
+	runSvc := func(func(context.Context) error) error { ran = true; return nil }
+	if code := serveAsService(cfg, &stderr, openEL, runSvc, countRuns(&failedRuns)); code != exitFail || ran {
+		t.Fatalf("serveAsService = %d, service ran %v; want exitFail without running", code, ran)
+	}
+	if failedRuns != 1 {
+		t.Errorf("runServiceFailed called %d times, want 1: the service manager must record the failure", failedRuns)
+	}
+	if !strings.Contains(el.String(), `"level":"ERROR"`) || !strings.Contains(el.String(), "create log directory") {
+		t.Errorf("Event Log lacks the failure:\n%s", el.String())
+	}
+	if !strings.Contains(stderr.String(), "create log directory") {
+		t.Errorf("stderr lacks the failure: %q", stderr.String())
+	}
+	if !el.closed {
+		t.Error("Event Log not closed")
+	}
+}
+
+// Without the Event Log, a log_file that cannot be opened leaves the error on
+// stderr only, as before, and the service manager is not contacted.
+func TestServeAsServiceLogFileAndEventLogUnavailable(t *testing.T) {
+	cfg := serveConfig(t)
+	blocker := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg.LogFile = filepath.Join(blocker, "log", "x.log")
+	var stderr bytes.Buffer
+	openEL := func() (io.WriteCloser, error) { return nil, fmt.Errorf("source not registered") }
+	runSvc := func(func(context.Context) error) error { t.Error("service ran"); return nil }
+	if code := serveAsService(cfg, &stderr, openEL, runSvc, noFailedRun(t)); code != exitFail {
+		t.Fatalf("serveAsService = %d, want exitFail", code)
+	}
+	if !strings.Contains(stderr.String(), "create log directory") {
+		t.Errorf("stderr lacks the failure: %q", stderr.String())
+	}
+}
+
+// A configuration the service cannot read is written to the Event Log and to
+// stderr, and reported to the service manager as a failed start; the hint
+// for Windows paths in double quotes reaches the Event Log.
+func TestServiceStartFailed(t *testing.T) {
+	_, err := config.Load(writeConfig(t, "adminip_path = \"C:\\Program Files\\x\"\n"))
+	if err == nil {
+		t.Fatal("double-quoted Windows path: want an error")
+	}
+	el := &fakeEventLog{}
+	failedRuns := 0
+	var stderr bytes.Buffer
+	openEL := func() (io.WriteCloser, error) { return el, nil }
+	if code := serviceStartFailed(err, &stderr, openEL, countRuns(&failedRuns)); code != exitFail {
+		t.Fatalf("serviceStartFailed = %d, want exitFail", code)
+	}
+	if failedRuns != 1 {
+		t.Errorf("runServiceFailed called %d times, want 1", failedRuns)
+	}
+	for name, out := range map[string]string{"Event Log": el.String(), "stderr": stderr.String()} {
+		if !strings.Contains(out, "use single quotes") {
+			t.Errorf("%s lacks the configuration error and its hint: %q", name, out)
+		}
+	}
+	if !strings.Contains(el.String(), `"level":"ERROR","msg":"softether-webadmin serve failed"`) {
+		t.Errorf("Event Log lacks the failure record:\n%s", el.String())
+	}
+	if !el.closed {
+		t.Error("Event Log not closed")
+	}
+
+	// Without the Event Log: stderr only, and no word to the service manager.
+	stderr.Reset()
+	openEL = func() (io.WriteCloser, error) { return nil, fmt.Errorf("source not registered") }
+	if code := serviceStartFailed(err, &stderr, openEL, noFailedRun(t)); code != exitFail {
+		t.Fatalf("serviceStartFailed without Event Log = %d, want exitFail", code)
+	}
+	if !strings.Contains(stderr.String(), "use single quotes") {
+		t.Errorf("stderr lacks the configuration error: %q", stderr.String())
+	}
+}
+
+// A configuration file that cannot be read for lack of rights names the file
+// and says how to get them.
+func TestConfigPermissionHint(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no chmod 000 on Windows")
+	}
+	if os.Geteuid() == 0 {
+		t.Skip("root reads any file")
+	}
+	cfg := writeConfig(t, "")
+	if err := os.Chmod(cfg, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	for _, cmd := range []string{"setup-token", "trust-server-cert", "serve"} {
+		var out, errb bytes.Buffer
+		if code := run([]string{cmd, "--config", cfg}, &out, &errb); code != 1 {
+			t.Fatalf("%s: exit = %d, want 1", cmd, code)
+		}
+		for _, want := range []string{cfg, "run as root or from an elevated prompt"} {
+			if !strings.Contains(errb.String(), want) {
+				t.Errorf("%s: stderr = %q, want it to contain %q", cmd, errb.String(), want)
+			}
+		}
+	}
+}
+
+func TestPermissionHint(t *testing.T) {
+	denied := &fs.PathError{Op: "open", Path: "/x/config.toml", Err: fs.ErrPermission}
+	got := permissionHint(fmt.Errorf("config /x/config.toml: %w", denied), false)
+	if want := "config /x/config.toml: open /x/config.toml: permission denied (run as root or from an elevated prompt)"; got.Error() != want {
+		t.Errorf("permissionHint = %q, want %q", got, want)
+	}
+	if !errors.Is(got, fs.ErrPermission) {
+		t.Error("permissionHint lost the wrapped error")
+	}
+	other := errors.New("config /x/config.toml: unknown key(s): foo")
+	if got := permissionHint(other, false); got != other {
+		t.Errorf("permissionHint changed an error that is not about rights: %v", got)
+	}
+	if permissionHint(nil, false) != nil || permissionHint(nil, true) != nil {
+		t.Error("permissionHint(nil) != nil")
+	}
+}
+
+// Only a permission error on a path gets a hint: a network EACCES (a port
+// below 1024, a firewall) or a bare permission error does not.
+func TestPermissionHintOnlyPaths(t *testing.T) {
+	netErr := fmt.Errorf("listen: %w", &net.OpError{Op: "listen", Net: "tcp", Err: os.NewSyscallError("bind", fs.ErrPermission)})
+	if !errors.Is(netErr, fs.ErrPermission) {
+		t.Fatal("setup: the network error is not a permission error")
+	}
+	bare := fmt.Errorf("something: %w", fs.ErrPermission)
+	for _, err := range []error{netErr, bare} {
+		for _, service := range []bool{false, true} {
+			if got := permissionHint(err, service); got != err {
+				t.Errorf("permissionHint(%v, service %v) = %v, want it unchanged", err, service, got)
+			}
+		}
+	}
+	// A path error that is not about rights gets no hint either, nor one
+	// that only names a permission error in its text, as securefs does for
+	// an entry that vanished or is pending deletion (its status maps to
+	// ERROR_ACCESS_DENIED, formatted with %v, not wrapped).
+	missing := &fs.PathError{Op: "open", Path: "/x", Err: fs.ErrNotExist}
+	vanished := &fs.PathError{Op: "open", Path: "/x", Err: fmt.Errorf("%w (%v)", errors.New("the entry vanished or is being deleted"), fs.ErrPermission)}
+	for _, err := range []*fs.PathError{missing, vanished} {
+		for _, service := range []bool{false, true} {
+			if got := permissionHint(err, service); got != error(err) {
+				t.Errorf("permissionHint(%v, service %v) = %v, want it unchanged", err, service, got)
+			}
+		}
+	}
+
+	for name, err := range map[string]error{
+		"fs.PathError":       fmt.Errorf("rpc: write pin: %w", &fs.PathError{Op: "open", Path: "/s/pin", Err: fs.ErrPermission}),
+		"os.LinkError":       fmt.Errorf("rpc: write pin: %w", &os.LinkError{Op: "rename", Old: "/s/.pin-1", New: "/s/pin", Err: fs.ErrPermission}),
+		"securefs.PathError": fmt.Errorf("create directory /s: %w", &securefs.PathError{Op: "restrict access to", Path: "/s/pin", Err: fs.ErrPermission}),
+	} {
+		got := permissionHint(err, false).Error()
+		if !strings.HasSuffix(got, " (run as root or from an elevated prompt)") {
+			t.Errorf("%s, console: %q, want the elevation hint", name, got)
+		}
+		got = permissionHint(err, true).Error()
+		if want := err.Error() + " (check that SYSTEM can access /s/pin)"; got != want {
+			t.Errorf("%s, service: %q, want %q", name, got, want)
+		}
+		if strings.Contains(got, "elevated") {
+			t.Errorf("%s, service: %q has the elevation hint", name, got)
+		}
+	}
+}
+
+// From a console, a restriction is told on stderr with the path.
+func TestWarnRestrictedConsole(t *testing.T) {
+	var errb bytes.Buffer
+	warnRestrictedConsole(&errb, "trust-server-cert")(`C:\ProgramData\softether-webadmin\state`)
+	want := "softether-webadmin trust-server-cert: directory permissions restricted to SYSTEM and Administrators: C:\\ProgramData\\softether-webadmin\\state\n"
+	if errb.String() != want {
+		t.Errorf("stderr = %q, want %q", errb.String(), want)
+	}
+}
+
+// fakeRestrict replaces secureMkdirAll for the test: it creates the
+// directory as usual and reports the ones in restricted as restricted.
+func fakeRestrict(t *testing.T, restricted ...string) {
+	t.Helper()
+	orig := secureMkdirAll
+	t.Cleanup(func() { secureMkdirAll = orig })
+	secureMkdirAll = func(path string) (bool, error) {
+		_, err := orig(path)
+		for _, r := range restricted {
+			if r == path {
+				return true, err
+			}
+		}
+		return false, err
+	}
+}
+
+// The restricted directories passed in by the caller (the log directory)
+// are reported first, then the ones serve restricts itself, each once and
+// in order; the caller's slice is left as it was.
+func TestServeMergesRestrictedDirs(t *testing.T) {
+	cfg := serveConfig(t)
+	cfg.LogFile = filepath.Join(t.TempDir(), "log", "x.log")
+	logDir := filepath.Dir(cfg.LogFile)
+	tlsDir := filepath.Join(cfg.StateDir, "tls")
+	fakeRestrict(t, logDir, tlsDir, cfg.RuntimeDir)
+
+	primary := &lockedBuffer{}
+	out, closeFn, restricted, err := openLogOutput(cfg, primary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeFn()
+	if len(restricted) != 1 || restricted[0] != logDir {
+		t.Fatalf("openLogOutput restricted = %v, want [%s]", restricted, logDir)
+	}
+	passed := make([]string, 1, 4) // spare capacity: an append in place would show
+	copy(passed, restricted)
+	ctx, cancel := context.WithCancel(context.Background())
+	ready := make(chan net.Addr, 1)
+	done := make(chan error, 1)
+	go func() { done <- serveWithRestricted(ctx, cfg, out, passed, func(a net.Addr) { ready <- a }) }()
+	select {
+	case <-ready:
+	case err := <-done:
+		t.Fatalf("serve returned early: %v", err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("serve not ready")
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("serve: %v", err)
+	}
+	if extended := passed[:cap(passed)]; extended[1] != "" {
+		t.Errorf("serve appended to the caller's slice: %v", extended)
+	}
+
+	var paths []string
+	for _, line := range strings.Split(primary.String(), "\n") {
+		var rec map[string]any
+		if json.Unmarshal([]byte(line), &rec) != nil || rec["msg"] != restrictedWarning {
+			continue
+		}
+		if rec["level"] != "WARN" {
+			t.Errorf("record %v, want level WARN", rec)
+		}
+		p, _ := rec["path"].(string)
+		paths = append(paths, p)
+	}
+	want := []string{logDir, tlsDir, cfg.RuntimeDir}
+	if strings.Join(paths, "|") != strings.Join(want, "|") {
+		t.Errorf("restricted directories reported = %v, want %v", paths, want)
 	}
 }

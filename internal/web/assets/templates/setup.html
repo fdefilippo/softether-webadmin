@@ -3,7 +3,7 @@
 {{define "content"}}
 <section class="card"><div class="card-body">
 <h1>{{$.T "setup.title"}}</h1>
-<p class="muted">{{$.T "setup.intro"}}</p>
+<p class="muted">{{$.T $.SetupIntroKey}}</p>
 <form method="post" action="/setup" class="form" autocomplete="off">
   {{with .Data.Error}}<div class="alert danger" role="alert">{{icon "x"}}<div><p>{{$.T .}}</p></div></div>{{end}}
   <input type="hidden" name="csrf" value="{{.CSRF}}">

@@ -1,0 +1,58 @@
+# Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# softether-webadmin configuration (Windows).
+#
+# Every key is shown with its built-in default, commented out, so this file
+# changes nothing as shipped. Uncomment and edit only what you need, then
+# restart the "softether-webadmin" service. Durations use Go syntax such as
+# "30m" or "8h". Unknown keys are rejected.
+#
+# Write Windows paths between single quotes: in double quotes the backslash
+# is an escape character and the file is refused.
+
+# Address the web interface listens on. Keep it on loopback unless you put a
+# reverse proxy or firewall in front of it.
+#listen = "127.0.0.1:9443"
+
+# HTTPS certificate and key. Leave empty to use a self-signed certificate that
+# is generated under state_dir\tls.
+#tls_cert = ""
+#tls_key = ""
+
+# JSON-RPC endpoint of the local SoftEther VPN Server.
+#softether_url = "https://127.0.0.1:5555/api/"
+
+# SoftEther's remote-administration allow list. When it creates this file and
+# finds the SoftEther VPN Server service (SEVPNSERVER), the installer writes
+# this key with the folder of that service.
+#adminip_path = 'C:\Program Files\SoftEther VPN Server\adminip.txt'
+
+# Persistent state (pinned server certificate fingerprint, self-signed TLS
+# certificate) and runtime data (first-access setup token).
+#state_dir = 'C:\ProgramData\softether-webadmin\state'
+#runtime_dir = 'C:\ProgramData\softether-webadmin\run'
+
+# Session expiry: after this much inactivity, and absolute maximum age.
+#session_idle = "30m"
+#session_max = "8h"
+
+# How often the server is probed for reachability and state.
+#probe_interval = "1m"
+
+# Login throttling: failures allowed within the window before lockout.
+#login_max_failures = 5
+#login_window = "15m"
+
+# Lowest level of the operational messages: debug, info, warn or error. debug
+# adds one line per JSON-RPC call (method, duration, outcome; never passwords,
+# tokens or parameters), every probe result and the outcome of each write.
+# Audit events (logins, changes), the setup token, the adminip.txt warning at
+# start-up, the listening line and handler panics are always written. error
+# also hides warnings such as "VPN server unreachable".
+#log_level = "info"
+
+# File the service writes its log to, in addition to the Windows Event Log
+# (where the setup token is hidden). It is rotated at 10 MiB, with 5 files
+# kept: the current one and .1 to .4.
+#log_file = 'C:\ProgramData\softether-webadmin\log\softether-webadmin.log'

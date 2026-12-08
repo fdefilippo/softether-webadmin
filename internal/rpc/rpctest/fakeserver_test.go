@@ -34,7 +34,7 @@ import (
 )
 
 func api(t *testing.T, f *rpctest.FakeServer) rpcapi.API {
-	return rpcapi.New(rpc.NewClient(f.URL(), rpc.PinStore{Path: filepath.Join(t.TempDir(), "pin")}, true))
+	return rpcapi.New(rpc.NewClient(f.URL(), rpc.PinStore{Path: filepath.Join(t.TempDir(), "pins", "pin")}, true))
 }
 func TestFakeListenerCRUD(t *testing.T) {
 	f := rpctest.New(t)
@@ -71,7 +71,7 @@ func TestFakeListenerCRUD(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, method := range []string{"DeleteListener", "EnableListener"} {
-		err = rpc.NewClient(f.URL(), rpc.PinStore{Path: filepath.Join(t.TempDir(), "pin")}, true).Call(ctx, cred, method, p, nil)
+		err = rpc.NewClient(f.URL(), rpc.PinStore{Path: filepath.Join(t.TempDir(), "pins", "pin")}, true).Call(ctx, cred, method, p, nil)
 		if !errors.As(err, &ae) || ae.Code != 53 {
 			t.Fatalf("missing: %v", err)
 		}
@@ -187,7 +187,7 @@ func TestFakeSetServerCertChangesPresentedCert(t *testing.T) {
 			if expected == old || rpc.Fingerprint(f.Cert().Raw) != expected {
 				t.Fatal("certificate not replaced")
 			}
-			if _, err = rpc.TrustServerCert(ctx, f.URL(), rpc.PinStore{Path: filepath.Join(t.TempDir(), "newpin")}, expected); err != nil {
+			if _, err = rpc.TrustServerCert(ctx, f.URL(), rpc.PinStore{Path: filepath.Join(t.TempDir(), "pins", "newpin")}, expected); err != nil {
 				t.Fatal(err)
 			}
 			if _, err = a.GetServerCert(ctx, cred); err == nil {
@@ -249,7 +249,7 @@ func TestFakeConcurrentRotation(t *testing.T) {
 			defer wg.Done()
 			for j := 0; j < 10; j++ {
 				f.Cert()
-				_, _ = rpc.TrustServerCert(ctx, f.URL(), rpc.PinStore{Path: filepath.Join(t.TempDir(), "pin")}, "")
+				_, _ = rpc.TrustServerCert(ctx, f.URL(), rpc.PinStore{Path: filepath.Join(t.TempDir(), "pins", "pin")}, "")
 				f.MethodCount("Test")
 			}
 		}()
@@ -261,7 +261,7 @@ func TestFakeConcurrentRotation(t *testing.T) {
 }
 
 func rawClient(t *testing.T, f *rpctest.FakeServer) *rpc.Client {
-	return rpc.NewClient(f.URL(), rpc.PinStore{Path: filepath.Join(t.TempDir(), "pin")}, true)
+	return rpc.NewClient(f.URL(), rpc.PinStore{Path: filepath.Join(t.TempDir(), "pins", "pin")}, true)
 }
 
 func apiCode(err error) int {

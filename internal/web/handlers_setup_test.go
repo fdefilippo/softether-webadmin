@@ -5,6 +5,7 @@ package web
 
 import (
 	"context"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -58,5 +59,28 @@ func TestSetupFlushFailed(t *testing.T) {
 				t.Errorf("/dashboard (%d) lacks the warning\n%s", r.Code, r.Body.String())
 			}
 		})
+	}
+}
+
+// The setup page says where to read the token: on Windows the program is not
+// on the PATH, so the command names its full path.
+func TestSetupIntroCommand(t *testing.T) {
+	e := newEnv(t)
+	e.srv.ProbeOnce(context.Background())
+	for _, lang := range []string{"en", "it"} {
+		b := e.browser()
+		b.cookies[LangCookie] = lang
+		r := b.get("/setup")
+		if r.Code != 200 {
+			t.Fatalf("%s: GET /setup = %d", lang, r.Code)
+		}
+		body := r.Body.String()
+		want, notWant := "softether-webadmin setup-token", ".exe"
+		if runtime.GOOS == "windows" {
+			want, notWant = `%ProgramFiles%\softether-webadmin\softether-webadmin.exe&#34; setup-token`, "journal"
+		}
+		if !strings.Contains(body, want) || strings.Contains(body, notWant) {
+			t.Errorf("%s: setup page lacks %q or has %q:\n%s", lang, want, notWant, body)
+		}
 	}
 }

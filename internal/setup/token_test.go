@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -17,6 +18,7 @@ import (
 	"github.com/fdefilippo/softether-webadmin/internal/rpc"
 	"github.com/fdefilippo/softether-webadmin/internal/rpc/rpctest"
 	"github.com/fdefilippo/softether-webadmin/internal/rpcapi"
+	"github.com/fdefilippo/softether-webadmin/internal/securefs"
 	"github.com/fdefilippo/softether-webadmin/internal/softether"
 )
 
@@ -33,7 +35,7 @@ type env struct {
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	fake := rpctest.New(t)
-	pins := rpc.PinStore{Path: filepath.Join(t.TempDir(), "pin")}
+	pins := rpc.PinStore{Path: filepath.Join(t.TempDir(), "pins", "pin")}
 	if err := pins.Save(rpc.Fingerprint(fake.Cert().Raw)); err != nil {
 		t.Fatal(err)
 	}
@@ -73,10 +75,12 @@ func TestRefreshGeneratesTokenFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.Mode().Perm() != 0o600 {
+	// On Windows modes mean nothing: securefs tests the DACL there.
+	unix := runtime.GOOS != "windows"
+	if unix && st.Mode().Perm() != 0o600 {
 		t.Errorf("token file mode = %v, want 0600", st.Mode().Perm())
 	}
-	if dst, err := os.Stat(e.dir); err != nil || dst.Mode().Perm() != 0o700 {
+	if dst, err := os.Stat(e.dir); err != nil || unix && dst.Mode().Perm() != 0o700 {
 		t.Errorf("runtime dir: %v, %v; want 0700", dst, err)
 	}
 	tok := e.tokenFile(t)
@@ -285,7 +289,9 @@ func TestCompleteServerUnreachable(t *testing.T) {
 func TestRestartReplacesStaleToken(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
-	if err := os.MkdirAll(e.dir, 0o700); err != nil {
+	// Closed, as the Manager makes it (an open one would be refused on
+	// Windows).
+	if _, err := securefs.MkdirAll(e.dir); err != nil {
 		t.Fatal(err)
 	}
 	const stale = "STALETOKENFROMAPREVIOUSDAEMONRUN234567ABCDEFGHIJKLM"
@@ -430,5 +436,25 @@ func TestCompleteUnusablePassword(t *testing.T) {
 	}
 	if err := e.mgr.Complete(ctx, tok, pw); err != nil {
 		t.Fatalf("%d-byte password rejected: %v", MaxPasswordBytes, err)
+	}
+}
+
+func TestRemoveTokenFile(t *testing.T) {
+	dir := t.TempDir()
+	f := filepath.Join(dir, tokenFileName)
+	if err := os.WriteFile(f, []byte("tok\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := RemoveTokenFile(dir); err != nil {
+		t.Fatalf("RemoveTokenFile: %v", err)
+	}
+	if _, err := os.Stat(f); !os.IsNotExist(err) {
+		t.Errorf("token file still there: %v", err)
+	}
+	if err := RemoveTokenFile(dir); err != nil {
+		t.Errorf("RemoveTokenFile without the file: %v", err)
+	}
+	if err := RemoveTokenFile(filepath.Join(dir, "missing")); err != nil {
+		t.Errorf("RemoveTokenFile without the directory: %v", err)
 	}
 }

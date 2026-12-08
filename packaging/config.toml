@@ -43,3 +43,8 @@
 # adminip.txt warning at start-up, the listening line and handler panics are
 # always written. error also hides warnings such as "VPN server unreachable".
 #log_level = "info"
+
+# File to write the log to in addition to the journal, rotated at 10 MiB with
+# 5 files kept (the current one and .1 to .4). Leave empty on Linux: the
+# service logs to the journal.
+#log_file = ""

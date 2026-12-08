@@ -1292,7 +1292,7 @@ func TestCascadeRenameLock(t *testing.T) {
 func TestCascadeConnectionNoSecrets(t *testing.T) {
 	fake := rpctest.New(t)
 	dir := t.TempDir()
-	pins := rpc.PinStore{Path: filepath.Join(dir, "pin")}
+	pins := rpc.PinStore{Path: filepath.Join(dir, "pins", "pin")}
 	if err := pins.Save(rpc.Fingerprint(fake.Cert().Raw)); err != nil {
 		t.Fatal(err)
 	}

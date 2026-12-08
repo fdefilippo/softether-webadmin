@@ -7,6 +7,8 @@ package config
 import (
 	"fmt"
 	"log/slog"
+	"os"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -14,8 +16,9 @@ import (
 	"github.com/BurntSushi/toml"
 )
 
-// DefaultPath is where the daemon looks for its configuration file.
-const DefaultPath = "/etc/softether-webadmin/config.toml"
+// DefaultPath is where the daemon looks for its configuration file: under
+// /etc on Unix, under %ProgramData% on Windows.
+var DefaultPath, _ = defaultsFor(runtime.GOOS, os.Getenv("ProgramData"), os.Getenv("ProgramFiles"))
 
 // Config holds the daemon settings. Durations are written in the TOML file as
 // Go duration strings such as "30m".
@@ -38,6 +41,12 @@ type Config struct {
 	// the journal: debug, info, warn or error. Audit events are always
 	// written, whatever the level.
 	LogLevel string `toml:"log_level"`
+
+	// LogFile, when set, is a file the daemon writes its log to in addition
+	// to the journal or stderr (the Event Log for the Windows service),
+	// rotated at 10 MiB with 5 files kept. It is empty on Unix and set on
+	// Windows, where the service has no console.
+	LogFile string `toml:"log_file"`
 }
 
 // logLevels maps the accepted log_level values to slog levels.
@@ -56,23 +65,12 @@ func (c Config) Level() slog.Level {
 	return slog.LevelInfo
 }
 
-// Default returns the configuration used when no file overrides a key.
-// TLSCert and TLSKey are empty: the daemon then uses a self-signed certificate
-// kept under StateDir.
+// Default returns the configuration used when no file overrides a key, for
+// the operating system the daemon runs on. TLSCert and TLSKey are empty: the
+// daemon then uses a self-signed certificate kept under StateDir.
 func Default() Config {
-	return Config{
-		Listen:           "127.0.0.1:9443",
-		SoftEtherURL:     "https://127.0.0.1:5555/api/",
-		AdminIPPath:      "/var/lib/softether/adminip.txt",
-		StateDir:         "/var/lib/softether-webadmin",
-		RuntimeDir:       "/run/softether-webadmin",
-		SessionIdle:      30 * time.Minute,
-		SessionMax:       8 * time.Hour,
-		ProbeInterval:    60 * time.Second,
-		LoginMaxFailures: 5,
-		LoginWindow:      15 * time.Minute,
-		LogLevel:         "info",
-	}
+	_, c := defaultsFor(runtime.GOOS, os.Getenv("ProgramData"), os.Getenv("ProgramFiles"))
+	return c
 }
 
 // Load reads the TOML file at path on top of Default. Missing keys keep their
@@ -81,7 +79,11 @@ func Load(path string) (Config, error) {
 	c := Default()
 	md, err := toml.DecodeFile(path, &c)
 	if err != nil {
-		return Config{}, fmt.Errorf("config %s: %w", path, err)
+		hint := ""
+		if strings.Contains(err.Error(), "invalid escape") {
+			hint = ` (use single quotes for Windows paths: 'C:\...')`
+		}
+		return Config{}, fmt.Errorf("config %s: %w%s", path, err, hint)
 	}
 	if undecoded := md.Undecoded(); len(undecoded) > 0 {
 		keys := make([]string, len(undecoded))

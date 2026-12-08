@@ -51,6 +51,11 @@ jobs:
           go-version-file: go.mod
       - name: Build deb and rpm (amd64, arm64)
         run: make -j2 package
+      # For the windows job. Not in dist/, which is published as is.
+      - name: Build the Windows binary
+        run: |
+          make windows
+          make -s version > build/version.txt
       - name: Install test, deb on debian:trixie
         run: packaging/test-in-container.sh debian:trixie dist/softether-webadmin_*_amd64.deb
       - name: Install test, rpm on Rocky Linux 8
@@ -64,12 +69,129 @@ jobs:
           name: softether-webadmin-packages
           path: dist/*
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-exe
+          path: |
+            build/windows-amd64/softether-webadmin.exe
+            build/version.txt
+          if-no-files-found: error
 
-  # On a tag vX.Y.Z: a GitHub release with the packages built above.
+  # Tests on Windows, the installer, and an install test with the real service.
+  windows:
+    runs-on: windows-latest
+    needs: [package]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Vet
+        run: go vet ./...
+      # No -race: on Windows it needs cgo. The securefs, rpc, setup, tlsself
+      # and cmd tests need an elevated process (they set owners and access
+      # rights, and talk to the service manager); the user of this runner is an
+      # administrator, so go test runs elevated.
+      - name: Unit tests (elevated)
+        run: go test ./...
+      # Puts build/windows-amd64/softether-webadmin.exe and build/version.txt
+      # where "make setup" has them.
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-exe
+          path: build
+      # The script requires Inno Setup 6.4 or later. The runner image has Inno
+      # Setup; if it is missing or older, it is installed or upgraded with
+      # Chocolatey. ISCC goes into the environment of the next steps.
+      - name: Inno Setup 6.4 or later
+        shell: pwsh
+        run: |
+          $min = [version]'6.4'
+          # The version resource of ISCC.exe may say 0.0.0.0: compile an empty
+          # script, without output, and read "Compiler engine version".
+          $probe = Join-Path $env:RUNNER_TEMP 'inno-version.iss'
+          Set-Content -LiteralPath $probe -Value "[Setup]`nAppName=probe`nAppVersion=1`nDefaultDirName=probe"
+          function Get-IsccVersion([string]$Path) {
+            $ErrorActionPreference = 'Continue'
+            $out = & $Path /O- $probe 2>&1 | Out-String
+            if ($LASTEXITCODE -eq 0 -and $out -match 'Compiler engine version: Inno Setup (\d+)\.(\d+)(\.(\d+))?') {
+              return [version]::new([int]$Matches[1], [int]$Matches[2], [int]$Matches[4])
+            }
+            return $null
+          }
+          # Find-Iscc returns the newest ISCC.exe on the PATH or in an
+          # "Inno Setup *" folder of Program Files, or $null.
+          function Find-Iscc {
+            $paths = @(Get-Command ISCC.exe -All -ErrorAction SilentlyContinue | ForEach-Object { $_.Source })
+            foreach ($root in @(${env:ProgramFiles(x86)}, $env:ProgramFiles)) {
+              if ($root) {
+                $paths += @(Get-ChildItem -Path (Join-Path $root 'Inno Setup *\ISCC.exe') -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+              }
+            }
+            $best = $null
+            foreach ($path in @($paths | Select-Object -Unique)) {
+              $v = Get-IsccVersion $path
+              Write-Host "found $path, version $v"
+              if ($null -ne $v -and ($null -eq $best -or $v -gt $best.Version)) {
+                $best = [pscustomobject]@{ Path = $path; Version = $v }
+              }
+            }
+            return $best
+          }
+          $iscc = Find-Iscc
+          if ($null -eq $iscc -or $iscc.Version -lt $min) {
+            # "choco install" does nothing if an older version is installed.
+            if ($null -eq $iscc) { $verb = 'install' } else { $verb = 'upgrade' }
+            Write-Host "Inno Setup $min or later not found: choco $verb innosetup"
+            choco $verb innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { Write-Error "choco $verb innosetup: exit code $LASTEXITCODE"; exit 1 }
+            $iscc = Find-Iscc
+          }
+          if ($null -eq $iscc) { Write-Error "ISCC.exe not found, even after choco: Inno Setup $min or later is required"; exit 1 }
+          if ($iscc.Version -lt $min) { Write-Error "$($iscc.Path) is Inno Setup $($iscc.Version): $min or later is required"; exit 1 }
+          Write-Host "Using $($iscc.Path), Inno Setup $($iscc.Version)"
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "ISCC=$($iscc.Path)"
+          # Else the wrapper of Actions exits with the code of the last probe.
+          exit 0
+      # The same iscc command as the setup target of the Makefile, with the
+      # same numeric version: 0.0.0 if the version does not start with a digit.
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $iscc = $env:ISCC
+          $version = (Get-Content -LiteralPath build/version.txt -Raw).Trim()
+          if ($version -eq '') { Write-Error 'build/version.txt is empty'; exit 1 }
+          $numeric = ($version -replace '[^0-9.].*$', '') -replace '\.+$', ''
+          if ($numeric -notmatch '^[0-9]') { $numeric = '0.0.0' }
+          New-Item -ItemType Directory -Force dist | Out-Null
+          & $iscc "/DAppVersion=$version" "/DAppVersionNumeric=$numeric" '/DSourceExe=build\windows-amd64\softether-webadmin.exe' /Odist packaging\windows\softether-webadmin.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $setup = Join-Path dist "softether-webadmin-$version-setup.exe"
+          if (-not (Test-Path -LiteralPath $setup -PathType Leaf)) {
+            Write-Error "iscc did not write $setup"
+            exit 1
+          }
+          Get-FileHash -Algorithm SHA256 -LiteralPath $setup | Format-List
+      # Installs, checks, upgrades and uninstalls with a fake SEVPNSERVER
+      # service, on this disposable runner, as administrator.
+      - name: Install test
+        shell: pwsh
+        run: |
+          $version = (Get-Content -LiteralPath build/version.txt -Raw).Trim()
+          pwsh -NoProfile -File packaging/windows/test-install.ps1 -Setup "dist\softether-webadmin-$version-setup.exe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: softether-webadmin-windows
+          path: dist/softether-webadmin-*-setup.exe
+          if-no-files-found: error
+
+  # On a tag vX.Y.Z: a GitHub release with the packages and the Windows setup
+  # built above.
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
-    needs: [package, integration]
+    needs: [package, integration, windows]
     timeout-minutes: 10
     permissions:
       contents: write
@@ -78,10 +200,14 @@ jobs:
         with:
           name: softether-webadmin-packages
           path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: softether-webadmin-windows
+          path: dist
       - name: Check the package version
         run: |
           version=${GITHUB_REF_NAME#v}
-          ls dist/softether-webadmin_"${version}"_amd64.deb dist/softether-webadmin-"${version}"-1.x86_64.rpm
+          ls dist/softether-webadmin_"${version}"_amd64.deb dist/softether-webadmin-"${version}"-1.x86_64.rpm dist/softether-webadmin-"${version}"-setup.exe
       - name: Checksums
         run: cd dist && sha256sum -- * > SHA256SUMS
       - name: Create the release

@@ -19,7 +19,7 @@ import (
 
 func TestErrNotSentOnDialAndPinFailure(t *testing.T) {
 	f := rpctest.New(t)
-	pins := rpc.PinStore{Path: filepath.Join(t.TempDir(), "pin")}
+	pins := rpc.PinStore{Path: filepath.Join(t.TempDir(), "pins", "pin")}
 	if err := pins.Save(strings.Repeat("0", 64)); err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +42,7 @@ func TestErrNotSentOnDialAndPinFailure(t *testing.T) {
 	if !errors.Is(err, rpc.ErrNotSent) || !errors.Is(err, rpc.ErrUnreachable) {
 		t.Fatalf("dial: %v", err)
 	}
-	c = rpc.NewClient(f.URL(), rpc.PinStore{Path: filepath.Join(t.TempDir(), "pin")}, true)
+	c = rpc.NewClient(f.URL(), rpc.PinStore{Path: filepath.Join(t.TempDir(), "pins", "pin")}, true)
 	f.DropBefore("Test")
 	err = c.Call(context.Background(), rpc.Credential{}, "Test", nil, nil)
 	if err == nil || errors.Is(err, rpc.ErrNotSent) || f.MethodCount("Test") != 1 {
@@ -74,7 +74,7 @@ func TestErrNotSentOnHandshakeFailure(t *testing.T) {
 			conn.Close()
 		}
 	}()
-	err = rpc.NewClient("https://"+ln.Addr().String()+"/api/", rpc.PinStore{Path: filepath.Join(t.TempDir(), "pin")}, true).Call(context.Background(), rpc.Credential{}, "Test", nil, nil)
+	err = rpc.NewClient("https://"+ln.Addr().String()+"/api/", rpc.PinStore{Path: filepath.Join(t.TempDir(), "pins", "pin")}, true).Call(context.Background(), rpc.Credential{}, "Test", nil, nil)
 	if !errors.Is(err, rpc.ErrNotSent) || !errors.Is(err, rpc.ErrUnreachable) {
 		t.Fatalf("handshake: %v", err)
 	}
@@ -92,7 +92,7 @@ func TestPartialRequestFailureIsAmbiguous(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	c := rpc.NewClient(server.URL, rpc.PinStore{Path: filepath.Join(t.TempDir(), "pin")}, true)
+	c := rpc.NewClient(server.URL, rpc.PinStore{Path: filepath.Join(t.TempDir(), "pins", "pin")}, true)
 	err := c.Call(context.Background(), rpc.Credential{}, "Test", strings.Repeat("x", 16<<20), nil)
 	if err == nil || errors.Is(err, rpc.ErrNotSent) {
 		t.Fatalf("partial write must be ambiguous: %v", err)
