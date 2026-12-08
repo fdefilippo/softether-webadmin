@@ -27,13 +27,21 @@ type protocolsData struct {
 	Ports                    string
 	WGPublic                 string // base64 public key of the server, when WGPublicOK
 	WGPublicOK, WGPSKSet     bool
-	Notice, Conflict         string
-	Errors                   map[string]string // field name -> message
-	Input                    map[string]string // submitted values to show again, by field name (IPsec switches as "1"/"0"; never the key)
-	Origs                    map[string]string // submitted orig_* values to keep over a 400 re-render, by field name
+	// The server lacks the protocol options (WireGuard, OpenVPN options) or
+	// the UDP port list: methods of the Developer Edition that the Stable
+	// Edition answers with ERR_NOT_SUPPORTED. The page shows the rest.
+	ProtoOptionsUnsupported, PortsUnsupported bool
+	Notice, Conflict                          string
+	Errors                                    map[string]string // field name -> message
+	Input                                     map[string]string // submitted values to show again, by field name (IPsec switches as "1"/"0"; never the key)
+	Origs                                     map[string]string // submitted orig_* values to keep over a 400 re-render, by field name
 	// ipsecSecret is the pre-shared key as just read. It is for the write of
 	// the IPsec card only; templates cannot reach it.
 	ipsecSecret string
+	// openVPNPorts is OpenVPNPortList_str as just read: the Stable Edition
+	// keeps the OpenVPN UDP ports there and empties them on a write without
+	// it; the Developer Edition sends none and ignores it.
+	openVPNPorts string
 }
 
 // Orig is the value of the hidden orig_<name> field of the card: the one
@@ -150,15 +158,19 @@ func (s *Server) loadProtocols(ctx context.Context, cred rpc.Credential, d *prot
 	if err != nil {
 		return method, err
 	}
-	d.OpenVPN, d.SSTP = cfg.EnableOpenVPN, cfg.EnableSSTP
+	d.OpenVPN, d.SSTP, d.openVPNPorts = cfg.EnableOpenVPN, cfg.EnableSSTP, cfg.OpenVPNPortList
 
 	method = "GetProtoOptions"
 	raw, err := s.d.API.GetProtoOptions(ctx, cred, rpcapi.ProtoOptions{Protocol: "WireGuard"})
-	if err != nil {
+	switch {
+	case rpc.IsNotSupported(err):
+		d.ProtoOptionsUnsupported = true
+	case err != nil:
 		return method, err
-	}
-	if err := d.readWireGuard(raw); err != nil {
-		return method, err
+	default:
+		if err := d.readWireGuard(raw); err != nil {
+			return method, err
+		}
 	}
 
 	method = "GetIPsecServices"
@@ -170,10 +182,14 @@ func (s *Server) loadProtocols(ctx context.Context, cred rpc.Credential, d *prot
 
 	method = "GetPortsUDP"
 	ports, err := s.d.API.GetPortsUDP(ctx, cred)
-	if err != nil {
+	switch {
+	case rpc.IsNotSupported(err):
+		d.PortsUnsupported = true
+	case err != nil:
 		return method, err
+	default:
+		d.Ports = canonicalPorts(ports.Ports)
 	}
-	d.Ports = canonicalPorts(ports.Ports)
 
 	method = "EnumHub"
 	d.Hubs, err = s.loadHubNames(ctx, cred)
@@ -291,7 +307,7 @@ func (s *Server) protocolsCompat(w http.ResponseWriter, r *http.Request) {
 	partial := false
 	if cfgChanged {
 		outcome, err := s.execWrite(r.Context(), writeReq{R: r, Cred: sess.Cred, Method: "SetOpenVpnSstpConfig"}, func(ctx context.Context) error {
-			_, err := s.d.API.SetOpenVpnSstpConfig(ctx, sess.Cred, rpcapi.OpenVpnSstpConfig{EnableOpenVPN: want[0], EnableSSTP: want[1]})
+			_, err := s.d.API.SetOpenVpnSstpConfig(ctx, sess.Cred, rpcapi.OpenVpnSstpConfig{EnableOpenVPN: want[0], EnableSSTP: want[1], OpenVPNPortList: d.openVPNPorts})
 			return err
 		})
 		s.audit(r, audit.Event{Action: "protocols_changed", Role: roleServerAdmin, Method: "SetOpenVpnSstpConfig", Result: outcome.Result()})

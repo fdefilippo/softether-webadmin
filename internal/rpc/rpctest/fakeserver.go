@@ -61,7 +61,10 @@ type FakeServer struct {
 	refuseSkip   int    // calls of refuseOn that go through before the refusal
 	replyOn      string // method answered once with replyWith, not applied
 	replyWith    any
-	srv          *http.Server // nil while stopped
+	unsupported  map[string]bool // methods answered with ERR_NOT_SUPPORTED: see AsStableEdition
+	stable       bool            // AsStableEdition was called
+	openVPNPorts string          // OpenVPNPortList_str of the Stable Edition
+	srv          *http.Server    // nil while stopped
 
 	lastParams map[string]json.RawMessage // raw params of the latest call, by method
 	udpPorts   []uint32
@@ -334,6 +337,40 @@ func (f *FakeServer) RefuseOnce(method string, code int) {
 	f.mu.Unlock()
 }
 
+// developerOnlyMethods are the JSON-RPC methods of SoftEther VPN Developer
+// Edition 5.x that the Stable Edition 4.x does not have (Admin.c of both,
+// 4.44 and 5.02); the Stable Edition answers them with ERR_NOT_SUPPORTED. Its
+// own spelling of the DDNS methods (Get/SetDDnsInternetSettng) is not served
+// here: softether-webadmin calls neither.
+var developerOnlyMethods = []string{
+	"AddWgk", "DeleteWgk", "EnumWgk",
+	"GetPortsUDP", "SetPortsUDP",
+	"GetProtoOptions", "SetProtoOptions",
+	"GetServerCipherList",
+	"GetDDnsInternetSetting", "SetDDnsInternetSetting",
+}
+
+// AsStableEdition makes the server answer the methods that only the
+// Developer Edition has with ERR_NOT_SUPPORTED (33), as SoftEther VPN Stable
+// Edition 4.x does, from now on.
+func (f *FakeServer) AsStableEdition() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.unsupported = map[string]bool{}
+	for _, m := range developerOnlyMethods {
+		f.unsupported[m] = true
+	}
+	f.stable, f.openVPNPorts = true, "1194"
+}
+
+// OpenVPNPortList is the OpenVPN UDP port list of a server made Stable
+// Edition by AsStableEdition, which keeps it in OpenVpnSstpConfig.
+func (f *FakeServer) OpenVPNPortList() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.openVPNPorts
+}
+
 // RefuseAfter is RefuseOnce for the call of method that comes after skip
 // others, which are served as usual: it fails the second read of a request
 // that reads twice.
@@ -578,8 +615,13 @@ func (f *FakeServer) handle(w http.ResponseWriter, r *http.Request) {
 	if canned {
 		f.replyOn, f.replyWith = "", nil
 	}
+	unsupported := f.unsupported[req.Method]
 	h := f.holds[req.Method]
 	f.mu.Unlock()
+	if unsupported {
+		reply(w, req.ID, nil, 33, "Error code 33: Unsupported.")
+		return
+	}
 	if canned {
 		reply(w, req.ID, cannedOut, 0, "")
 		return
@@ -787,8 +829,13 @@ func (f *FakeServer) dispatch(w http.ResponseWriter, req request) {
 		f.proto[p.Protocol] = next // nothing was applied before every option was checked
 		out = p
 	case "GetOpenVpnSstpConfig":
-		// Exactly the two keys the real server sends, no port list.
-		out = map[string]any{"EnableOpenVPN_bool": f.enabled("OpenVPN"), "EnableSSTP_bool": f.enabled("SSTP")}
+		// Exactly the two keys the real server sends, no port list; the
+		// Stable Edition adds its OpenVPN UDP ports.
+		m := map[string]any{"EnableOpenVPN_bool": f.enabled("OpenVPN"), "EnableSSTP_bool": f.enabled("SSTP")}
+		if f.stable {
+			m["OpenVPNPortList_str"] = f.openVPNPorts
+		}
+		out = m
 	case "SetOpenVpnSstpConfig":
 		var p rpcapi.OpenVpnSstpConfig
 		if json.Unmarshal(req.Params, &p) != nil {
@@ -797,6 +844,10 @@ func (f *FakeServer) dispatch(w http.ResponseWriter, req request) {
 		}
 		f.setEnabled("OpenVPN", p.EnableOpenVPN)
 		f.setEnabled("SSTP", p.EnableSSTP)
+		if f.stable {
+			// The Stable Edition sets the list from the call, empty if absent.
+			f.openVPNPorts = p.OpenVPNPortList
+		}
 		out = p
 	case "GetIPsecServices":
 		out = f.ipsec

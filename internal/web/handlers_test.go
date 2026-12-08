@@ -1159,6 +1159,51 @@ func TestCancelledProbeChangesNothing(t *testing.T) {
 	}
 }
 
+// The write-failure message names the configuration file the daemon read and
+// the restart of its own platform: systemctl on Linux, the service manager on
+// Windows (where /etc and systemctl mean nothing).
+func TestRestrictAdminIPWriteFailedNamesPlatformFix(t *testing.T) {
+	cases := []struct {
+		goos, config string
+		want, absent []string
+	}{
+		{"linux", "/srv/swa/config.toml",
+			[]string{"systemctl restart softether-webadmin", "/srv/swa/config.toml"},
+			[]string{"Restart-Service", "/etc/softether-webadmin"}},
+		{"windows", `C:\ProgramData\softether-webadmin\config.toml`,
+			[]string{"Restart-Service softether-webadmin", `C:\ProgramData\softether-webadmin\config.toml`},
+			[]string{"systemctl", "/etc/"}},
+	}
+	for _, c := range cases {
+		t.Run(c.goos, func(t *testing.T) {
+			e := configured(t)
+			e.srv.d.GOOS = c.goos
+			e.srv.d.Cfg.Path = c.config
+			e.srv.d.Cfg.AdminIPPath = filepath.Join(t.TempDir(), "softether", "adminip.txt")
+			for _, lang := range []string{"en", "it"} {
+				b := e.browser()
+				b.cookies[LangCookie] = lang
+				b.mustLogin(adminPassword)
+				rec := b.post("/adminip/restrict", url.Values{"csrf": {b.sessionCSRF()}, "confirm": {"yes"}})
+				if rec.Code != http.StatusInternalServerError {
+					t.Fatalf("%s: code = %d", lang, rec.Code)
+				}
+				body := html.UnescapeString(rec.Body.String())
+				for _, w := range c.want {
+					if !strings.Contains(body, w) {
+						t.Errorf("%s: body lacks %q:\n%s", lang, w, body)
+					}
+				}
+				for _, a := range c.absent {
+					if strings.Contains(body, a) {
+						t.Errorf("%s: body has %q", lang, a)
+					}
+				}
+			}
+		})
+	}
+}
+
 // I4: when adminip.txt cannot be written because its directory is missing
 // (VPN server installed after the daemon started), read-only (outside the
 // unit's ReadWritePaths) or not writable, the operator is told what to do.
@@ -1195,7 +1240,11 @@ func TestRestrictAdminIPUnwritableExplainsTheFix(t *testing.T) {
 				if rec.Code != http.StatusInternalServerError {
 					t.Fatalf("%s: code = %d", lang, rec.Code)
 				}
-				want := e.cat.T(lang, "adminip.write_failed", path)
+				key := "adminip.write_failed"
+				if runtime.GOOS == "windows" {
+					key = "adminip.write_failed_windows"
+				}
+				want := e.cat.T(lang, key, path, config.DefaultPath)
 				if !strings.Contains(rec.Body.String(), want) || strings.Contains(want, "%!") {
 					t.Fatalf("%s: body = %q, want %q", lang, rec.Body.String(), want)
 				}

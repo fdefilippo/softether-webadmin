@@ -584,17 +584,20 @@ func (s *Server) hubRefs(ctx context.Context, cred rpc.Credential, hub string) (
 			refs.EtherIP++
 		}
 	}
+	// The Stable Edition has no WireGuard (ERR_NOT_SUPPORTED): no keys.
 	list, err := s.d.API.EnumWgk(ctx, cred)
-	if err != nil {
+	if err != nil && !rpc.IsNotSupported(err) {
 		return hubRefs{}, &refsError{"EnumWgk", err}
 	}
-	keys, err := softether.DecodeWgk(list)
-	if err != nil {
-		return hubRefs{}, &refsError{"EnumWgk", err}
-	}
-	for _, k := range keys {
-		if strings.EqualFold(k.Hub, hub) {
-			refs.WireGuard++
+	if err == nil {
+		keys, err := softether.DecodeWgk(list)
+		if err != nil {
+			return hubRefs{}, &refsError{"EnumWgk", err}
+		}
+		for _, k := range keys {
+			if strings.EqualFold(k.Hub, hub) {
+				refs.WireGuard++
+			}
 		}
 	}
 	ipsec, err := s.d.API.GetIPsecServices(ctx, cred)

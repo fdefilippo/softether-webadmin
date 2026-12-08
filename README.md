@@ -27,6 +27,12 @@ panel covers:
 - **Virtual Hub Administrator** role: sign in with a Hub's password and manage only that Hub,
   within the limits its Admin Options set.
 
+SoftEther VPN Developer Edition 5.x is the edition the panel is built and tested against.
+With SoftEther VPN Stable Edition 4.x everything works except what that edition lacks:
+WireGuard, the UDP port list of the protocols, the OpenVPN options and the cipher list. The
+Protocols page hides those controls, and the pages built on them say that they need the
+Developer Edition.
+
 Still to come: sessions and MAC/IP tables, Access Lists, SecureNAT, trusted CAs, CRLs,
 RADIUS settings and logs, then clustering, DDNS and configuration backup.
 
@@ -119,8 +125,9 @@ What the installer sets up:
   folder there that other accounts own or can write to (for example one made by hand) is moved
   aside to `softether-webadmin.untrusted-<date-time>`: check its `config.toml` before copying
   it back.
-- `adminip.txt`, loopback only, in the SoftEther VPN Server folder (found from the
-  `SEVPNSERVER` service), only if the file is missing.
+- `adminip.txt`, loopback only, in the SoftEther VPN Server folder, only if the file is
+  missing. The folder is found from the `SEVPNSERVERDEV` service (Developer Edition) or the
+  `SEVPNSERVER` service (Stable Edition).
 - The `softether-webadmin` service: LocalSystem, automatic start, restarted on failure.
 - Upgrade: run the new setup.exe; configuration and data are kept. Uninstall keeps
   `%ProgramData%\softether-webadmin` and `adminip.txt`.
@@ -172,7 +179,8 @@ go test -tags integration ./test/integration/...      # against a real vpnserver
 ```
 
 The integration tests run `docker.io/softethervpn/vpnserver:5.2.5189` with podman or docker
-(`CONTAINER_ENGINE=podman|docker`).
+(`CONTAINER_ENGINE=podman|docker`; another image with `VPNSERVER_IMAGE`).
+`TestRealStableEdition` also runs the Stable Edition, `docker.io/softethervpn/vpnserver:v4.42-9798-rtm`.
 
 On Windows the tests of the access rights, service and installer code need an elevated prompt.
 `make windows` cross-builds `softether-webadmin.exe`; `make setup` also builds the installer with

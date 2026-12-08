@@ -47,6 +47,11 @@ type Config struct {
 	// rotated at 10 MiB with 5 files kept. It is empty on Unix and set on
 	// Windows, where the service has no console.
 	LogFile string `toml:"log_file"`
+
+	// Path is the file the configuration was read from, for messages that
+	// tell the operator what to edit. Not a TOML key: the caller of Load
+	// sets it.
+	Path string `toml:"-"`
 }
 
 // logLevels maps the accepted log_level values to slog levels.

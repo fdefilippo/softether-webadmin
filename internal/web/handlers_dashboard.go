@@ -8,9 +8,11 @@ import (
 	"errors"
 	"io/fs"
 	"net/http"
+	"runtime"
 	"syscall"
 
 	"github.com/fdefilippo/softether-webadmin/internal/audit"
+	"github.com/fdefilippo/softether-webadmin/internal/config"
 	"github.com/fdefilippo/softether-webadmin/internal/rpcapi"
 	"github.com/fdefilippo/softether-webadmin/internal/softether"
 )
@@ -78,8 +80,9 @@ func (s *Server) restrictAdminIP(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(err, syscall.EROFS) || errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) {
 			// Typically the VPN server's state directory was created after
 			// the daemon started, so it is outside the unit's writable paths
-			// (ReadWritePaths=-/var/lib/softether), or adminip_path is wrong.
-			msg = s.text(r, "adminip.write_failed", s.d.Cfg.AdminIPPath)
+			// (ReadWritePaths=-/var/lib/softether), or adminip_path is wrong
+			// (on Windows, a VPN server installed after softether-webadmin).
+			msg = s.adminIPWriteFailed(r)
 		}
 		s.errorPage(w, r, http.StatusInternalServerError, ErrorData{Message: msg, Back: "/dashboard"})
 		return
@@ -90,6 +93,25 @@ func (s *Server) restrictAdminIP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.renderDashboard(w, r, sess, s.text(r, "adminip.done", backup))
+}
+
+// adminIPWriteFailed is the message of a failed write of adminip.txt: what
+// to check in the configuration file the daemon read, and how to restart it
+// on its operating system.
+func (s *Server) adminIPWriteFailed(r *http.Request) string {
+	path := s.d.Cfg.Path
+	if path == "" {
+		path = config.DefaultPath
+	}
+	goos := s.d.GOOS
+	if goos == "" {
+		goos = runtime.GOOS
+	}
+	key := "adminip.write_failed"
+	if goos == "windows" {
+		key = "adminip.write_failed_windows"
+	}
+	return s.text(r, key, s.d.Cfg.AdminIPPath, path)
 }
 
 // --- pages without a session requirement ----------------------------------

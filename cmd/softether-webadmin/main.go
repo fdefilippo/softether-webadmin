@@ -97,6 +97,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "softether-webadmin %s: %v\n", cmd, err)
 		return exitFail
 	}
+	cfg.Path = *configPath
 
 	switch cmd {
 	case "setup-token":

@@ -27,13 +27,27 @@ import (
 	"github.com/fdefilippo/softether-webadmin/internal/softether"
 )
 
-const (
-	// vpnserverImage is pinned to the exact release the project is built
-	// and documented against.
-	vpnserverImage = "docker.io/softethervpn/vpnserver:5.2.5189"
-	// readyTimeout bounds the wait for a fresh vpnserver to answer.
-	readyTimeout = 60 * time.Second
-)
+// defaultVPNServerImage is pinned to the exact release the project is built
+// and documented against.
+const defaultVPNServerImage = "docker.io/softethervpn/vpnserver:5.2.5189"
+
+// stableVPNServerImage is SoftEther VPN Stable Edition, for the tests of
+// what softether-webadmin does with a server that lacks the methods of the
+// Developer Edition.
+const stableVPNServerImage = "docker.io/softethervpn/vpnserver:v4.42-9798-rtm"
+
+// readyTimeout bounds the wait for a fresh vpnserver to answer.
+const readyTimeout = 60 * time.Second
+
+// vpnserverImage is $VPNSERVER_IMAGE, to run the tests against another
+// release (such as the Stable Edition, softethervpn/vpnserver:v4.42-9798-rtm),
+// or defaultVPNServerImage.
+var vpnserverImage = func() string {
+	if img := os.Getenv("VPNSERVER_IMAGE"); img != "" {
+		return img
+	}
+	return defaultVPNServerImage
+}()
 
 var hostPortRe = regexp.MustCompile(`127\.0\.0\.1:(\d+)`)
 
@@ -78,11 +92,17 @@ type VPNServer struct {
 // container is also removed by t.Cleanup.
 func startContainer(t *testing.T, eng string, extra ...string) (VPNServer, func()) {
 	t.Helper()
+	return startImage(t, eng, vpnserverImage, extra...)
+}
+
+// startImage is startContainer for the given image.
+func startImage(t *testing.T, eng, image string, extra ...string) (VPNServer, func()) {
+	t.Helper()
 	// Pulling the image on a cold runner can take a while.
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	args := append([]string{"run", "-d", "--rm", "-p", "127.0.0.1::5555"}, extra...)
-	id, err := run(ctx, eng, append(args, vpnserverImage)...)
+	id, err := run(ctx, eng, append(args, image)...)
 	if err != nil {
 		t.Fatalf("start vpnserver container: %v", err)
 	}
@@ -135,6 +155,14 @@ func startContainer(t *testing.T, eng string, extra ...string) (VPNServer, func(
 func StartVPNServer(t *testing.T) (apiURL string, stop func()) {
 	t.Helper()
 	srv, stop := startContainer(t, engine(t))
+	return srv.APIURL, stop
+}
+
+// StartStableVPNServer is StartVPNServer with SoftEther VPN Stable Edition
+// (stableVPNServerImage), whatever $VPNSERVER_IMAGE says.
+func StartStableVPNServer(t *testing.T) (apiURL string, stop func()) {
+	t.Helper()
+	srv, stop := startImage(t, engine(t), stableVPNServerImage)
 	return srv.APIURL, stop
 }
 

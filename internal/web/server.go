@@ -81,6 +81,9 @@ type Deps struct {
 	Sessions *SessionStore
 	Audit    *audit.Logger
 	Now      func() time.Time
+	// GOOS is the operating system that messages giving commands are
+	// written for; runtime.GOOS when empty.
+	GOOS string
 }
 
 // Server is the HTTP handler of the web admin. It is created by NewServer;
@@ -627,7 +630,6 @@ func (s *Server) failRPC(w http.ResponseWriter, r *http.Request, sess *Session, 
 			return
 		}
 	}
-	s.d.Audit.Slog().Error("rpc call failed", "method", method, "err", err.Error())
 	back := ""
 	if r.Method == http.MethodPost {
 		back = backURL(r)
@@ -635,6 +637,17 @@ func (s *Server) failRPC(w http.ResponseWriter, r *http.Request, sess *Session, 
 			back = r.URL.Path // /login or /setup: show the form again
 		}
 	}
+	if rpc.IsNotSupported(err) {
+		// Typically a method of the Developer Edition on the Stable Edition:
+		// a property of the server, not a failure.
+		s.d.Audit.Slog().Warn("rpc method not supported by the VPN server", "method", method)
+		if back == "" && sess != nil {
+			back = homePath(sess)
+		}
+		s.errorText(w, r, http.StatusNotImplemented, "error.not_supported", back, method)
+		return
+	}
+	s.d.Audit.Slog().Error("rpc call failed", "method", method, "err", err.Error())
 	s.errorText(w, r, http.StatusBadGateway, "error.upstream", back)
 }
 

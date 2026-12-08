@@ -43,6 +43,17 @@ func (e *CertMismatchError) Error() string {
 	return fmt.Sprintf("rpc: server certificate mismatch (pinned %s, presented %s)", e.Pinned, e.Presented)
 }
 
+// CodeNotSupported is SoftEther's ERR_NOT_SUPPORTED. Among other cases, a
+// server answers it to a JSON-RPC method it does not have, such as the
+// methods of the Developer Edition (5.x) on the Stable Edition (4.x).
+const CodeNotSupported = 33
+
+// IsNotSupported reports whether err is the VPN server's ERR_NOT_SUPPORTED.
+func IsNotSupported(err error) bool {
+	var api *APIError
+	return errors.As(err, &api) && api.Code == CodeNotSupported
+}
+
 // APIError is the "error" member of a JSON-RPC response.
 type APIError struct {
 	Code    int    `json:"code"`
