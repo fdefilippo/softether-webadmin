@@ -24,6 +24,9 @@ jobs:
         run: go vet -tags integration ./...
       - name: Unit tests
         run: go test -race ./...
+      - name: Release notes in CHANGELOG.md
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: .github/release-notes.sh "${GITHUB_REF_NAME#v}"
 
   integration:
     runs-on: ubuntu-24.04
@@ -196,6 +199,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: softether-webadmin-packages
@@ -210,10 +214,15 @@ jobs:
           ls dist/softether-webadmin_"${version}"_amd64.deb dist/softether-webadmin-"${version}"-1.x86_64.rpm dist/softether-webadmin-"${version}"-setup.exe
       - name: Checksums
         run: cd dist && sha256sum -- * > SHA256SUMS
+      - name: Release notes
+        run: .github/release-notes.sh "${GITHUB_REF_NAME#v}" > "$RUNNER_TEMP/notes.md"
+      # The CHANGELOG.md section comes first; --generate-notes appends GitHub's
+      # list of changes and the "Full Changelog" comparison link.
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: >
           gh release create "$GITHUB_REF_NAME" dist/*
           --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+          --notes-file "$RUNNER_TEMP/notes.md"
           --title "softether-webadmin ${GITHUB_REF_NAME#v}"

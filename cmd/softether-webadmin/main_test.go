@@ -603,7 +603,9 @@ func TestServeLogLevel(t *testing.T) {
 				t.Fatal(err)
 			}
 			out := logs.String()
-			for _, want := range []string{"setup token generated", `"path":"` + cfg.AdminIPPath + `"`, `"msg":"listening"`} {
+			// JSON-quoted, so that Windows backslashes match the escaped form.
+			pathJSON, _ := json.Marshal(cfg.AdminIPPath)
+			for _, want := range []string{"setup token generated", `"path":` + string(pathJSON), `"msg":"listening"`} {
 				if !strings.Contains(out, want) {
 					t.Errorf("log_level=%s: logs lack %s:\n%s", level, want, out)
 				}
