@@ -81,7 +81,7 @@ function Remove-FakeSoftEther {
     }
 }
 
-# Fail prints the failed check and the end of the setup logs, removes the
+# Fail prints the failed check and the setup logs, removes the
 # fake SoftEther service and exits with code 1. An error while it does so
 # only ends the test sooner.
 function Fail([string]$Message) {
@@ -91,8 +91,8 @@ function Fail([string]$Message) {
     try {
         foreach ($log in $script:SetupLogs) {
             if (Test-Path -LiteralPath $log) {
-                Write-Host "--- last lines of $log"
-                Get-Content -LiteralPath $log -Tail 80 | Write-Host
+                Write-Host "--- $log"
+                Get-Content -LiteralPath $log | Write-Host
             }
         }
     } catch {
@@ -170,7 +170,7 @@ function Assert-InstallerAcl {
         if (-not $acl.AreAccessRulesProtected) { Fail "$path inherits access rights from its parent" }
         $sids = @(Get-AclSids $path | Sort-Object -Unique)
         if (($sids -join ',') -ne $wantSids) {
-            Fail "$path has entries for $($sids -join ', '), want only $SidSystem and $SidAdmins"
+            Fail "$path has entries for $($sids -join ', '), want only $SidSystem and $SidAdmins ($($acl.Sddl))"
         }
         $owner = $acl.GetOwner([System.Security.Principal.SecurityIdentifier]).Value
         if ($owner -ne $SidAdmins) { Fail "$path is owned by $owner, want $SidAdmins" }

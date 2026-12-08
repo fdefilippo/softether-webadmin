@@ -563,26 +563,6 @@ begin
   Result := RunTool('icacls.exe', Format('"%s" /setowner %s /T /C /L', [Dir, SidAdmins])) = 0;
 end;
 
-// SetExactDataDirAcl gives DataDir exactly the DACL of CloseAcl, dropping any
-// other explicit entry, such as one that whoever created the folder added:
-// icacls /grant:r replaces only the entries of the SIDs it names. The DACL
-// is made by icacls on an empty folder of the same name, saved and restored
-// onto DataDir in one step, so the folder is never open in between.
-function SetExactDataDirAcl: Boolean;
-var
-  Template, AclFile: String;
-begin
-  Template := ExpandConstant('{tmp}\acl');
-  AclFile := ExpandConstant('{tmp}\datadir.acl');
-  // Called twice: start from no saved file.
-  DeleteFile(AclFile);
-  Result := ForceDirectories(Template + '\softether-webadmin')
-    and CloseAcl(Template + '\softether-webadmin', True)
-    and (RunTool('icacls.exe', Format('"%s\*" /save "%s"', [Template, AclFile])) = 0)
-    and (RunTool('icacls.exe', Format('"%s" /restore "%s" /L', [ExtractFileDir(DataDir), AclFile])) = 0);
-  RunTool('icacls.exe', Format('"%s"', [DataDir]));
-end;
-
 // TomlString quotes S as a TOML string: a literal string, where backslashes
 // need no escaping, unless S contains a single quote.
 function TomlString(S: String): String;
@@ -832,6 +812,47 @@ begin
     Log('Could not read or parse the access rights of ' + Path);
 end;
 
+// CloseNewDir creates Dir under Parent, a folder of Setup's own, with exactly
+// the DACL of CloseAcl. A folder created where nothing is inheritable (as in
+// Setup's temporary folder) gets the default DACL of Setup's token, explicit
+// entries that CloseAcl keeps, among them one for the user running Setup. So
+// Parent is closed first: its inheritable entries are then SYSTEM and
+// Administrators only, and the new folder starts from those. The result is
+// checked: no entry may let another account write.
+function CloseNewDir(const Parent, Dir: String): Boolean;
+var
+  Started: Boolean;
+  Open: String;
+begin
+  Result := ForceDirectories(Parent) and CloseAcl(Parent, True)
+    and ForceDirectories(Dir) and CloseAcl(Dir, True)
+    and FindOpenAce(Dir, Started, Open);
+  if Result and (Open <> '') then
+  begin
+    Log(Format('%s is still open after closing it: %s', [Dir, Open]));
+    Result := False;
+  end;
+end;
+
+// SetExactDataDirAcl gives DataDir exactly the DACL of CloseAcl, dropping any
+// other explicit entry, such as one that whoever created the folder added:
+// icacls /grant:r replaces only the entries of the SIDs it names. The DACL
+// is made by icacls on an empty folder of the same name, saved and restored
+// onto DataDir in one step, so the folder is never open in between.
+function SetExactDataDirAcl: Boolean;
+var
+  Template, AclFile: String;
+begin
+  Template := ExpandConstant('{tmp}\acl');
+  AclFile := ExpandConstant('{tmp}\datadir.acl');
+  // Called twice: start from no saved file.
+  DeleteFile(AclFile);
+  Result := CloseNewDir(Template, Template + '\softether-webadmin')
+    and (RunTool('icacls.exe', Format('"%s\*" /save "%s"', [Template, AclFile])) = 0)
+    and (RunTool('icacls.exe', Format('"%s" /restore "%s" /L', [ExtractFileDir(DataDir), AclFile])) = 0);
+  RunTool('icacls.exe', Format('"%s"', [DataDir]));
+end;
+
 // CheckNoHardLink returns '' if F has a single name, or the error that stops
 // Setup: icacls /setowner and /reset, and the inheritance that icacls
 // propagates from the folder, act on the file, so on its other names too,
@@ -912,7 +933,7 @@ begin
   Result := '';
   InPlace := False;
   Staging := ExpandConstant('{tmp}\newroot\softether-webadmin');
-  if ForceDirectories(Staging) and CloseAcl(Staging, True) and SetOwnerAdmins(Staging)
+  if CloseNewDir(ExtractFileDir(Staging), Staging) and SetOwnerAdmins(Staging)
     and RenameFile(Staging, DataDir) then
   begin
     Log('Created ' + DataDir + ', closed from the start');
