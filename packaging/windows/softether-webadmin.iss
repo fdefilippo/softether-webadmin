@@ -629,10 +629,13 @@ begin
         Result := False;
 end;
 
-// ReadOwner returns the SID of the owner of Path, read with Windows
-// PowerShell's Get-Acl, or '' if it could not be read or parsed: PowerShell
+// ReadOwner returns the SID of the owner of the folder Path, read by Windows
+// PowerShell through .NET (DirectorySecurity), or '' if it could not be read
+// or parsed: PowerShell
 // failed, or did not print exactly one SID. Started is false if PowerShell
 // itself could not be run.
+// Not Get-Acl: started from PowerShell 7, Setup inherits a PSModulePath with
+// which Windows PowerShell cannot load Get-Acl's module.
 function ReadOwner(const Path: String; var Started: Boolean): String;
 var
   Output: TExecOutput;
@@ -643,7 +646,7 @@ begin
   P := Path;
   StringChangeEx(P, '''', '''''', True);
   Started := ExecAndCaptureOutput(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-    Format('-NoProfile -NonInteractive -Command "(Get-Acl -LiteralPath ''%s'').GetOwner([System.Security.Principal.SecurityIdentifier]).Value"', [P]),
+    Format('-NoProfile -NonInteractive -Command "[System.Security.AccessControl.DirectorySecurity]::new(''%s'',[System.Security.AccessControl.AccessControlSections]''Owner,Access'').GetOwner([System.Security.Principal.SecurityIdentifier]).Value"', [P]),
     '', SW_HIDE, ewWaitUntilTerminated, Code, Output);
   if not Started then
   begin
@@ -796,7 +799,7 @@ begin
   P := Path;
   StringChangeEx(P, '''', '''''', True);
   Started := ExecAndCaptureOutput(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-    Format('-NoProfile -NonInteractive -Command "$ErrorActionPreference=''Stop''; $d=[System.Security.AccessControl.RawSecurityDescriptor]::new((Get-Acl -LiteralPath ''%s'').GetSecurityDescriptorBinaryForm(),0).DiscretionaryAcl; $n=0; if($null -eq $d){''NULL''}else{foreach($a in $d){$n++; ''ACE {0} {1} {2} {3}'' -f [int]$a.AceType,[int]$a.AceFlags,($a.AccessMask -band 0x7FFFFFFF),$a.SecurityIdentifier.Value}}; ''END ''+$n"', [P]),
+    Format('-NoProfile -NonInteractive -Command "$ErrorActionPreference=''Stop''; $d=[System.Security.AccessControl.RawSecurityDescriptor]::new([System.Security.AccessControl.DirectorySecurity]::new(''%s'',[System.Security.AccessControl.AccessControlSections]''Owner,Access'').GetSecurityDescriptorBinaryForm(),0).DiscretionaryAcl; $n=0; if($null -eq $d){''NULL''}else{foreach($a in $d){$n++; ''ACE {0} {1} {2} {3}'' -f [int]$a.AceType,[int]$a.AceFlags,($a.AccessMask -band 0x7FFFFFFF),$a.SecurityIdentifier.Value}}; ''END ''+$n"', [P]),
     '', SW_HIDE, ewWaitUntilTerminated, Code, Output);
   if not Started then
   begin
