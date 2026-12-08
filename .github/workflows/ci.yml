@@ -50,9 +50,7 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Build deb and rpm (amd64, arm64)
-        run: |
-          packaging/build.sh amd64
-          packaging/build.sh arm64
+        run: make -j2 package
       - name: Install test, deb on debian:trixie
         run: packaging/test-in-container.sh debian:trixie dist/softether-webadmin_*_amd64.deb
       - name: Install test, rpm on Rocky Linux 8
@@ -66,3 +64,30 @@ jobs:
           name: softether-webadmin-packages
           path: dist/*
           if-no-files-found: error
+
+  # On a tag vX.Y.Z: a GitHub release with the packages built above.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    needs: [package, integration]
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: softether-webadmin-packages
+          path: dist
+      - name: Check the package version
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          ls dist/softether-webadmin_"${version}"_amd64.deb dist/softether-webadmin-"${version}"-1.x86_64.rpm
+      - name: Checksums
+        run: cd dist && sha256sum -- * > SHA256SUMS
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" dist/*
+          --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+          --title "softether-webadmin ${GITHUB_REF_NAME#v}"

@@ -4,14 +4,16 @@
 # SoftEther VPN Server with softether-webadmin in one image, for a test or
 # development server. Build from the repository root after building the binary:
 #
-#   CGO_ENABLED=0 go build -trimpath -o build/softether-webadmin ./cmd/softether-webadmin
+#   make build
 #   podman build -f packaging/container/Containerfile -t softether-webadmin:dev .
 #
 # Volumes: /var/lib/softether (VPN server configuration and adminip.txt),
 # /var/log/softether, /var/lib/softether-webadmin (pinned fingerprint, TLS).
 # WEBADMIN_LISTEN sets the address of the web interface (default loopback).
 FROM docker.io/softethervpn/vpnserver:5.2.5189
-COPY build/softether-webadmin /usr/local/bin/softether-webadmin
+# Set by podman and docker to the architecture of the image being built.
+ARG TARGETARCH
+COPY build/${TARGETARCH}/softether-webadmin /usr/local/bin/softether-webadmin
 COPY packaging/container/entrypoint.sh /usr/local/bin/entrypoint.sh
 VOLUME ["/var/lib/softether-webadmin"]
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

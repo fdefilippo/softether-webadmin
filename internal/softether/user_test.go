@@ -203,3 +203,57 @@ func TestEmptyPasswordHashes(t *testing.T) {
 		t.Errorf("NtLmSecureHash %s", got)
 	}
 }
+
+func TestCheckUserSelector(t *testing.T) {
+	// A user that exists may have spaces or tabs around its name (the server
+	// validates a trimmed copy and stores the name as sent): the name selects
+	// it as it is.
+	for _, ok := range []string{"alice", " spaced ", "\tspaced", "a b", "*", " * ", strings.Repeat("a", 255)} {
+		if err := CheckUserSelector(ok); err != nil {
+			t.Errorf("CheckUserSelector(%q) = %v", ok, err)
+		}
+	}
+	for _, c := range []struct {
+		name string
+		want error
+	}{
+		{"", ErrUserNameEmpty},
+		{"   ", ErrUserNameEmpty},
+		{" \t ", ErrUserNameEmpty},
+		{" " + strings.Repeat("a", 255), ErrUserNameLong},
+		{"a/b", ErrUserNameChars},
+		{"a\tb", ErrUserNameChars},
+		{"\na", ErrUserNameChars},
+		{" Cascade ", ErrUserNameReserved},
+		{" l3sw_x", ErrUserNameReserved},
+	} {
+		if err := CheckUserSelector(c.name); err != c.want {
+			t.Errorf("CheckUserSelector(%q) = %v, want %v", c.name, err, c.want)
+		}
+	}
+}
+
+func TestSameSerial(t *testing.T) {
+	// The server drops the leading zero bytes of a serial (NewXSerial), keeping
+	// one byte at least.
+	for _, c := range []struct {
+		a, b []byte
+		want bool
+	}{
+		{nil, nil, true},
+		{nil, []byte{}, true},
+		{[]byte{1, 2}, []byte{1, 2}, true},
+		{[]byte{0, 0, 1, 2}, []byte{1, 2}, true},
+		{[]byte{0, 0}, []byte{0}, true},
+		{[]byte{0}, nil, false},
+		{[]byte{1, 2}, []byte{1, 3}, false},
+		{[]byte{1, 0}, []byte{1}, false},
+	} {
+		if got := SameSerial(c.a, c.b); got != c.want {
+			t.Errorf("SameSerial(%x, %x) = %v", c.a, c.b, got)
+		}
+		if got := SameSerial(c.b, c.a); got != c.want {
+			t.Errorf("SameSerial(%x, %x) = %v", c.b, c.a, got)
+		}
+	}
+}

@@ -55,8 +55,10 @@ RADIUS settings and logs, then clustering, DDNS and configuration backup.
 
 ## Installation
 
-Packages are built for Debian 13 (`.deb`) and Enterprise Linux 8, 9 and 10 (`.rpm`), x86_64
-and aarch64, with `packaging/build.sh amd64|arm64` (the CI does the same).
+Packages for Debian 13 (`.deb`) and Enterprise Linux 8, 9 and 10 (`.rpm`), x86_64 and aarch64,
+are attached to each [release](https://github.com/fdefilippo/softether-webadmin/releases), with
+their `SHA256SUMS`. To build them yourself, `make package` writes them into `dist/` (the CI does
+the same; `make deb ARCHES=amd64` for one format and one architecture).
 
 ```sh
 dpkg -i softether-webadmin_*_amd64.deb      # Debian
@@ -72,7 +74,7 @@ yourself).
 From source (Go 1.27.3 or later):
 
 ```sh
-CGO_ENABLED=0 go build -trimpath -o softether-webadmin ./cmd/softether-webadmin
+make        # static binary for this machine in build/<arch>/softether-webadmin
 ```
 
 A container image with SoftEther VPN Server and the panel together, for test and development

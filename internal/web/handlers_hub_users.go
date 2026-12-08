@@ -60,8 +60,10 @@ func groupURL(path, hub, group string) string {
 
 // userParam is the user the request is about: the user parameter, of the
 // query for a GET and of the body for a POST (never merged with the other),
-// trimmed, once and valid for CheckUserName. ok is false for anything else:
-// the page answers 400 before any call to the server.
+// once and valid for CheckUserSelector. It is the name exactly as sent, never
+// trimmed: the server stores " spaced " and "spaced" as two users, and a
+// trimmed name would open, change or delete the other one. ok is false for
+// anything else: the page answers 400 before any call to the server.
 func (s *Server) userParam(r *http.Request) (string, bool) {
 	form := r.URL.Query()
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -71,11 +73,10 @@ func (s *Server) userParam(r *http.Request) (string, bool) {
 	if len(vals) != 1 {
 		return "", false
 	}
-	name := strings.TrimSpace(vals[0])
-	if softether.CheckUserName(name) != nil {
+	if softether.CheckUserSelector(vals[0]) != nil {
 		return "", false
 	}
-	return name, true
+	return vals[0], true
 }
 
 // userFields are the text fields the user forms send (see userMultipart).
@@ -134,12 +135,19 @@ var userNameKeys = map[error]string{
 }
 
 // userTextKey is the catalog key of what is wrong with a text field of a user
-// (full name, note, a filter), or "" when it is acceptable: too long, not
-// UTF-8, or with a control character.
+// or a group (full name, note, Common Name, RADIUS and NT user names), or ""
+// when it is acceptable: too long, not UTF-8, with a control character, or
+// with a character above U+FFFF (an emoji). The server carries these texts as
+// Unicode strings it decodes from UTF-8 with sequences of three bytes at most
+// (Utf8ToUni, as for the message of a Hub): a 4-byte character comes out as
+// garbage that takes the next byte along, so the user would be saved with
+// another RADIUS or NT identity than the one typed.
 func userTextKey(v string) string {
 	switch {
 	case !utf8.ValidString(v) || hasControl(v):
 		return "hubuser.text_bad"
+	case strings.ContainsFunc(v, func(r rune) bool { return r > 0xFFFF }):
+		return "hubuser.text_nonbmp"
 	case utf8.RuneCountInString(v) > maxUserText:
 		return "hubuser.text_long"
 	}

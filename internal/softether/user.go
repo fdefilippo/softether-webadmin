@@ -4,6 +4,7 @@
 package softether
 
 import (
+	"bytes"
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/hex"
@@ -89,6 +90,37 @@ func CheckUserName(name string) error {
 		}
 	}
 	return nil
+}
+
+// CheckUserSelector checks the name of a user that exists, as the request
+// names it, without changing it: the server validates a copy trimmed of
+// spaces and tabs (IsUserName, Trim) but stores the name as it was sent, so
+// " spaced " and "spaced" can be two users. The name selects the user as it
+// is; only its trimmed copy must pass CheckUserName, and the whole name must
+// fit the server's 255 bytes.
+func CheckUserSelector(name string) error {
+	trimmed := strings.Trim(name, " \t")
+	if trimmed == "" {
+		return ErrUserNameEmpty
+	}
+	if len(name) > MaxUserNameLen {
+		return ErrUserNameLong
+	}
+	return CheckUserName(trimmed)
+}
+
+// SameSerial reports whether two certificate serials are the same number as
+// the server keeps it: NewXSerial drops the leading zero bytes, keeping one
+// byte at least, so 00:01 is stored and read back as 01.
+func SameSerial(a, b []byte) bool {
+	return bytes.Equal(serialDigits(a), serialDigits(b))
+}
+
+func serialDigits(s []byte) []byte {
+	for len(s) > 1 && s[0] == 0 {
+		s = s[1:]
+	}
+	return s
 }
 
 // CheckUserAuth refuses the name * with any authentication but RADIUS or NT

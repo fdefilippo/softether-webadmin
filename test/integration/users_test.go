@@ -810,6 +810,87 @@ func TestRealHubUsers(t *testing.T) {
 		}
 	})
 
+	// Two users whose names differ only by the spaces around them: the server
+	// validates a trimmed copy of the name and stores it as sent (IsUserName),
+	// so they are two users, and every page and write must select the one it
+	// names. Then texts the server cannot carry (above U+FFFF) and a serial
+	// with leading zeros, which the server stores without them.
+	t.Run("spaced_names_and_texts", func(t *testing.T) {
+		u := root.at(t)
+		const spaced, plain = " spaced ", "spaced"
+		for name, note := range map[string]string{spaced: "original spaced", plain: "plain"} {
+			if _, err := u.api.CreateUser(u.ctx(), u.cred, rpcapi.SetUser{HubName: usersHub, Name: name, Note: note, AuthType: rpcapi.UserAuthTypeAnonymous}); err != nil {
+				t.Fatalf("CreateUser %q: %v", name, err)
+			}
+		}
+		t.Cleanup(func() {
+			for _, name := range []string{spaced, plain} {
+				_, _ = u.api.DeleteUser(context.Background(), u.cred, rpcapi.DeleteUser{HubName: usersHub, Name: name})
+			}
+		})
+		if stored := u.enumUsers(); len(stored) == 0 {
+			t.Fatal("EnumUser is empty")
+		} else if _, ok := stored[spaced]; !ok {
+			t.Fatalf("EnumUser has no %q: the premise of the test is gone", spaced)
+		}
+		notes := func(wantSpaced, wantPlain string) {
+			t.Helper()
+			if a, b := u.getUser(spaced).Note, u.getUser(plain).Note; a != wantSpaced || b != wantPlain {
+				t.Errorf("notes: %q has %q, %q has %q; want %q and %q", spaced, a, plain, b, wantSpaced, wantPlain)
+			}
+		}
+		if page := u.get(u.admin, userPath("/hub/user", spaced)); !strings.Contains(page, "original spaced") {
+			t.Error("the page of the spaced user shows another user")
+		}
+		u.savedUser("general of the spaced user", "/hub/user", spaced, u.general(spaced, func(f url.Values) { f.Set("note", "changed") }))
+		notes("changed", "plain")
+		// Signed certificate with the serial 00:01: the server keeps 01, and
+		// the panel still says "saved".
+		u.savedUser("auth of the spaced user", "/hub/user/auth", spaced, u.authUser(spaced, nil, func(f url.Values) {
+			f.Set("auth", "rootcert")
+			f.Set("cn", "vpn.example.com")
+			f.Set("serial", "00:01")
+		}))
+		if a, b := u.getUser(spaced), u.getUser(plain); a.AuthType != rpcapi.UserAuthTypeRootCert || !bytes.Equal(a.Serial, []byte{1}) || b.AuthType != rpcapi.UserAuthTypeAnonymous {
+			t.Errorf("auth: %q type %v serial %x, %q type %v", spaced, a.AuthType, a.Serial, plain, b.AuthType)
+		}
+		u.savedUser("policy of the spaced user", "/hub/user/policy", spaced, u.policyUser(spaced, func(f url.Values) {
+			f.Set("use_policy", "1")
+			f.Set("policy_MaxConnection", "8")
+		}))
+		if a, b := u.getUser(spaced), u.getUser(plain); !a.UsePolicy || a.PolicyMaxConnection != 8 || b.UsePolicy {
+			t.Errorf("policy: %q %v/%d, %q %v", spaced, a.UsePolicy, a.PolicyMaxConnection, plain, b.UsePolicy)
+		}
+		u.wantLoc(u.admin, u.member("ops", spaced, "add", false), "add the spaced user to ops",
+			withNoticeKey(groupPath("/hub/group/members", "ops"), "hubgroup.member_added"))
+		if a, b := u.getUser(spaced).GroupName, u.getUser(plain).GroupName; !strings.EqualFold(a, "ops") || b != "" {
+			t.Errorf("groups: %q in %q, %q in %q", spaced, a, plain, b)
+		}
+
+		// A RADIUS user name with an emoji is refused before any write: the
+		// server would store "bob" and garbage.
+		before := u.getUser(plain)
+		rec := u.authUser(plain, nil, func(f url.Values) { f.Set("auth", "radius"); f.Set("radius_user", "bob\U0001F600@example.org") })
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("RADIUS user with an emoji: %s; want 400", brief(rec))
+		}
+		if after := u.getUser(plain); after.AuthType != before.AuthType || after.RadiusUsername != "" {
+			t.Errorf("the refused form changed the user: type %v, RADIUS user %q", after.AuthType, after.RadiusUsername)
+		}
+
+		// Delete selects the spaced user, not the other.
+		page := hubPath("/hub/users", usersHub)
+		f := url.Values{"csrf": {u.admin.csrf(page)}, "hub": {usersHub}, "user": {spaced}, "confirm": {"yes"}}
+		u.wantLoc(u.admin, u.admin.do("POST", "/hub/users/delete", f), "delete the spaced user", withNoticeKey(page, "hubusers.deleted"))
+		stored := u.enumUsers()
+		if _, ok := stored[spaced]; ok {
+			t.Errorf("%q is still there", spaced)
+		}
+		if _, ok := stored[plain]; !ok {
+			t.Errorf("%q was deleted instead", plain)
+		}
+	})
+
 	t.Run("groups", func(t *testing.T) {
 		u := root.at(t)
 		// General of a group, and its Security Policy: on, values, off.

@@ -274,6 +274,14 @@ func TestFakeUsers(t *testing.T) {
 		if u := getUser(t, a, server, "DEFAULT", "r2"); u.CommonName != "cn" || !bytes.Equal(u.Serial, []byte{1, 2}) {
 			t.Fatalf("r2 %+v", u)
 		}
+		// The leading zero bytes of a serial are dropped (NewXSerial), one kept.
+		_, err = a.CreateUser(ctx, server, rpcapi.SetUser{HubName: "DEFAULT", Name: "r3", AuthType: rpcapi.UserAuthTypeRootCert, Serial: []byte{0, 0, 1}})
+		mustOK(t, err)
+		_, err = a.CreateUser(ctx, server, rpcapi.SetUser{HubName: "DEFAULT", Name: "r4", AuthType: rpcapi.UserAuthTypeRootCert, Serial: []byte{0, 0}})
+		mustOK(t, err)
+		if u3, u4 := getUser(t, a, server, "DEFAULT", "r3"), getUser(t, a, server, "DEFAULT", "r4"); !bytes.Equal(u3.Serial, []byte{1}) || !bytes.Equal(u4.Serial, []byte{0}) {
+			t.Fatalf("serials %x, %x", u3.Serial, u4.Serial)
+		}
 		// RADIUS and NT keep their user name, even empty; switching the type drops the old data.
 		_, err = a.CreateUser(ctx, server, rpcapi.SetUser{HubName: "DEFAULT", Name: "rad", AuthType: rpcapi.UserAuthTypeRadius, RadiusUsername: "r@x", NtUsername: "ignored"})
 		mustOK(t, err)

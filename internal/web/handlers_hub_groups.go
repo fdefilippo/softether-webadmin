@@ -739,8 +739,8 @@ func (s *Server) hubGroupMembersSave(w http.ResponseWriter, r *http.Request) {
 	action, ok3 := formValue(r.PostForm, "action")
 	confirmed, ok4 := formValue(r.PostForm, "confirm")
 	shown, ok5 := formValue(r.PostForm, "from")
-	member = strings.TrimSpace(member)
-	if !ok || !ok2 || !ok3 || !ok4 || !ok5 || softether.CheckUserName(member) != nil || (action != "add" && action != "remove") || (confirmed != "" && confirmed != "yes") {
+	// The member is the name exactly as sent (see userParam).
+	if !ok || !ok2 || !ok3 || !ok4 || !ok5 || softether.CheckUserSelector(member) != nil || (action != "add" && action != "remove") || (confirmed != "" && confirmed != "yes") {
 		s.errorText(w, r, http.StatusBadRequest, "error.bad_request", backURL(r))
 		return
 	}

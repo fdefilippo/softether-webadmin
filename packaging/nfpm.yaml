@@ -1,7 +1,8 @@
-# nfpm configuration, driven by packaging/build.sh which sets:
-#   VERSION  package version (deb/rpm-safe, see build.sh)
-#   ARCH     Go architecture: amd64 or arm64 (nfpm maps it to x86_64/aarch64 for rpm)
-#   build/softether-webadmin  the compiled binary for ARCH (staged by build.sh)
+# nfpm configuration, driven by the Makefile, which sets:
+#   VERSION  package version (deb/rpm-safe, see the Makefile)
+#   ${ARCH}  Go architecture, amd64 or arm64, replaced in a copy of this file
+#            for each architecture (nfpm maps it to x86_64/aarch64 for rpm)
+#   build/${ARCH}/softether-webadmin  the compiled binary for ARCH
 name: softether-webadmin
 arch: ${ARCH}
 platform: linux
@@ -23,7 +24,7 @@ recommends:
   - softether-vpnserver
 
 contents:
-  - src: build/softether-webadmin
+  - src: build/${ARCH}/softether-webadmin
     dst: /usr/bin/softether-webadmin
     file_info:
       mode: 0755

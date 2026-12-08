@@ -19,13 +19,13 @@ const (
 )
 
 // isSource says whether a file under the module root is project source that
-// must carry the header: Go files, shell scripts, the stylesheet and the page
-// templates. Third-party code, documentation and hidden directories are out.
+// must carry the header: Go files, shell scripts, the Makefile, the stylesheet
+// and the page templates. Third-party code, documentation and hidden directories are out.
 func isSource(rel string) bool {
 	switch {
 	case strings.HasPrefix(rel, "third_party/"), strings.HasPrefix(rel, "docs/"):
 		return false
-	case strings.HasSuffix(rel, ".go"), strings.HasSuffix(rel, ".sh"):
+	case strings.HasSuffix(rel, ".go"), strings.HasSuffix(rel, ".sh"), rel == "Makefile":
 		return true
 	case rel == "internal/web/assets/static/app.css":
 		return true

@@ -25,7 +25,7 @@ sha=$(git rev-parse --short=7 HEAD)
 tag=localhost/softether-webadmin:dev-$sha
 
 echo "==> build $tag"
-CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=0.0.0~dev.$sha" -o build/softether-webadmin ./cmd/softether-webadmin
+make build
 podman build -q -f packaging/container/Containerfile -t "$tag" . >/dev/null
 
 echo "==> copy to $host"

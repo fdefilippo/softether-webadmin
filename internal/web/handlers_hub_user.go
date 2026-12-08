@@ -285,13 +285,32 @@ func (s *Server) userAgain(w http.ResponseWriter, r *http.Request, d *hubUserDat
 
 // userSaved reports whether what was read back is what was written, in the
 // things the server does not change: the texts, the group (in the server's
-// spelling), the expiry, the type of authentication and the policy of its own:
-// whether there is one, and its values.
+// spelling), the expiry, the type of authentication and the texts the server
+// shows of it, and the policy of its own: whether there is one, and its values.
 func userSaved(want, got rpcapi.SetUser) bool {
 	return userPolicySaved(want, got) && want.Realname == got.Realname && want.Note == got.Note && asciiEqualFold(want.GroupName, got.GroupName) &&
-		want.AuthType == got.AuthType &&
+		want.AuthType == got.AuthType && userAuthSaved(want, got) &&
 		softether.IsNever(want.ExpireTime.Time) == softether.IsNever(got.ExpireTime.Time) &&
 		(softether.IsNever(want.ExpireTime.Time) || want.ExpireTime.Time.Unix() == got.ExpireTime.Time.Unix())
+}
+
+// userAuthSaved compares what GetUser shows of the authentication of the
+// type both users have: the RADIUS or NT user name, or the Common Name and
+// the serial of a signed certificate, the serial as the server keeps it
+// (without its leading zero bytes, SameSerial). The texts of another type are
+// not kept by the server, so they are not compared; nor are the password
+// hashes and the certificate of a user, which GetUser does not show or
+// normalises.
+func userAuthSaved(want, got rpcapi.SetUser) bool {
+	switch want.AuthType {
+	case rpcapi.UserAuthTypeRadius:
+		return want.RadiusUsername == got.RadiusUsername
+	case rpcapi.UserAuthTypeNTDomain:
+		return want.NtUsername == got.NtUsername
+	case rpcapi.UserAuthTypeRootCert:
+		return want.CommonName == got.CommonName && softether.SameSerial(want.Serial, got.Serial)
+	}
+	return true
 }
 
 // saveHubUser is the write of every tab of the user: it takes the lock of the

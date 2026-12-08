@@ -396,7 +396,12 @@ func fakeUserAuth(p rpcapi.SetUser, name string, hasPassword bool) (rpcapi.SetUs
 	case rpcapi.UserAuthTypeRootCert:
 		out.CommonName = p.CommonName
 		if len(p.Serial) > 0 {
-			out.Serial = slices.Clone(p.Serial)
+			// NewXSerial drops the leading zero bytes, keeping one.
+			ser := p.Serial
+			for len(ser) > 1 && ser[0] == 0 {
+				ser = ser[1:]
+			}
+			out.Serial = slices.Clone(ser)
 		}
 	case rpcapi.UserAuthTypeRadius:
 		out.RadiusUsername = p.RadiusUsername

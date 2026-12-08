@@ -1149,6 +1149,7 @@
   "hubuser.expire_bad": "Enter a date and time, as 2030-12-31 23:59.",
   "hubuser.text_long": "This text is longer than 255 characters.",
   "hubuser.text_bad": "This text has a character that is not allowed.",
+  "hubuser.text_nonbmp": "This text cannot contain characters outside the Basic Multilingual Plane, such as emoji: the VPN Server would corrupt it.",
   "hubuser.not_found": "This user is not on the Virtual Hub any more: it was deleted. Go back to the list of the users.",
   "hubuser.saved": "The changes were saved.",
   "hubuser.not_applied": "The VPN Server accepted the changes but the user is not as saved. Check the page and try again.",
