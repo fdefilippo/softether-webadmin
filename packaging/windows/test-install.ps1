@@ -315,8 +315,9 @@ foreach ($path in @($DataDir, $ConfigFile)) {
 }
 Ok 'entry for Users added to the data folder and config.toml'
 # Move the service to another account: the upgrade must set LocalSystem again.
-# --%: the empty password reaches sc.exe as "" whatever the argument passing.
-sc.exe --% config softether-webadmin obj= "NT AUTHORITY\LocalService" password= ""
+# LocalService needs no password. (With --% and password= "", sc.exe printed
+# its usage and exited with 1639 on the CI runner.)
+& sc.exe config softether-webadmin obj= 'NT AUTHORITY\LocalService'
 if ($LASTEXITCODE -ne 0) { Fail "sc.exe config obj= LocalService: exit code $LASTEXITCODE" }
 $account = Get-ItemPropertyValue -LiteralPath $ServiceKey -Name ObjectName
 if ($account -ne 'NT AUTHORITY\LocalService') { Fail "service account: $account, want NT AUTHORITY\LocalService before the upgrade" }
