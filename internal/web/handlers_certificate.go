@@ -15,8 +15,11 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/fdefilippo/softether-webadmin/internal/audit"
 	"github.com/fdefilippo/softether-webadmin/internal/certutil"
@@ -34,6 +37,9 @@ type certificateData struct {
 	// UploadError and CNError are validation errors of the upload form and of
 	// the common-name field of the generate form.
 	UploadError, CNError string
+	// Gen and GenErrors are the other fields of the generate form (see
+	// certGenFields) as posted, and their validation errors, by field name.
+	Gen, GenErrors map[string]string
 	// ResultDetail is the SoftEther code and message of a refused write.
 	ResultDetail string
 }
@@ -149,7 +155,7 @@ func (s *Server) certificateInputError(w http.ResponseWriter, r *http.Request, k
 // error of one of its forms: "upload" (an alert in the upload card) or "cn"
 // (under the common-name field, keeping what was typed). Only for requests
 // that passed the CSRF check.
-func (s *Server) certificateFormError(w http.ResponseWriter, r *http.Request, status int, form, key string) {
+func (s *Server) certificateFormError(w http.ResponseWriter, r *http.Request, status int, form, key string, args ...any) {
 	sess, _ := SessionFrom(r.Context())
 	var d certificateData
 	var method string
@@ -162,13 +168,24 @@ func (s *Server) certificateFormError(w http.ResponseWriter, r *http.Request, st
 		s.failRPC(w, r, sess, method, callError(gen, err))
 		return
 	}
-	if form == "cn" {
+	switch {
+	case form == "upload":
+		d.UploadError = s.text(r, key, args...)
+	default: // a field of the generate form: all of them are shown again
 		if cn := strings.TrimSpace(r.PostForm.Get("cn")); len(cn) <= 253 {
 			d.CN = cn
 		}
-		d.CNError = s.text(r, key)
-	} else {
-		d.UploadError = s.text(r, key)
+		d.Gen = map[string]string{}
+		for _, f := range certGenFields {
+			if v := strings.TrimSpace(r.PostForm.Get(f)); len(v) <= 1024 && utf8.ValidString(v) {
+				d.Gen[f] = v
+			}
+		}
+		if form == "cn" {
+			d.CNError = s.text(r, key, args...)
+		} else {
+			d.GenErrors = map[string]string{form: s.text(r, key, args...)}
+		}
 	}
 	s.rnd.PageStatus(w, r, status, "certificate", d)
 }
@@ -260,6 +277,81 @@ func certificateErrorKey(err error) string {
 	}
 }
 
+// certGenFields are the optional fields of the generate form, besides cn.
+var certGenFields = []string{"o", "ou", "l", "st", "c", "san", "days"}
+
+// certTextLimits are the upper bounds of RFC 5280 for the subject text
+// fields, in characters.
+var certTextLimits = map[string]int{"o": 64, "ou": 64, "l": 128, "st": 128}
+
+const (
+	maxCertCN       = 64    // RFC 5280 ub-common-name; longer names go among the others
+	maxCertAltNames = 20    // other subject alternative names
+	maxCertDays     = 10950 // 30 years
+)
+
+// certFieldError is a field of the generate form that is not valid, with
+// the catalog key of the message and its arguments.
+type certFieldError struct {
+	field, key string
+	args       []any
+}
+
+// parseCertRequest validates the optional fields of the generate form and
+// returns the certificate request, with the fields in canonical form (what
+// the confirmation posts again).
+func parseCertRequest(cn string, form url.Values) (certutil.Request, map[string]string, *certFieldError) {
+	req := certutil.Request{CommonName: cn, Days: certutil.DefaultDays}
+	fields := map[string]string{}
+	for _, f := range []struct {
+		name string
+		dst  *string
+	}{{"o", &req.Organization}, {"ou", &req.OrganizationalUnit}, {"l", &req.Locality}, {"st", &req.Province}} {
+		v := strings.TrimSpace(form.Get(f.name))
+		limit := certTextLimits[f.name]
+		if !utf8.ValidString(v) || utf8.RuneCountInString(v) > limit || strings.IndexFunc(v, unicode.IsControl) >= 0 {
+			return req, nil, &certFieldError{f.name, "cert.invalid_text", []any{limit}}
+		}
+		if v != "" {
+			*f.dst, fields[f.name] = v, v
+		}
+	}
+	if c := strings.TrimSpace(form.Get("c")); c != "" {
+		if len(c) != 2 || !isASCIILetter(c[0]) || !isASCIILetter(c[1]) {
+			return req, nil, &certFieldError{"c", "cert.invalid_country", nil}
+		}
+		req.Country = strings.ToUpper(c)
+		fields["c"] = req.Country
+	}
+	names := strings.FieldsFunc(form.Get("san"), func(r rune) bool { return r == ',' || r == ';' || unicode.IsSpace(r) })
+	if len(names) > maxCertAltNames {
+		return req, nil, &certFieldError{"san", "cert.invalid_san", nil}
+	}
+	for _, n := range names {
+		if ip := net.ParseIP(n); ip != nil {
+			req.IPs = append(req.IPs, ip)
+		} else if validCN(n) {
+			req.DNSNames = append(req.DNSNames, n)
+		} else {
+			return req, nil, &certFieldError{"san", "cert.invalid_san", nil}
+		}
+	}
+	if len(names) > 0 {
+		fields["san"] = strings.Join(names, ", ")
+	}
+	if v := strings.TrimSpace(form.Get("days")); v != "" {
+		days, err := strconv.Atoi(v)
+		if err != nil || days < 1 || days > maxCertDays {
+			return req, nil, &certFieldError{"days", "cert.invalid_days", []any{maxCertDays}}
+		}
+		req.Days = days
+	}
+	fields["days"] = strconv.Itoa(req.Days)
+	return req, fields, nil
+}
+
+func isASCIILetter(c byte) bool { return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' }
+
 // validCN accepts an IP address or an ASCII hostname (optionally with a
 // leading "*." wildcard): dot-separated labels of letters, digits and hyphens,
 // 1-63 characters each, not starting or ending with a hyphen, 253 in total.
@@ -295,17 +387,44 @@ func (s *Server) certificateGenerate(w http.ResponseWriter, r *http.Request) {
 		s.certificateInputError(w, r, "error.bad_request", 400)
 		return
 	}
+	for _, f := range certGenFields {
+		if len(r.PostForm[f]) > 1 {
+			s.certificateInputError(w, r, "error.bad_request", 400)
+			return
+		}
+	}
 	cn := strings.TrimSpace(r.PostForm.Get("cn"))
 	if !validCN(cn) {
 		s.certificateFormError(w, r, http.StatusBadRequest, "cn", "cert.invalid_cn")
 		return
 	}
-	orig := r.PostForm.Get("orig_fp")
-	if r.PostForm.Get("confirm") != "yes" {
-		s.confirm(w, r, ConfirmData{TitleKey: "cert.generate_head", BodyKey: "cert.generate_effect", Args: []any{cn}, Action: "/server/certificate/generate", Fields: map[string]string{"cn": cn, "orig_fp": orig}, Back: "/server/certificate", Danger: true})
+	if len(cn) > maxCertCN {
+		s.certificateFormError(w, r, http.StatusBadRequest, "cn", "cert.cn_too_long", maxCertCN)
 		return
 	}
-	cert, key, err := certutil.SelfSigned(cn, s.d.Now())
+	req, fields, bad := parseCertRequest(cn, r.PostForm)
+	if bad != nil {
+		s.certificateFormError(w, r, http.StatusBadRequest, bad.field, bad.key, bad.args...)
+		return
+	}
+	orig := r.PostForm.Get("orig_fp")
+	if r.PostForm.Get("confirm") != "yes" {
+		fields["cn"], fields["orig_fp"] = cn, orig
+		dns, ips := req.AltNames()
+		names := append([]string(nil), dns...)
+		for _, ip := range ips {
+			names = append(names, ip.String())
+		}
+		until := s.d.Now().Add(time.Duration(req.Days) * 24 * time.Hour).UTC().Format("2006-01-02")
+		s.confirm(w, r, ConfirmData{TitleKey: "cert.generate_head", BodyKey: "cert.generate_effect", Args: []any{cn}, Action: "/server/certificate/generate", Fields: fields, Back: "/server/certificate", Danger: true,
+			Notes: []ConfirmNote{
+				{Text: s.text(r, "cert.confirm_subject", req.Subject().String())},
+				{Text: s.text(r, "cert.confirm_san", strings.Join(names, ", "))},
+				{Text: s.text(r, "cert.confirm_days", req.Days, until)},
+			}})
+		return
+	}
+	cert, key, err := certutil.SelfSignedRequest(req, s.d.Now())
 	if err != nil {
 		s.certificateInputError(w, r, "error.upstream", 500)
 		return

@@ -129,6 +129,20 @@ func TestRealCertificateRotation(t *testing.T) {
 		t.Fatal("generated certificate validity/SAN differs from contract")
 	}
 
+	// The other fields of the generate form reach the certificate SoftEther
+	// serves.
+	before = pin()
+	full := url.Values{"csrf": {d.csrf("/server/certificate")}, "orig_fp": {before}, "cn": {cn}, "confirm": {"yes"},
+		"o": {"Esempio Srl"}, "ou": {"IT"}, "l": {"Torino"}, "st": {"Piemonte"}, "c": {"it"},
+		"san": {"alt.integration.example, 192.0.2.7"}, "days": {"730"}}
+	cert = checkRotation(before, cn, d.do("POST", "/server/certificate/generate", full))
+	if got := cert.Subject.String(); got != "CN="+cn+",OU=IT,O=Esempio Srl,L=Torino,ST=Piemonte,C=IT" {
+		t.Fatalf("generated subject %s", got)
+	}
+	if strings.Join(cert.DNSNames, " ") != cn+" alt.integration.example" || len(cert.IPAddresses) != 1 || cert.IPAddresses[0].String() != "192.0.2.7" || cert.NotAfter.Sub(cert.NotBefore) != 730*24*time.Hour {
+		t.Fatalf("generated SAN %v %v, validity %v", cert.DNSNames, cert.IPAddresses, cert.NotAfter.Sub(cert.NotBefore))
+	}
+
 	// Exercise actual browser multipart decoding and PKCS#1 PEM to PKCS#8 DER
 	// normalization against SoftEther, retaining all key material only in memory.
 	uploadCN := "uploaded.integration.example"

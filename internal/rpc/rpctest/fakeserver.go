@@ -65,6 +65,8 @@ type FakeServer struct {
 	stable       bool            // AsStableEdition was called
 	openVPNPorts string          // OpenVPNPortList_str of the Stable Edition
 	srv          *http.Server    // nil while stopped
+	ignoreDel    bool            // see IgnoreDeletes
+	delAllOfKey  bool            // see DeleteAllOfKey
 
 	lastParams map[string]json.RawMessage // raw params of the latest call, by method
 	udpPorts   []uint32
@@ -108,6 +110,12 @@ type FakeHub struct {
 	Groups []rpcapi.SetGroup
 
 	logins map[string]fakeLogin // last login of the users, by name in ASCII lower case
+
+	// The sessions and the MAC and IP tables, in the order they are listed;
+	// see sessions.go.
+	sessions []FakeSession
+	macs     []rpcapi.EnumMacTableItem
+	ips      []rpcapi.EnumIpTableItem
 }
 
 // protoOpt is one protocol option as the real server stores it: a type and the
@@ -1052,6 +1060,13 @@ func (f *FakeServer) dispatch(w http.ResponseWriter, req request) {
 		out = result
 	case "EnumL3Switch", "AddL3Switch", "DelL3Switch", "StartL3Switch", "StopL3Switch", "AddL3If", "DelL3If", "EnumL3If", "AddL3Table", "DelL3Table", "EnumL3Table":
 		result, e := f.l3Call(req)
+		if e != nil {
+			reply(w, req.ID, nil, e.code, e.msg)
+			return
+		}
+		out = result
+	case "EnumSession", "GetSessionStatus", "DeleteSession", "EnumMacTable", "DeleteMacTable", "EnumIpTable", "DeleteIpTable":
+		result, e := f.sessionCall(req)
 		if e != nil {
 			reply(w, req.ID, nil, e.code, e.msg)
 			return

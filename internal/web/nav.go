@@ -46,6 +46,7 @@ var hubNavItems = []NavItem{
 	{Path: "/hub/properties", Key: "nav.hub_properties", Icon: "sliders"},
 	{Path: "/hub/users", Key: "nav.hub_users", Icon: "user"},
 	{Path: "/hub/groups", Key: "nav.hub_groups", Icon: "users"},
+	{Path: "/hub/sessions", Key: "nav.hub_sessions", Icon: "activity"},
 	{Path: "/cascades", Key: "nav.cascades", Icon: "link"},
 }
 
@@ -102,12 +103,14 @@ func menuPath(p string) (string, bool) {
 	if page, ok := hubFormPages[p]; ok {
 		p = page
 	}
-	// The pages of one user or group are under the list of them.
+	// The pages of one user, group or session are under the list of them.
 	switch {
 	case underPath(p, "/hub/user"):
 		p = "/hub/users"
 	case underPath(p, "/hub/group"):
 		p = "/hub/groups"
+	case underPath(p, "/hub/session"):
+		p = "/hub/sessions"
 	}
 	for _, g := range serverNav {
 		for _, it := range g.Items {
@@ -125,7 +128,7 @@ func menuPath(p string) (string, bool) {
 }
 
 // subPages are the pages under a menu item that have forms of their own.
-var subPages = []string{"/server/protocols/etherip", "/server/protocols/wireguard", "/server/protocols/openvpn", "/hubs/new", "/hub/users/new", "/hub/groups/new", "/cascades/new", "/bridges/new", "/l3switches/new", "/hub/properties/admin", "/hub/properties/ext", "/hub/properties/message"}
+var subPages = []string{"/server/protocols/etherip", "/server/protocols/wireguard", "/server/protocols/openvpn", "/hubs/new", "/hub/users/new", "/hub/groups/new", "/cascades/new", "/bridges/new", "/l3switches/new", "/hub/properties/admin", "/hub/properties/ext", "/hub/properties/message", "/hub/sessions/mac", "/hub/sessions/ip"}
 
 // backPath is the page that request path p belongs to (the page whose form
 // sent a POST to p, or the page a GET shows or serves a download of): the

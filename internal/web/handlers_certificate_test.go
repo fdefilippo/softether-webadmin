@@ -172,7 +172,7 @@ func TestCertificateGenerateCN(t *testing.T) {
 		"leading hyphen": "-a.example",
 		"trail hyphen":   "a-.example",
 		"label too long": strings.Repeat("a", 64) + ".example",
-		"too long":       long + "x",
+		"too long":       long + "x", // over 64, but the name check comes first
 		"wildcard only":  "*.",
 		"inner wildcard": "a.*.example",
 		"bare wildcard":  "*",
@@ -205,7 +205,7 @@ func TestCertificateGenerateCN(t *testing.T) {
 		"ipv6":     "2001:db8::1",
 		"wildcard": "*.example.com",
 		"digits":   "123.example",
-		"max":      long,
+		"max":      strings.Repeat("a", 60) + ".com",
 	}
 	for name, cn := range good {
 		t.Run("good "+name, func(t *testing.T) {
@@ -222,6 +222,40 @@ func TestCertificateGenerateCN(t *testing.T) {
 			}
 		})
 	}
+}
+
+// RFC 5280 bounds the common name at 64 characters (ub-common-name); a longer
+// host name is still accepted among the other names, up to 253.
+func TestCertificateGenerateCNLength(t *testing.T) {
+	long := strings.Repeat("a", 63) + "." + strings.Repeat("b", 63) + "." + strings.Repeat("c", 63) + "." + strings.Repeat("d", 61)
+	for _, cn := range []string{strings.Repeat("a", 61) + ".com", long} {
+		e, b := listenerBrowser(t)
+		orig := certificateFP(t, b)
+		for _, confirm := range []string{"", "yes"} {
+			v := url.Values{"csrf": {b.sessionCSRF()}, "orig_fp": {orig}, "cn": {cn}}
+			if confirm != "" {
+				v.Set("confirm", confirm)
+			}
+			r := b.post("/server/certificate/generate", v)
+			if r.Code != 400 {
+				t.Fatalf("len %d confirm=%q: status %d, want 400", len(cn), confirm, r.Code)
+			}
+			wantBody(t, r, e.tr("cert.cn_too_long", 64), `aria-describedby="cn-e"`, `name="cn" value="`+cn+`"`)
+		}
+		if n := e.fake.MethodCount("SetServerCert"); n != 0 {
+			t.Fatal("long CN reached the RPC", n)
+		}
+	}
+
+	e, b := listenerBrowser(t)
+	orig := certificateFP(t, b)
+	v := url.Values{"csrf": {b.sessionCSRF()}, "orig_fp": {orig}, "cn": {"vpn.example.com"}, "san": {long}, "confirm": {"yes"}}
+	r := b.post("/server/certificate/generate", v)
+	wantBody(t, r, e.tr("cert.applied"))
+	if got := e.fake.Cert().DNSNames; len(got) != 2 || got[1] != long {
+		t.Fatalf("SAN %v", got)
+	}
+	wantBody(t, b.get("/server/certificate"), `maxlength="64"`)
 }
 
 func TestCertificateGenerateAppliesIPAndWildcard(t *testing.T) {

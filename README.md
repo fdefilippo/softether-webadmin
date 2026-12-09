@@ -20,9 +20,15 @@ panel covers:
   with WireGuard client keys and the OpenVPN client configuration.
 - **Virtual Hubs**: create, put online or offline, delete; for each Hub a section with
   status, properties (general settings, Admin Options, Extended Options, message to clients),
-  users, groups and Security Policies.
+  users, groups, Security Policies, sessions and the MAC and IP tables.
 - **Users and groups**: the six authentication types (anonymous, password, user certificate,
   signed certificate, RADIUS, NT domain), expiry, group membership, statistics.
+- **Sessions**: the sessions connected to a Virtual Hub (users, Cascade Connections, SecureNAT, Local Bridges,
+  Layer 3 Switches), the status of each one, disconnecting a session with a confirmation, and the MAC and
+  IP tables with deletion of an entry. SoftEther deletes the first entry with the key it is given
+  and the keys can repeat (always for the IPv4 entries of the IP table on 5.x, in some cases on 4.x
+  too), so the panel, on any edition, only deletes an entry that its key reaches alone and
+  explains why it does not delete the others.
 - **Cascade Connections**, **Local Bridges** and **Virtual Layer 3 Switches**.
 - **Virtual Hub Administrator** role: sign in with a Hub's password and manage only that Hub,
   within the limits its Admin Options set.
@@ -33,7 +39,7 @@ WireGuard, the UDP port list of the protocols, the OpenVPN options and the ciphe
 Protocols page hides those controls, and the pages built on them say that they need the
 Developer Edition.
 
-Still to come: sessions and MAC/IP tables, Access Lists, SecureNAT, trusted CAs, CRLs,
+Still to come: Access Lists, SecureNAT, trusted CAs, CRLs,
 RADIUS settings and logs, then clustering, DDNS and configuration backup.
 
 | | |

@@ -1,0 +1,85 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}{{$st := $d.St}}
+<div class="page-head"><div>
+  <p class="breadcrumb">{{if .ServerAdmin}}<a href="/hubs">{{.T "hub.crumb"}}</a>{{else}}{{.T "hub.crumb"}}{{end}} / <bdi>{{$d.Hub}}</bdi> / <a href="{{$d.ListURL}}">{{.T "hubsess.title"}}</a> / <bdi>{{$d.Name}}</bdi></p>
+  <h1><bdi>{{$d.Name}}</bdi></h1>
+  <p>{{.T "hubsess.page_lead"}}</p>
+</div><div class="actions"><a class="btn" id="sessions-refresh" href="{{$d.Refresh}}">{{icon "refresh"}}{{.T "hubsess.refresh"}}</a><form method="post" action="/hub/sessions/disconnect"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="hub" value="{{$d.Hub}}"><input type="hidden" name="name" value="{{$d.Name}}"><input type="hidden" name="from" value="session"><button class="btn danger"{{if $d.Block.Key}} disabled aria-describedby="why-disconnect"{{end}}>{{.T "hubsess.disconnect"}}</button></form></div></div>
+<div class="stack">
+{{with $d.Notice}}{{if $d.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
+{{if $d.Block.Key}}<p class="muted" id="why-disconnect">{{if $d.Block.Opt}}{{.T "hub.blocked_by" $d.Block.Opt}}{{else}}{{.T $d.Block.Key}}{{with .SystemLink $d.Kind $d.Hub}} <a href="{{.Href}}">{{$.T .Key}}</a>{{end}}{{end}}</p>{{end}}
+{{if $d.QueryBlock}}
+<section class="card"><div class="card-body"><p class="muted">{{.T "hub.blocked_by" $d.QueryOpt}}</p></div></section>
+{{else}}
+<section class="card">
+<div class="card-head"><div><h2>{{.T "hubsess.g_session"}}</h2></div></div>
+<div class="card-body"><dl class="kv">
+<dt>{{.T "hubsess.f_name"}}</dt><dd><bdi>{{$d.Name}}</bdi></dd>
+<dt>{{.T "hubsess.f_user"}}</dt><dd><bdi>{{$st.Username}}</bdi></dd>
+{{if $d.ShowRealUser}}<dt>{{.T "hubsess.f_realuser"}}</dt><dd><bdi>{{$st.RealUsername}}</bdi></dd>{{end}}
+<dt>{{.T "hubsess.f_group"}}</dt><dd>{{with $st.GroupName}}<bdi>{{.}}</bdi>{{else}}&ndash;{{end}}</dd>
+<dt>{{.T "hubsess.f_type"}}</dt><dd>{{if $d.KindKnown}}{{.T $d.Kind.Key}}{{else}}{{.T "hubsess.kind_unknown"}}{{end}}</dd>
+<dt>{{.T "hubsess.f_clientip"}}</dt><dd>{{with $d.ClientIP}}<span class="mono">{{.}}</span>{{else}}&ndash;{{end}}</dd>
+<dt>{{.T "hubsess.f_hostname"}}</dt><dd>{{with $st.SessionStatus_ClientHostName}}<bdi>{{.}}</bdi>{{else}}&ndash;{{end}}</dd>
+<dt>{{.T "hubsess.f_active"}}</dt><dd>{{$.YesNo $st.Active}}</dd>
+<dt>{{.T "hubsess.f_connected"}}</dt><dd>{{$.YesNo $st.Connected}}</dd>
+<dt>{{.T "hubsess.f_vlan"}}</dt><dd>{{if $st.VLanId}}{{$st.VLanId}}{{else}}&ndash;{{end}}</dd>
+<dt>{{.T "hubsess.f_bridge"}}</dt><dd>{{$.YesNo $st.IsBridgeMode}}</dd>
+<dt>{{.T "hubsess.f_monitor"}}</dt><dd>{{$.YesNo $st.IsMonitorMode}}</dd>
+</dl></div>
+</section>
+<section class="card">
+<div class="card-head"><div><h2>{{.T "hubsess.g_connection"}}</h2></div></div>
+<div class="card-body"><dl class="kv">
+<dt>{{.T "hubsess.f_protocol"}}</dt><dd>{{with $st.UnderlayProtocol}}{{.}}{{else}}&ndash;{{end}}</dd>
+<dt>{{.T "hubsess.f_encrypt"}}</dt><dd>{{$.YesNo $st.UseEncrypt}}</dd>
+<dt>{{.T "hubsess.f_cipher"}}</dt><dd>{{with $st.CipherName}}<span class="mono">{{.}}</span>{{else}}&ndash;{{end}}</dd>
+<dt>{{.T "hubsess.f_compress"}}</dt><dd>{{$.YesNo $st.UseCompress}}</dd>
+<dt>{{.T "hubsess.f_half"}}</dt><dd>{{$.YesNo $st.HalfConnection}}</dd>
+<dt>{{.T "hubsess.f_qos"}}</dt><dd>{{$.YesNo $st.QoS}}</dd>
+<dt>{{.T "hubsess.f_tcp"}}</dt><dd>{{$st.NumTcpConnections}}/{{$st.MaxTcpConnections}}</dd>
+<dt>{{.T "hubsess.f_tcp_updown"}}</dt><dd>{{$st.NumTcpConnectionsUpload}} / {{$st.NumTcpConnectionsDownload}}</dd>
+<dt>{{.T "hubsess.f_udp_enabled"}}</dt><dd>{{$.YesNo $st.IsUdpAccelerationEnabled}}</dd>
+<dt>{{.T "hubsess.f_udp_used"}}</dt><dd>{{$.YesNo $st.IsUsingUdpAcceleration}}</dd>
+<dt>{{.T "hubsess.f_rudp"}}</dt><dd>{{$.YesNo $st.IsRUDPSession}}</dd>
+<dt>{{.T "hubsess.f_started"}}</dt><dd class="nowrap">{{if $d.Started.IsZero}}&ndash;{{else}}{{$d.Started.UTC.Format "2006-01-02 15:04:05"}} UTC{{end}}</dd>
+<dt>{{.T "hubsess.f_established"}}</dt><dd class="nowrap">{{if $d.Established.IsZero}}&ndash;{{else}}{{$d.Established.UTC.Format "2006-01-02 15:04:05"}} UTC{{end}}</dd>
+<dt>{{.T "hubsess.f_connections"}}</dt><dd>{{$st.NumConnectionsEatablished}}</dd>
+</dl></div>
+</section>
+<section class="card">
+<div class="card-head"><div><h2>{{.T "hubsess.g_traffic"}}</h2></div></div>
+<div class="card-body"><dl class="kv">
+<dt>{{.T "hubsess.f_sent"}}</dt><dd class="nowrap">{{$d.SentText}}</dd>
+<dt>{{.T "hubsess.f_recv"}}</dt><dd class="nowrap">{{$d.RecvText}}</dd>
+<dt>{{.T "hubsess.f_sent_raw"}}</dt><dd class="nowrap">{{$d.SentRealText}}</dd>
+<dt>{{.T "hubsess.f_recv_raw"}}</dt><dd class="nowrap">{{$d.RecvRealText}}</dd>
+</dl></div>
+</section>
+<section class="card">
+<div class="card-head"><div><h2>{{.T "hubsess.g_client"}}</h2></div></div>
+<div class="card-body"><dl class="kv">
+<dt>{{.T "hubsess.f_product"}}</dt><dd>{{with $st.ClientProductName}}<bdi>{{.}}</bdi>{{else}}&ndash;{{end}}</dd>
+{{if $d.ShowClientVer}}<dt>{{.T "hubsess.f_version"}}</dt><dd>{{$st.ClientProductVer}}</dd>
+<dt>{{.T "hubsess.f_build"}}</dt><dd>{{$st.ClientProductBuild}}</dd>
+{{end}}<dt>{{.T "hubsess.f_os"}}</dt><dd>{{with $st.ClientOsName}}<bdi>{{.}}</bdi>{{else}}&ndash;{{end}}</dd>
+<dt>{{.T "hubsess.f_osver"}}</dt><dd>{{with $st.ClientOsVer}}<bdi>{{.}}</bdi>{{else}}&ndash;{{end}}</dd>
+<dt>{{.T "hubsess.f_host"}}</dt><dd>{{with $st.ClientHostname}}<bdi>{{.}}</bdi>{{else}}&ndash;{{end}}</dd>
+{{with $d.UniqueID}}<dt>{{$.T "hubsess.f_uid"}}</dt><dd><span class="mono">{{.}}</span></dd>{{end}}
+</dl></div>
+</section>
+{{end}}
+<section class="card">
+<div class="card-head"><div><h2>{{.T "hubsess.tab_mac"}}</h2></div></div>
+{{if $d.MacBlock.Key}}<div class="card-body"><p class="muted" id="delete-why-mac">{{.T "hub.blocked_by" $d.MacBlock.Opt}}</p></div>{{end}}
+<div class="card-body flush">{{template "hub-table-rows" ($.TableView $d.MacView)}}</div>
+</section>
+<section class="card">
+<div class="card-head"><div><h2>{{.T "hubsess.tab_ip"}}</h2></div></div>
+{{if $d.IPBlock.Key}}<div class="card-body"><p class="muted" id="delete-why-ip">{{.T "hub.blocked_by" $d.IPBlock.Opt}}</p></div>{{end}}
+<div class="card-body flush">{{template "hub-table-rows" ($.TableView $d.IPView)}}</div>
+</section>
+</div>
+{{end}}

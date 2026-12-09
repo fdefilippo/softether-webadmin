@@ -150,11 +150,13 @@ func FirstCertificate(data []byte) ([]byte, error) {
 	return bytes.Clone(data), nil
 }
 
-// findKeyBlock returns the first PEM block of the key material that is not a
-// parameters or certificate block: "openssl ecparam -genkey" writes EC
-// PARAMETERS before the key, and a combined file may start with the
-// certificate. It returns ErrNotPEM when the material has no PEM block at all
-// and ErrNoKey when it only has skippable ones.
+// findKeyBlock returns the first private key block of the key material
+// ("PRIVATE KEY" or any "... PRIVATE KEY", encrypted ones included), skipping
+// every other block as tls.X509KeyPair does: "openssl ecparam -genkey" writes
+// EC PARAMETERS before the key, a combined file may start with the
+// certificate, and some tools write the PUBLIC KEY first. It returns ErrNotPEM
+// when the material has no PEM block at all and ErrNoKey when it has no
+// private key block.
 func findKeyBlock(keyPEM []byte) (*pem.Block, error) {
 	seen := false
 	rest := keyPEM
@@ -165,10 +167,9 @@ func findKeyBlock(keyPEM []byte) (*pem.Block, error) {
 		}
 		rest = next
 		seen = true
-		if b.Type == "EC PARAMETERS" || b.Type == "CERTIFICATE" {
-			continue
+		if b.Type == "PRIVATE KEY" || strings.HasSuffix(b.Type, " PRIVATE KEY") {
+			return b, nil
 		}
-		return b, nil
 	}
 	if seen {
 		return nil, ErrNoKey
@@ -220,10 +221,82 @@ func RSAKeyDER(keyPEM []byte) ([]byte, error) {
 	return x509.MarshalPKCS8PrivateKey(k)
 }
 
+// DefaultDays is the validity of a self-signed certificate when the request
+// does not say.
+const DefaultDays = 3650
+
+// Request describes a self-signed server certificate. Only CommonName is
+// required. The common name is also the first subject alternative name (DNS
+// or IP), then DNSNames and IPs follow, without repetitions. Days is the
+// validity; 0 means DefaultDays.
+type Request struct {
+	CommonName, Organization, OrganizationalUnit string
+	Locality, Province, Country                  string
+	DNSNames                                     []string
+	IPs                                          []net.IP
+	Days                                         int
+}
+
+// Subject is the subject name of the certificate: the common name and the
+// fields that are not empty, trimmed.
+func (req Request) Subject() pkix.Name {
+	subject := pkix.Name{CommonName: strings.TrimSpace(req.CommonName)}
+	for _, f := range []struct {
+		dst *[]string
+		v   string
+	}{{&subject.Organization, req.Organization}, {&subject.OrganizationalUnit, req.OrganizationalUnit}, {&subject.Locality, req.Locality}, {&subject.Province, req.Province}, {&subject.Country, req.Country}} {
+		if v := strings.TrimSpace(f.v); v != "" {
+			*f.dst = []string{v}
+		}
+	}
+	return subject
+}
+
+// AltNames are the subject alternative names of the certificate: the common
+// name first (an IP address or a DNS name), then DNSNames and IPs, each once
+// (DNS names compared without case).
+func (req Request) AltNames() (dns []string, ips []net.IP) {
+	cn := strings.TrimSpace(req.CommonName)
+	allDNS, allIPs := req.DNSNames, req.IPs
+	if ip := net.ParseIP(cn); ip != nil {
+		allIPs = append([]net.IP{ip}, allIPs...)
+	} else if cn != "" {
+		allDNS = append([]string{cn}, allDNS...)
+	}
+	seen := map[string]bool{}
+	for _, n := range allDNS {
+		if k := strings.ToLower(n); !seen[k] {
+			seen[k] = true
+			dns = append(dns, n)
+		}
+	}
+	for _, ip := range allIPs {
+		if k := ip.String(); !seen[k] {
+			seen[k] = true
+			ips = append(ips, ip)
+		}
+	}
+	return dns, ips
+}
+
+// SelfSigned is SelfSignedRequest with only a common name.
 func SelfSigned(cn string, now time.Time) (certPEM, keyPEM []byte, err error) {
-	cn = strings.TrimSpace(cn)
+	return SelfSignedRequest(Request{CommonName: cn}, now)
+}
+
+// SelfSignedRequest creates an RSA 2048 key and a self-signed server
+// certificate for it, valid from now.
+func SelfSignedRequest(req Request, now time.Time) (certPEM, keyPEM []byte, err error) {
+	cn := strings.TrimSpace(req.CommonName)
 	if cn == "" {
 		return nil, nil, errors.New("certutil: empty common name")
+	}
+	days := req.Days
+	if days == 0 {
+		days = DefaultDays
+	}
+	if days < 0 {
+		return nil, nil, errors.New("certutil: negative validity")
 	}
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -236,12 +309,8 @@ func SelfSigned(cn string, now time.Time) (certPEM, keyPEM []byte, err error) {
 	if serial.Sign() == 0 {
 		serial.SetInt64(1)
 	}
-	c := &x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: cn}, NotBefore: now, NotAfter: now.Add(3650 * 24 * time.Hour), SignatureAlgorithm: x509.SHA256WithRSA, KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, BasicConstraintsValid: true}
-	if ip := net.ParseIP(cn); ip != nil {
-		c.IPAddresses = []net.IP{ip}
-	} else {
-		c.DNSNames = []string{cn}
-	}
+	c := &x509.Certificate{SerialNumber: serial, Subject: req.Subject(), NotBefore: now, NotAfter: now.Add(time.Duration(days) * 24 * time.Hour), SignatureAlgorithm: x509.SHA256WithRSA, KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, BasicConstraintsValid: true}
+	c.DNSNames, c.IPAddresses = req.AltNames()
 	der, err := x509.CreateCertificate(rand.Reader, c, c, &key.PublicKey, key)
 	if err != nil {
 		return nil, nil, err

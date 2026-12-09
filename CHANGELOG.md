@@ -3,6 +3,53 @@
 Notable changes of each release. The section of a version is copied into its GitHub release,
 so every tag `vX.Y.Z` needs a `## [X.Y.Z]` section here before it is pushed.
 
+## [Unreleased]
+
+## [0.1.3] - 2026-12-09
+
+### Added
+
+- **Virtual Hub sessions**: a "Sessions" page in the section of each Virtual Hub, with three tabs
+  (Sessions, MAC table, IP table) and a page for every session. The list shows the sessions
+  connected now, with their type (User, Bridge, Monitor, Cascade Connection, SecureNAT, Local
+  Bridge, Layer 3 Switch), origin, TCP connections and traffic; the page of a session shows its
+  status and its MAC and IP entries. The Virtual Hub Administrator sees them within the limits
+  of the Admin Options `no_enum_session` and `no_query_session`.
+- **Disconnecting a session**, with a confirmation, for the sessions of users and of Cascade
+  Connections arriving from another server. The system sessions (Cascade Connection, SecureNAT,
+  Local Bridge, Layer 3 Switch) cannot be disconnected from here and say how they end. The page
+  reads the session again afterwards and says whether it is gone, and the audit records
+  `hub_session_disconnected`. `no_disconnect_session` switches it off for the Virtual Hub
+  Administrator.
+- **MAC and IP tables** of a Virtual Hub, with deletion of an entry (`hub_mac_deleted` and
+  `hub_ip_deleted` in the audit; `no_delete_mactable` and `no_delete_iptable` switch it off for
+  the Virtual Hub Administrator).
+- **Keys of the tables that repeat**: the server deletes the first entry with the key it is given,
+  and the keys can repeat. On Developer Edition 5.x all IPv4 entries of the IP table have the same
+  key; the same MAC address on two VLANs shares a key; and, from the source, the key is a hash of the
+  first 8 bytes of the entry on both editions, so on 4.x it can repeat in some cases too (the same
+  MAC on two VLANs, IPv6 entries). The panel handles it on any edition and never deletes another
+  entry than the one chosen: a MAC entry is deleted only if its key is unique, an IP entry only if
+  it is the first of those with its key (the next one becomes the first), and an entry of another
+  member of a Cluster only if its key is unique in the whole table (the Cluster Controller asks
+  every member to delete the first entry it has with the key). The other buttons are off, with one
+  note under the table, and a forced request is refused without calling the server.
+- The self-signed certificate of the server can have, besides the common name, the
+  organization (O), organizational unit (OU), locality (L), state or province (ST) and
+  country (C), more DNS names or IP addresses, and a validity in days (3650 by default), as in
+  VPN Server Manager. The confirmation shows the subject, the names and the expiry date.
+
+### Changed
+
+- The common name of a generated certificate is limited to 64 characters, as RFC 5280
+  requires; a longer host name (up to 253) goes among the other names.
+
+### Fixed
+
+- A key file with a PUBLIC KEY block, or another block that is not a private key, before
+  the private key is accepted, as TLS libraries do, instead of being reported as missing the
+  key.
+
 ## [0.1.2] - 2026-12-08
 
 ### Added

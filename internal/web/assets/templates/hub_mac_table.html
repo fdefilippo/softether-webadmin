@@ -1,0 +1,18 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  {{template "hub-crumb" .}}
+  <h1>{{.T "hubsess.title"}}</h1>
+  <p>{{.T "hubtable.lead_mac"}}</p>
+</div><div class="actions"><a class="btn" id="sessions-refresh" href="{{$d.Refresh}}">{{icon "refresh"}}{{.T "hubsess.refresh"}}</a></div></div>
+<div class="stack">
+{{template "tabs" .}}
+{{with $d.Notice}}{{if $d.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
+{{if $d.DeleteBlock.Key}}<p class="muted" id="delete-why-mac">{{.T "hub.blocked_by" $d.DeleteBlock.Opt}}</p>{{end}}
+<section class="card">
+<div class="card-body flush">{{template "hub-table-rows" ($.TableView $d.TableRows)}}</div>
+</section>
+</div>
+{{end}}

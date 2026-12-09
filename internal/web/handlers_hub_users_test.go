@@ -716,7 +716,7 @@ func TestHubNavUsersGroups(t *testing.T) {
 	for _, it := range hubNavItems {
 		items = append(items, it.Path+" "+it.Key+" "+it.Icon)
 	}
-	want := "/hub/status nav.hub_status info,/hub/properties nav.hub_properties sliders,/hub/users nav.hub_users user,/hub/groups nav.hub_groups users,/cascades nav.cascades link"
+	want := "/hub/status nav.hub_status info,/hub/properties nav.hub_properties sliders,/hub/users nav.hub_users user,/hub/groups nav.hub_groups users,/hub/sessions nav.hub_sessions activity,/cascades nav.cascades link"
 	if got := strings.Join(items, ","); got != want {
 		t.Errorf("hubNavItems = %s", got)
 	}

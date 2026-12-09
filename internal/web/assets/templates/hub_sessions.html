@@ -1,0 +1,22 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  {{template "hub-crumb" .}}
+  <h1>{{.T "hubsess.title"}}</h1>
+  <p>{{.T "hubsess.lead"}}</p>
+</div><div class="actions"><a class="btn" id="sessions-refresh" href="{{$d.Refresh}}">{{icon "refresh"}}{{.T "hubsess.refresh"}}</a></div></div>
+<div class="stack">
+{{template "tabs" .}}
+{{with $d.Notice}}{{if $d.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
+{{if and $d.DisconnectBlock (not $d.EnumBlock)}}<p class="muted" id="disconnect-why">{{.T "hub.blocked_by" $d.DisconnectBlock}}</p>{{end}}
+<section class="card sessions-list">
+{{if $d.EnumBlock}}<div class="card-body"><p class="muted">{{.T "hub.blocked_by" $d.EnumBlock}}</p></div>
+{{else}}<div class="card-body flush"><div class="table-wrap"><table class="data"><caption class="sr-only">{{.T "hubsess.title"}}</caption><thead><tr><th scope="col">{{.T "hubsess.col_name"}}</th><th scope="col">{{.T "hubsess.col_user"}}</th><th scope="col">{{.T "hubsess.col_origin"}}</th><th scope="col">{{.T "hubsess.col_type"}}</th><th scope="col">{{.T "hubsess.col_tcp"}}</th><th scope="col">{{.T "hubsess.col_traffic"}}</th><th scope="col">{{.T "hubsess.col_start"}}</th><th scope="col">{{.T "hubsess.col_last"}}</th>{{if $d.ShowServer}}<th scope="col">{{.T "hubsess.col_server"}}</th>{{end}}<th scope="col" class="act-end">{{.T "hubsess.col_actions"}}</th></tr></thead><tbody>
+{{range $r := $d.Rows}}<tr><td>{{if $d.CanQuery}}<a href="{{$d.SessionURL $r.Name}}"><strong><bdi>{{$r.Name}}</bdi></strong></a>{{else}}<strong><bdi>{{$r.Name}}</bdi></strong>{{end}}</td><td><bdi>{{$r.User}}</bdi></td><td>{{if $r.IP}}<span class="mono">{{$r.IP}}</span>{{with $r.Host}} <bdi>{{.}}</bdi>{{end}}{{else}}{{with $r.Host}}<bdi>{{.}}</bdi>{{else}}&ndash;{{end}}{{end}}</td><td>{{$.T $r.Kind.Key}}{{if $r.VLAN}} <span class="muted">{{$.T "hubsess.vlan" $r.VLAN}}</span>{{end}}</td><td class="nowrap">{{if or $r.CurTCP $r.MaxTCP}}{{$r.CurTCP}}/{{$r.MaxTCP}}{{else}}&ndash;{{end}}</td><td class="nowrap">{{$r.BytesText}}<br><span class="muted">{{$.T "hubsess.packets" $r.Packets}}</span></td><td class="nowrap">{{if $r.Created.IsZero}}&ndash;{{else}}{{$r.Created.UTC.Format "2006-01-02"}}<br><span class="muted">{{$r.Created.UTC.Format "15:04:05"}} UTC</span>{{end}}</td><td class="nowrap">{{if $r.LastComm.IsZero}}&ndash;{{else}}{{$r.LastComm.UTC.Format "2006-01-02"}}<br><span class="muted">{{$r.LastComm.UTC.Format "15:04:05"}} UTC</span>{{end}}</td>{{if $d.ShowServer}}<td>{{with $r.Server}}<bdi>{{.}}</bdi>{{else}}&ndash;{{end}}</td>{{end}}<td class="act act-end"><div class="actions"><form method="post" action="/hub/sessions/disconnect"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="hub" value="{{$d.Hub}}"><input type="hidden" name="name" value="{{$r.Name}}"><button class="btn link danger-text sm"{{if $r.Block.Opt}} disabled aria-describedby="disconnect-why"{{else if $r.Block.Key}} disabled aria-describedby="{{$r.Kind.WhyID}}"{{end}}>{{$.T "hubsess.disconnect"}}</button></form></div></td></tr>{{else}}<tr><td colspan="{{$d.Cols}}">{{.T "hubsess.empty"}}</td></tr>{{end}}</tbody></table></div></div>
+{{range $d.SystemKinds}}<p class="muted card-note" id="{{.WhyID}}">{{$.T .BlockKey}}{{with $.SystemLink . $d.Hub}} <a href="{{.Href}}">{{$.T .Key}}</a>{{end}}</p>{{end}}
+{{end}}
+</section>
+</div>
+{{end}}

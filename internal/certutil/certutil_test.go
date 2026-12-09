@@ -15,7 +15,9 @@ import (
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"math/big"
+	"net"
 	"testing"
 	"time"
 )
@@ -136,6 +138,8 @@ func TestKeyAmongSeveralPEMBlocks(t *testing.T) {
 	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: certDER})
 	join := func(parts ...[]byte) []byte { return bytes.Join(parts, nil) }
 	want, _ := x509.MarshalPKCS8PrivateKey(key)
+	pubDER, _ := x509.MarshalPKIXPublicKey(&key.PublicKey)
+	pub := pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: pubDER})
 
 	for _, tc := range []struct {
 		name string
@@ -144,6 +148,8 @@ func TestKeyAmongSeveralPEMBlocks(t *testing.T) {
 		{"parameters then key", join(params, keyBlock)},
 		{"certificate then key", join(certPEM, keyBlock)},
 		{"parameters, certificate, key", join(params, certPEM, keyBlock)},
+		{"public key then key", join(pub, keyBlock)},
+		{"unknown block then key", join(pem.EncodeToMemory(&pem.Block{Type: "X509 CRL", Bytes: []byte("x")}), keyBlock)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			der, _, err := ParsePair(certPEM, tc.key)
@@ -163,6 +169,8 @@ func TestKeyAmongSeveralPEMBlocks(t *testing.T) {
 	}{
 		{"parameters only", params, ErrNoKey},
 		{"certificate only", certPEM, ErrNoKey},
+		{"public key only", pub, ErrNoKey},
+		{"unsupported private key", join(pub, pem.EncodeToMemory(&pem.Block{Type: "DSA PRIVATE KEY", Bytes: []byte("x")})), ErrNoKey},
 		{"no PEM", []byte("garbage"), ErrNotPEM},
 		{"encrypted after parameters", join(params, pem.EncodeToMemory(&pem.Block{Type: "ENCRYPTED PRIVATE KEY", Bytes: []byte("x")})), ErrEncryptedKey},
 	} {
@@ -279,5 +287,55 @@ func TestSerialText(t *testing.T) {
 	}
 	if got := SerialText(nil); got != "" {
 		t.Errorf("nil: %q", got)
+	}
+}
+
+func TestSelfSignedRequest(t *testing.T) {
+	now := time.Now().Truncate(time.Second)
+	req := Request{
+		CommonName: "vpn.example.test", Organization: "Esempio Srl", OrganizationalUnit: "IT",
+		Locality: "Torino", Province: "Piemonte", Country: "IT",
+		DNSNames: []string{"alt.example.test", "vpn.example.test"},
+		IPs:      []net.IP{net.ParseIP("192.0.2.7")},
+		Days:     365,
+	}
+	c, k, err := SelfSignedRequest(req, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pair, err := tls.X509KeyPair(c, k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leaf, err := x509.ParseCertificate(pair.Certificate[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := leaf.Subject
+	if s.String() != "CN=vpn.example.test,OU=IT,O=Esempio Srl,L=Torino,ST=Piemonte,C=IT" {
+		t.Fatalf("subject %s", s)
+	}
+	// The CN comes first and is not repeated.
+	if fmt.Sprint(leaf.DNSNames) != "[vpn.example.test alt.example.test]" || len(leaf.IPAddresses) != 1 || !leaf.IPAddresses[0].Equal(net.ParseIP("192.0.2.7")) {
+		t.Fatalf("SAN %v %v", leaf.DNSNames, leaf.IPAddresses)
+	}
+	if leaf.NotAfter.Sub(now) != 365*24*time.Hour {
+		t.Fatalf("NotAfter %v", leaf.NotAfter)
+	}
+	// An IP common name goes among the IP addresses, once.
+	c, _, err = SelfSignedRequest(Request{CommonName: "192.0.2.7", IPs: []net.IP{net.ParseIP("192.0.2.7")}}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := FirstCertificate(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leaf, _ = x509.ParseCertificate(der)
+	if len(leaf.IPAddresses) != 1 || len(leaf.DNSNames) != 0 || leaf.NotAfter.Sub(now) != 3650*24*time.Hour {
+		t.Fatalf("IP CN: %v %v %v", leaf.IPAddresses, leaf.DNSNames, leaf.NotAfter)
+	}
+	if _, _, err := SelfSignedRequest(Request{CommonName: "x", Days: -1}, now); err == nil {
+		t.Fatal("negative days accepted")
 	}
 }

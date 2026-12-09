@@ -191,7 +191,8 @@ table.data td.num, table.data th.num { text-align: right; font-variant-numeric: 
 table.data td.act { text-align: right; white-space: nowrap; }
 table.data td.nowrap { white-space: nowrap; }
 /* Nine columns: tighter side padding keeps the last data column clear of the sticky Actions column on a desktop screen. */
-.hubs-list table.data th, .hubs-list table.data td, .users-list table.data th, .users-list table.data td { padding-left: .75rem; padding-right: .75rem; }
+.hubs-list table.data th, .hubs-list table.data td, .users-list table.data th, .users-list table.data td,
+.sessions-list table.data th, .sessions-list table.data td { padding-left: .75rem; padding-right: .75rem; }
 /* The long label of the Access column may wrap, so that the column does not push the table past its card. */
 .users-list td .pill { white-space: normal; align-items: flex-start; border-radius: .9rem; }
 .users-list td .pill::before { flex: none; margin-top: .4rem; }

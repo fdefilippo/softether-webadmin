@@ -41,6 +41,7 @@ func hubGroup(hub, esc string) NavGroup {
 		{Path: "/hub/properties", Key: "nav.hub_properties", Icon: "sliders", Href: "/hub/properties?hub=" + esc},
 		{Path: "/hub/users", Key: "nav.hub_users", Icon: "user", Href: "/hub/users?hub=" + esc},
 		{Path: "/hub/groups", Key: "nav.hub_groups", Icon: "users", Href: "/hub/groups?hub=" + esc},
+		{Path: "/hub/sessions", Key: "nav.hub_sessions", Icon: "activity", Href: "/hub/sessions?hub=" + esc},
 		{Path: "/cascades", Key: "nav.cascades", Icon: "link", Href: "/cascades?hub=" + esc},
 	}}
 }
@@ -110,6 +111,45 @@ func TestBackPath(t *testing.T) {
 	} {
 		if got := backPath(p); got != want {
 			t.Errorf("backPath(%q) = %q, want %q", p, got, want)
+		}
+	}
+}
+
+func TestHubNavSessions(t *testing.T) {
+	st := NewSessionStore(time.Minute, time.Hour, newClock().Now)
+	server := st.Create(rpc.Credential{}, "en")
+	hubAdmin := st.CreateWithHub(rpc.Credential{Username: "hq", Password: "x"}, "HQ", "en")
+	hubG := hubGroup("HQ", "HQ")
+	for _, tc := range []struct {
+		sess       *Session
+		path       string
+		sessions   string // aria-current of Sessions
+		cascades   string
+		menu, back string
+	}{
+		{server, "/hub/sessions", "page", "", "/hub/sessions", "/hub/sessions"},
+		{server, "/hub/sessions/mac", "true", "", "/hub/sessions", "/hub/sessions/mac"},
+		{server, "/hub/sessions/ip", "true", "", "/hub/sessions", "/hub/sessions/ip"},
+		{server, "/hub/sessions/ip/delete", "true", "", "/hub/sessions", "/hub/sessions/ip"},
+		{server, "/hub/sessions/disconnect", "true", "", "/hub/sessions", "/hub/sessions"},
+		{hubAdmin, "/hub/session", "true", "", "/hub/sessions", "/hub/sessions"},
+		{hubAdmin, "/hub/sessions", "page", "", "/hub/sessions", "/hub/sessions"},
+	} {
+		v := View{Session: tc.sess, Path: tc.path, Hub: "HQ"}
+		if got := v.NavCurrent(hubG, "/hub/sessions"); got != tc.sessions {
+			t.Errorf("%s: Sessions is %q, want %q", tc.path, got, tc.sessions)
+		}
+		if got := v.NavCurrent(hubG, "/cascades"); got != tc.cascades {
+			t.Errorf("%s: Cascade Connection is %q, want %q", tc.path, got, tc.cascades)
+		}
+		if m, ok := menuPath(tc.path); !ok || m != tc.menu {
+			t.Errorf("menuPath(%s) = %q %v, want %q", tc.path, m, ok, tc.menu)
+		}
+		if got := backPath(tc.path); got != tc.back {
+			t.Errorf("backPath(%s) = %s, want %s", tc.path, got, tc.back)
+		}
+		if got := v.HubPageKey(); got != "nav.hub_sessions" {
+			t.Errorf("%s: breadcrumb key %s", tc.path, got)
 		}
 	}
 }

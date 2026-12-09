@@ -258,6 +258,13 @@ func NewServer(d Deps) *Server {
 	mux.Handle("POST /hub/group/members", hubSection(s.hubGroupMembersSave))
 	mux.Handle("GET /hub/group/policy", hubSection(s.hubGroupPolicy))
 	mux.Handle("POST /hub/group/policy", hubSection(s.hubGroupPolicySave))
+	mux.Handle("GET /hub/sessions", hubSection(s.hubSessions))
+	mux.Handle("GET /hub/session", hubSection(s.hubSession))
+	mux.Handle("POST /hub/sessions/disconnect", hubSection(s.hubSessionDisconnect))
+	mux.Handle("GET /hub/sessions/mac", hubSection(s.hubMacTable))
+	mux.Handle("GET /hub/sessions/ip", hubSection(s.hubIPTable))
+	mux.Handle("POST /hub/sessions/mac/delete", hubSection(s.hubTableDelete(tableMAC)))
+	mux.Handle("POST /hub/sessions/ip/delete", hubSection(s.hubTableDelete(tableIP)))
 	mux.Handle("GET /server/listeners", admin(s.listeners))
 	for _, action := range []string{"create", "enable", "disable", "delete"} {
 		mux.Handle("POST /server/listeners/"+action, admin(s.listenerAction))

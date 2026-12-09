@@ -196,6 +196,7 @@ func cloneHubLists(h *FakeHub) {
 	}
 	h.Groups = slices.Clone(h.Groups)
 	h.logins = maps.Clone(h.logins)
+	cloneSessionLists(h)
 }
 
 // userCall answers the methods of the users and the groups, in the order
