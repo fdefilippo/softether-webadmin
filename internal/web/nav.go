@@ -48,6 +48,7 @@ var hubNavItems = []NavItem{
 	{Path: "/hub/groups", Key: "nav.hub_groups", Icon: "users"},
 	{Path: "/hub/sessions", Key: "nav.hub_sessions", Icon: "activity"},
 	{Path: "/hub/access", Key: "nav.hub_access", Icon: "shield"},
+	{Path: "/hub/securenat", Key: "nav.hub_securenat", Icon: "nat"},
 	{Path: "/cascades", Key: "nav.cascades", Icon: "link"},
 }
 
@@ -129,7 +130,7 @@ func menuPath(p string) (string, bool) {
 }
 
 // subPages are the pages under a menu item that have forms of their own.
-var subPages = []string{"/server/protocols/etherip", "/server/protocols/wireguard", "/server/protocols/openvpn", "/hubs/new", "/hub/users/new", "/hub/groups/new", "/cascades/new", "/bridges/new", "/l3switches/new", "/hub/properties/admin", "/hub/properties/ext", "/hub/properties/message", "/hub/sessions/mac", "/hub/sessions/ip", "/hub/access/rule", "/hub/access/ip", "/hub/access/ip/rule"}
+var subPages = []string{"/server/protocols/etherip", "/server/protocols/wireguard", "/server/protocols/openvpn", "/hubs/new", "/hub/users/new", "/hub/groups/new", "/cascades/new", "/bridges/new", "/l3switches/new", "/hub/properties/admin", "/hub/properties/ext", "/hub/properties/message", "/hub/sessions/mac", "/hub/sessions/ip", "/hub/access/rule", "/hub/access/ip", "/hub/access/ip/rule", "/hub/securenat/settings", "/hub/securenat/nat", "/hub/securenat/dhcp"}
 
 // backPath is the page that request path p belongs to (the page whose form
 // sent a POST to p, or the page a GET shows or serves a download of): the

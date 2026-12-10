@@ -43,6 +43,7 @@ func hubGroup(hub, esc string) NavGroup {
 		{Path: "/hub/groups", Key: "nav.hub_groups", Icon: "users", Href: "/hub/groups?hub=" + esc},
 		{Path: "/hub/sessions", Key: "nav.hub_sessions", Icon: "activity", Href: "/hub/sessions?hub=" + esc},
 		{Path: "/hub/access", Key: "nav.hub_access", Icon: "shield", Href: "/hub/access?hub=" + esc},
+		{Path: "/hub/securenat", Key: "nav.hub_securenat", Icon: "nat", Href: "/hub/securenat?hub=" + esc},
 		{Path: "/cascades", Key: "nav.cascades", Icon: "link", Href: "/cascades?hub=" + esc},
 	}}
 }

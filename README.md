@@ -20,8 +20,8 @@ panel covers:
   with WireGuard client keys and the OpenVPN client configuration.
 - **Virtual Hubs**: create, put online or offline, delete; for each Hub a section with
   status, properties (general settings, Admin Options, Extended Options, message to clients),
-  users, groups, Security Policies, sessions, the MAC and IP tables, the Access List and the
-  Source IP Address Limit List.
+  users, groups, Security Policies, sessions, the MAC and IP tables, the Access List, the
+  Source IP Address Limit List and SecureNAT.
 - **Users and groups**: the six authentication types (anonymous, password, user certificate,
   signed certificate, RADIUS, NT domain), expiry, group membership, statistics.
 - **Sessions**: the sessions connected to a Virtual Hub (users, Cascade Connections, SecureNAT, Local Bridges,
@@ -39,6 +39,16 @@ panel covers:
   from) works the same way. The Admin Options that limit them are respected, and when an option would
   make the server silently drop values from rules (delay, jitter and loss; `include:` and `exclude:`
   users) the panel asks for confirmation first.
+- **SecureNAT**: the Virtual NAT and the Virtual DHCP Server of a Virtual Hub, in four tabs. Turn
+  SecureNAT on (after the confirmation VPN Server Manager shows) and off; change every setting of
+  its configuration window with the same validity rules: virtual host, Virtual NAT, log, Virtual DHCP
+  Server and the static routes sent to the clients. SoftEther replaces the whole settings
+  structure and zeroes any field a request leaves out, so a save is one call that carries all the
+  fields, refused when someone else changed the settings since the page was opened. A group that is
+  on is validated whole, as in VPN Server Manager, and what the panel cannot change (a group that is
+  off, routes the server does not let it change) goes back exactly as read. The NAT table, the DHCP table and the operating
+  status are read-only. The Admin Options `no_securenat`, `no_securenat_enablenat` and
+  `no_securenat_enabledhcp`, and the capabilities of the server, are respected and explained.
 - **Cascade Connections**, **Local Bridges** and **Virtual Layer 3 Switches**.
 - **Virtual Hub Administrator** role: sign in with a Hub's password and manage only that Hub,
   within the limits its Admin Options set.
@@ -49,7 +59,7 @@ WireGuard, the UDP port list of the protocols, the OpenVPN options and the ciphe
 Protocols page hides those controls, and the pages built on them say that they need the
 Developer Edition.
 
-Still to come: SecureNAT, trusted CAs, CRLs,
+Still to come: trusted CAs, CRLs,
 RADIUS settings and logs, then clustering, DDNS and configuration backup.
 
 | | |

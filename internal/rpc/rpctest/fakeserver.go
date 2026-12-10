@@ -126,6 +126,10 @@ type FakeHub struct {
 	acs        []rpcapi.Ac
 	accessNext []rpcapi.Access
 	acNext     []rpcapi.Ac
+
+	// SecureNAT: whether it is on, its options and the tables and counters it
+	// shows while it runs; see securenat.go.
+	snatState
 }
 
 // protoOpt is one protocol option as the real server stores it: a type and the
@@ -210,7 +214,7 @@ func New(t testing.TB) *FakeServer {
 	f.proto = initialProto(t)
 	f.protoRaw = map[string]rpcapi.ProtoOptions{}
 	f.ipsec = rpcapi.IPsecServices{IPsec_Secret: "vpn", L2TP_DefaultHub: "DEFAULT"}
-	f.hubs = []FakeHub{newFakeHub("DEFAULT", true, rpcapi.HubTypeStandalone, false, "")}
+	f.hubs = []FakeHub{newFakeHub(0, "DEFAULT", true, rpcapi.HubTypeStandalone, false, "")}
 	f.br.initBridges()
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -441,8 +445,8 @@ func (f *FakeServer) Cert() *x509.Certificate { f.mu.Lock(); defer f.mu.Unlock()
 func (f *FakeServer) SetHubs(names ...string) {
 	f.mu.Lock()
 	f.hubs = nil
-	for _, n := range names {
-		f.hubs = append(f.hubs, newFakeHub(n, true, rpcapi.HubTypeStandalone, false, ""))
+	for i, n := range names {
+		f.hubs = append(f.hubs, newFakeHub(i, n, true, rpcapi.HubTypeStandalone, false, ""))
 	}
 	f.hubStatus = nil
 	f.dropOrphanLinks()
@@ -966,7 +970,7 @@ func (f *FakeServer) dispatch(w http.ResponseWriter, req request) {
 			reply(w, req.ID, nil, 57, "hub exists")
 			return
 		}
-		f.hubs = append(f.hubs, newFakeHub(name, p.Online, p.HubType, p.NoEnum, p.AdminPasswordPlainText))
+		f.hubs = append(f.hubs, newFakeHub(len(f.hubs), name, p.Online, p.HubType, p.NoEnum, p.AdminPasswordPlainText))
 		out = p // the real server echoes the request, password and MaxSession included
 	case "GetHub":
 		var p rpcapi.CreateHub
@@ -1077,6 +1081,13 @@ func (f *FakeServer) dispatch(w http.ResponseWriter, req request) {
 		out = result
 	case "EnumSession", "GetSessionStatus", "DeleteSession", "EnumMacTable", "DeleteMacTable", "EnumIpTable", "DeleteIpTable":
 		result, e := f.sessionCall(req)
+		if e != nil {
+			reply(w, req.ID, nil, e.code, e.msg)
+			return
+		}
+		out = result
+	case "EnableSecureNAT", "DisableSecureNAT", "GetSecureNATOption", "SetSecureNATOption", "GetSecureNATStatus", "EnumNAT", "EnumDHCP":
+		result, e := f.secureNATCall(req)
 		if e != nil {
 			reply(w, req.ID, nil, e.code, e.msg)
 			return

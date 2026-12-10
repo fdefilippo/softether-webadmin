@@ -1,0 +1,76 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "snat-text"}}<div class="field"><label for="{{.Name}}">{{.Label}}</label><input class="input" id="{{.Name}}" name="{{.Name}}" value="{{.Value}}"{{if .Numeric}} inputmode="numeric"{{end}}{{if eq .Name "domain"}} dir="auto"{{end}} autocomplete="off" spellcheck="false"{{if .Locked}} readonly{{end}}{{if .Err}} aria-invalid="true"{{end}}{{with .Described}} aria-describedby="{{.}}"{{end}}{{if .Focus}} autofocus{{end}}>{{with .Hint}}<span class="hint" id="{{$.Name}}-h">{{.}}</span>{{end}}{{with .Err}}<span class="err" id="{{$.Name}}-e">{{.}}</span>{{end}}</div>{{end}}
+{{define "snat-check"}}<div class="field"><label><input type="checkbox" id="{{.Name}}" name="{{.Name}}" value="on"{{if .Checked}} checked{{end}}{{if .Locked}} disabled{{end}}{{if .Err}} aria-invalid="true"{{end}}{{with .Described}} aria-describedby="{{.}}"{{end}}{{if .Focus}} autofocus{{end}}> {{.Label}}</label>{{if .Locked}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}{{with .Hint}}<span class="hint" id="{{$.Name}}-h">{{.}}</span>{{end}}{{with .Err}}<span class="err" id="{{$.Name}}-e">{{.}}</span>{{end}}</div>{{end}}
+{{define "content"}}
+{{$d := .Data}}{{$st := $d.State}}{{$f := $d.F}}
+<div class="page-head"><div>
+  {{template "hub-crumb" .}}
+  <h1>{{.T "hubsnat.title"}}</h1>
+  <p>{{.T "hubsnat.settings_lead"}}</p>
+</div></div>
+<div class="stack">
+{{template "tabs" .}}
+{{if $d.Conflict}}<div class="alert warn" role="status">{{icon "warn"}}<div><p id="snat-conflict">{{$d.Notice}}</p><div class="actions"><a class="btn" href="{{$d.SettingsURL}}">{{.T "hubsnat.current_settings"}}</a></div></div></div>
+{{else}}{{with $d.Notice}}{{if $d.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}{{end}}
+{{if not $st.Supported}}<section class="card"><div class="card-body"><p class="muted">{{.T "hubsnat.unsupported"}}</p></div></section>
+{{else}}
+{{if $d.Block}}<p class="muted" id="snat-why">{{.T "hub.blocked_by" $d.Block}}</p>{{end}}
+<form class="snat-form stack" method="post" action="/hub/securenat/settings">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="hub" value="{{$d.Hub}}">
+<input type="hidden" name="ver" value="{{$d.Ver}}">
+<section class="card" id="snat-host">
+<div class="card-head"><div><h2>{{.T "hubsnat.group_host"}}</h2></div></div>
+<div class="card-body"><div class="form">
+{{template "snat-text" index $f "mac"}}
+<div class="input-inline">{{template "snat-text" index $f "ip"}}{{template "snat-text" index $f "mask"}}</div>
+</div></div>
+</section>
+<section class="card" id="snat-nat">
+<div class="card-head"><div><h2>{{.T "hubsnat.group_nat"}}</h2></div></div>
+<div class="card-body"><div class="form">
+{{template "snat-check" index $f "use_nat"}}
+{{with index $d.Notes "snat-nat-why"}}<p class="hint" id="snat-nat-why">{{.}}</p>{{end}}
+{{with index $d.Notes "snat-nat-once"}}<p class="hint" id="snat-nat-once">{{.}}</p>{{end}}
+<div class="snat-group{{if $d.ErrIn "mtu" "tcp_timeout" "udp_timeout"}} has-err{{end}}" data-snat="nat">
+<div class="input-inline">{{template "snat-text" index $f "mtu"}}{{template "snat-text" index $f "tcp_timeout"}}{{template "snat-text" index $f "udp_timeout"}}</div>
+</div>
+{{template "snat-check" index $f "save_log"}}
+</div></div>
+</section>
+<section class="card" id="snat-dhcp">
+<div class="card-head"><div><h2>{{.T "hubsnat.group_dhcp"}}</h2></div></div>
+<div class="card-body"><div class="form">
+{{template "snat-check" index $f "use_dhcp"}}
+{{with index $d.Notes "snat-dhcp-why"}}<p class="hint" id="snat-dhcp-why">{{.}}</p>{{end}}
+{{with index $d.Notes "snat-dhcp-once"}}<p class="hint" id="snat-dhcp-once">{{.}}</p>{{end}}
+<div class="snat-group{{if $d.ErrIn "dhcp_start" "dhcp_end" "dhcp_mask" "lease" "gateway" "dns1" "dns2" "domain"}} has-err{{end}}" data-snat="dhcp">
+<div class="input-inline">{{template "snat-text" index $f "dhcp_start"}}{{template "snat-text" index $f "dhcp_end"}}</div>
+<div class="input-inline">{{template "snat-text" index $f "dhcp_mask"}}{{template "snat-text" index $f "lease"}}</div>
+<p class="label"><strong>{{.T "hubsnat.group_clients"}}</strong></p>
+{{template "snat-text" index $f "gateway"}}
+<div class="input-inline">{{template "snat-text" index $f "dns1"}}{{template "snat-text" index $f "dns2"}}</div>
+{{template "snat-text" index $f "domain"}}
+</div>
+</div></div>
+</section>
+<section class="card" id="snat-routes">
+<div class="card-head"><div><h2>{{.T "hubsnat.group_routes"}}</h2></div></div>
+<div class="card-body"><div class="form">
+<p class="hint">{{.T "hubsnat.routes_help_1"}}</p>
+<p class="hint">{{.T "hubsnat.routes_help_2"}}</p>
+<p class="hint">{{.T "hubsnat.routes_help_3"}}</p>
+<p class="hint">{{.T "hubsnat.routes_help_4"}}</p>
+{{with index $d.Notes "snat-routes-restricted"}}<div class="alert warn" role="status" id="snat-routes-restricted">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{end}}
+{{with index $d.Notes "snat-routes-why"}}<p class="hint" id="snat-routes-why">{{.}}</p>{{end}}
+{{with index $f "routes"}}<div class="field"><label for="routes">{{.Label}}</label><textarea class="input" id="routes" name="routes" rows="6" dir="ltr" autocomplete="off" spellcheck="false"{{if .Locked}} readonly{{end}}{{if .Err}} aria-invalid="true"{{end}} aria-describedby="routes-h routes-x{{range .Refs}} {{.}}{{end}}{{if .Err}} routes-e{{end}}"{{if .Focus}} autofocus{{end}}>
+{{.Value}}</textarea><span class="hint" id="routes-h">{{$.T "hubsnat.routes_help_6"}}</span><span class="hint" id="routes-x">{{$.T "hubsnat.routes_example"}}</span>{{with .Err}}<span class="err" id="routes-e">{{.}}</span>{{end}}</div>{{end}}
+<p class="hint">{{.T "hubsnat.routes_help_7"}}</p>
+</div></div>
+</section>
+{{if not $d.Lock.All}}<div class="actions"><button class="btn primary"{{if $d.Conflict}} disabled aria-describedby="snat-conflict"{{end}}>{{icon "check"}}{{.T "hub.save"}}</button></div>{{end}}
+</form>
+{{end}}
+</div>
+{{end}}

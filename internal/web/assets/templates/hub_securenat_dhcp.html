@@ -1,0 +1,22 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}{{$st := $d.State}}
+<div class="page-head"><div>
+  {{template "hub-crumb" .}}
+  <h1>{{.T "hubsnat.title"}}</h1>
+  <p>{{.T "hubsnat.dhcp_lead"}}</p>
+</div><div class="actions"><a class="btn" id="securenat-refresh" href="{{$d.Refresh}}">{{icon "refresh"}}{{.T "hubsnat.refresh"}}</a></div></div>
+<div class="stack">
+{{template "tabs" .}}
+<section class="card">
+{{if not $st.Supported}}<div class="card-body"><p class="muted">{{.T "hubsnat.unsupported"}}</p></div>
+{{else if not $st.Enabled}}<div class="card-body"><p><span class="pill off">{{.T "hubsnat.state_off"}}</span></p><p>{{.T "hubsnat.not_running"}}</p><p class="muted"><a href="{{$d.StatusURL}}">{{.T "hubsnat.link_status"}}</a></p></div>
+{{else if not $st.Online}}<div class="card-body"><p><span class="pill warn">{{.T "hubsnat.state_waiting_pill"}}</span></p><p>{{.T "hubsnat.hub_offline"}}</p><p class="muted"><a href="{{$d.StatusURL}}">{{.T "hubsnat.link_status"}}</a></p></div>
+{{else}}
+<div class="card-body flush"><div class="table-wrap"><table class="data"><caption class="sr-only">{{.T "hubsnat.tab_dhcp"}}</caption><thead><tr><th scope="col">{{.T "hubsnat.col_id"}}</th><th scope="col">{{.T "hubsnat.col_leased"}}</th><th scope="col">{{.T "hubsnat.col_expires"}}</th><th scope="col">{{.T "hubsnat.col_mac"}}</th><th scope="col">{{.T "hubsnat.col_ip"}}</th><th scope="col">{{.T "hubsnat.col_host"}}</th></tr></thead><tbody>
+{{range $r := $d.Dhcp}}<tr><td>{{$r.ID}}</td><td class="nowrap">{{if $r.Leased.IsZero}}&ndash;{{else}}{{$r.Leased.UTC.Format "2006-01-02 15:04:05"}} UTC{{end}}</td><td class="nowrap">{{if $r.Expires.IsZero}}&ndash;{{else}}{{$r.Expires.UTC.Format "2006-01-02 15:04:05"}} UTC{{end}}</td><td><span class="mono">{{$r.MAC}}</span></td><td><span class="mono">{{$r.IP}}</span></td><td>{{with $r.Host}}<bdi>{{.}}</bdi>{{else}}&ndash;{{end}}</td></tr>{{else}}<tr><td colspan="6">{{.T "hubsnat.dhcp_empty"}}</td></tr>{{end}}</tbody></table></div></div>
+{{end}}
+</section>
+</div>
+{{end}}

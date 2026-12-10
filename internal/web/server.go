@@ -274,6 +274,13 @@ func NewServer(d Deps) *Server {
 	mux.Handle("GET /hub/access/ip/rule", hubSection(s.hubAccessIPRule))
 	mux.Handle("POST /hub/access/ip/rule", hubSection(s.hubAccessIPSave))
 	mux.Handle("POST /hub/access/ip/delete", hubSection(s.hubAccessIPDelete))
+	mux.Handle("GET /hub/securenat", hubSection(s.hubSecureNAT))
+	mux.Handle("POST /hub/securenat/enable", hubSection(s.hubSecureNATEnable))
+	mux.Handle("POST /hub/securenat/disable", hubSection(s.hubSecureNATDisable))
+	mux.Handle("GET /hub/securenat/settings", hubSection(s.hubSecureNATSettings))
+	mux.Handle("POST /hub/securenat/settings", hubSection(s.hubSecureNATSettingsSave))
+	mux.Handle("GET /hub/securenat/nat", hubSection(s.hubSecureNATNat))
+	mux.Handle("GET /hub/securenat/dhcp", hubSection(s.hubSecureNATDhcp))
 	mux.Handle("GET /server/listeners", admin(s.listeners))
 	for _, action := range []string{"create", "enable", "disable", "delete"} {
 		mux.Handle("POST /server/listeners/"+action, admin(s.listenerAction))

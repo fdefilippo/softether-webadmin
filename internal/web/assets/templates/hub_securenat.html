@@ -1,0 +1,45 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}{{$st := $d.State}}
+<div class="page-head"><div>
+  {{template "hub-crumb" .}}
+  <h1>{{.T "hubsnat.title"}}</h1>
+  <p>{{.T "hubsnat.lead"}}</p>
+</div><div class="actions"><a class="btn" id="securenat-refresh" href="{{$d.Refresh}}">{{icon "refresh"}}{{.T "hubsnat.refresh"}}</a></div></div>
+<div class="stack">
+{{template "tabs" .}}
+{{with $d.Notice}}{{if $d.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
+{{if not $st.Supported}}<section class="card"><div class="card-body"><p class="muted">{{.T "hubsnat.unsupported"}}</p></div></section>
+{{else}}
+<div class="alert warn">{{icon "warn"}}<div><p>{{.T "hubsnat.intro" (.Isolate $d.Hub)}}</p><p><strong>{{.T "hubsnat.warning_head"}}</strong></p><p>{{.T "hubsnat.warning"}}</p><p>{{.T "hubsnat.warning_more"}}</p></div></div>
+<section class="card">
+<div class="card-head"><div><h2>{{.T "hubsnat.state_title"}}</h2></div></div>
+<div class="card-body snat-state">
+{{if not $st.Enabled}}<p><span class="pill off">{{.T "hubsnat.state_off"}}</span></p>
+{{else if $st.Online}}<p><span class="pill ok">{{.T "hubsnat.state_on"}}</span></p>
+{{else}}<p><span class="pill warn">{{.T "hubsnat.state_waiting_pill"}}</span></p><p>{{.T "hubsnat.state_waiting"}}</p><p class="muted"><a href="{{$d.StatusURL}}">{{.T "hubsnat.state_waiting_link"}}</a></p>{{end}}
+{{if $d.Block}}<p class="muted" id="securenat-why">{{.T "hub.blocked_by" $d.Block}}</p>{{end}}
+{{if $st.Enabled}}<form method="post" action="/hub/securenat/disable"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="hub" value="{{$d.Hub}}"><div class="actions"><button class="btn danger"{{if $d.Block}} disabled aria-describedby="securenat-why"{{end}}>{{.T "hubsnat.disable"}}</button></div></form>
+<p class="muted">{{.T "hubsnat.disable_note"}}</p>
+{{else}}<form method="post" action="/hub/securenat/enable"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="hub" value="{{$d.Hub}}"><div class="actions"><button class="btn primary"{{if $d.Block}} disabled aria-describedby="securenat-why"{{end}}>{{.T "hubsnat.enable"}}</button></div></form>{{end}}
+</div>
+</section>
+{{if $st.Running}}
+<section class="card">
+<div class="card-head"><div><h2>{{.T "hubsnat.counters_title"}}</h2></div></div>
+<div class="card-body"><dl class="kv">
+<dt>{{.T "hubsnat.st_tcp"}}</dt><dd>{{$d.Status.NumTcpSessions}}</dd>
+<dt>{{.T "hubsnat.st_udp"}}</dt><dd>{{$d.Status.NumUdpSessions}}</dd>
+<dt>{{.T "hubsnat.st_icmp"}}</dt><dd>{{$d.Status.NumIcmpSessions}}</dd>
+<dt>{{.T "hubsnat.st_dns"}}</dt><dd>{{$d.Status.NumDnsSessions}}</dd>
+<dt>{{.T "hubsnat.st_dhcp"}}</dt><dd>{{$d.Status.NumDhcpClients}}</dd>
+<dt>{{.T "hubsnat.st_kernel"}}</dt><dd>{{if $d.Status.IsKernelMode}}{{.T "hubsnat.yes"}}{{else}}{{.T "hubsnat.no"}}{{end}}</dd>
+<dt>{{.T "hubsnat.st_raw"}}</dt><dd>{{if $d.Status.IsRawIpMode}}{{.T "hubsnat.yes"}}{{else}}{{.T "hubsnat.no"}}{{end}}</dd>
+</dl></div>
+</section>
+{{end}}
+<p class="muted"><a href="{{$d.ExtURL}}">{{.T "hubsnat.ext_link"}}</a></p>
+{{end}}
+</div>
+{{end}}

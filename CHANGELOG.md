@@ -5,6 +5,35 @@ so every tag `vX.Y.Z` needs a `## [X.Y.Z]` section here before it is pushed.
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-10
+
+### Added
+
+- **SecureNAT** of a Virtual Hub: a "SecureNAT" page in the section of each Virtual Hub, with four
+  tabs (Status, Settings, NAT table, DHCP table), for both roles. The Status tab turns SecureNAT on
+  (after a confirmation with the text of VPN Server Manager and the settings it would start with) and
+  off, says whether it is off, on, or on but waiting for an offline Hub, and shows the operating
+  counters while it runs. The audit records `hub_securenat_enabled`, `hub_securenat_disabled` and
+  `hub_securenat_saved`, with the changed groups (`host`, `nat`, `dhcp`, `routes`, `log`) in `detail`.
+- **Every setting of SecureNAT Configuration** in the Settings tab, with the validity rules of VPN
+  Server Manager: the virtual host (MAC, IP address, mask), the Virtual NAT (MTU, TCP and UDP
+  timeouts), the log, the Virtual DHCP Server (range, mask, lease, gateway, DNS servers, domain) and
+  the static routes sent to the clients, which are normalized as the server does. SoftEther replaces
+  the whole structure and puts 0 in every field a request leaves out, so a save is one
+  `SetSecureNATOption` with all the fields, sent only if the settings are still the ones the page
+  showed (any change, even of another field, is a conflict and nothing is written), with the fields
+  of a group that is switched off sent as read, and an uncertain result never repeated. The panel
+  never writes values that VPN Server Manager would refuse but the server accepts (an MTU of 9000, a
+  timeout of 1 second): in a group that is on every field is validated, even one the user did not
+  change, and must be brought into range before saving; in a group that is off such a value is kept
+  as read.
+- The **NAT table** and the **DHCP table**, read-only, and the Admin Options and capabilities of the
+  server respected: `no_securenat` makes the page read-only for the Virtual Hub Administrator,
+  `no_securenat_enablenat` and `no_securenat_enabledhcp` keep the Virtual NAT and the Virtual DHCP
+  Server from being turned on, and a server without `b_support_securenat`, `b_virtual_nat_disabled`
+  (cluster), `b_suppport_push_route_config` or `b_suppport_push_route` gets the matching limit with
+  its reason. The note of the Sessions tab and the SecureNAT row of the Hub status link to the page.
+
 ## [0.1.4] - 2026-12-10
 
 ### Added

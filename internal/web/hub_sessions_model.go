@@ -186,12 +186,15 @@ type whyLink struct{ Href, Key string }
 // SystemLink is the link that goes with the reason of a system kind: the
 // Cascade Connections of the Hub, and, for the administrator of the server
 // only (the Virtual Hub Administrator has no access to them), the pages of the
-// Local Bridges and of the Layer 3 Switches. SecureNAT has none. nil when
-// there is no link.
+// Local Bridges and of the Layer 3 Switches, and, for both roles, the page of
+// SecureNAT (a Virtual Hub Administrator with no_securenat sees the page too:
+// it says why it cannot change anything). nil when there is no link.
 func (v View) SystemLink(k sessionKind, hub string) *whyLink {
 	switch {
 	case k == kindCascade:
 		return &whyLink{hubURL("/cascades", hub), "hubsess.link_cascades"}
+	case k == kindSecureNAT:
+		return &whyLink{hubURL("/hub/securenat", hub), "hubsess.link_securenat"}
 	case k == kindLocalBridge && v.ServerAdmin():
 		return &whyLink{"/bridges", "hubsess.link_bridges"}
 	case k == kindL3Switch && v.ServerAdmin():

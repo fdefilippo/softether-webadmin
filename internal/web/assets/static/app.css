@@ -288,6 +288,19 @@ legend { font-weight: 500; margin-bottom: .5rem; padding: 0; }
   .acl-form:has(#src_mac_check:not(:checked)) [data-acl="src-mac"]:not(.has-err),
   .acl-form:has(#dst_mac_check:not(:checked)) [data-acl="dst-mac"]:not(.has-err) { display: none; }
 }
+/* The Settings form of SecureNAT: the fields of the Virtual NAT and of the Virtual DHCP Server stay visible but cannot be used while their box is off, with no script; they are still sent, and the server keeps them as they were read. Where the browser has no :has() they stay usable and the server answers a changed value with an error. A group with a field error never dims. */
+.snat-form p.hint { margin: 0; font-size: .8125rem; color: var(--muted); }
+.snat-form > .actions { justify-content: flex-end; }
+.snat-group { display: flex; flex-direction: column; gap: 1.1rem; }
+.snat-group > .input-inline { gap: 1.1rem .5rem; }
+/* A hint or an error under one field must not push its neighbour: the fields of a row stay top-aligned, labels on one line and boxes on one line (the bottom alignment of .input-inline is for a row that ends with a button). */
+.snat-group > .input-inline, .acl-form .input-inline { align-items: flex-start; }
+/* The state card of the Status tab: the pill, the explanation, the link, the button and its note are spaced apart. */
+.snat-state { display: flex; flex-direction: column; gap: .75rem; }
+@supports selector(:has(*)) {
+  .snat-form:has(#use_nat:not(:checked)) [data-snat="nat"]:not(.has-err),
+  .snat-form:has(#use_dhcp:not(:checked)) [data-snat="dhcp"]:not(.has-err) { opacity: .55; pointer-events: none; user-select: none; }
+}
 /* The entry form of the Source IP Address Limit List: the mask hides for one address, with no script; it is still sent, ParseAC ignores it, and a mask with an error never hides. */
 .ac-form > .actions { justify-content: flex-end; }
 @supports selector(:has(*)) {

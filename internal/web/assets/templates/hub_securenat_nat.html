@@ -1,0 +1,22 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}{{$st := $d.State}}
+<div class="page-head"><div>
+  {{template "hub-crumb" .}}
+  <h1>{{.T "hubsnat.title"}}</h1>
+  <p>{{.T "hubsnat.nat_lead"}}</p>
+</div><div class="actions"><a class="btn" id="securenat-refresh" href="{{$d.Refresh}}">{{icon "refresh"}}{{.T "hubsnat.refresh"}}</a></div></div>
+<div class="stack">
+{{template "tabs" .}}
+<section class="card">
+{{if not $st.Supported}}<div class="card-body"><p class="muted">{{.T "hubsnat.unsupported"}}</p></div>
+{{else if not $st.Enabled}}<div class="card-body"><p><span class="pill off">{{.T "hubsnat.state_off"}}</span></p><p>{{.T "hubsnat.not_running"}}</p><p class="muted"><a href="{{$d.StatusURL}}">{{.T "hubsnat.link_status"}}</a></p></div>
+{{else if not $st.Online}}<div class="card-body"><p><span class="pill warn">{{.T "hubsnat.state_waiting_pill"}}</span></p><p>{{.T "hubsnat.hub_offline"}}</p><p class="muted"><a href="{{$d.StatusURL}}">{{.T "hubsnat.link_status"}}</a></p></div>
+{{else}}
+<div class="card-body flush"><div class="table-wrap"><table class="data"><caption class="sr-only">{{.T "hubsnat.tab_nat"}}</caption><thead><tr><th scope="col">{{.T "hubsnat.col_id"}}</th><th scope="col">{{.T "hubsnat.col_protocol"}}</th><th scope="col">{{.T "hubsnat.col_src_host"}}</th><th scope="col">{{.T "hubsnat.col_src_port"}}</th><th scope="col">{{.T "hubsnat.col_dst_host"}}</th><th scope="col">{{.T "hubsnat.col_dst_port"}}</th><th scope="col">{{.T "hubsnat.col_created"}}</th><th scope="col">{{.T "hubsnat.col_last_comm"}}</th><th scope="col">{{.T "hubsnat.col_size"}}</th><th scope="col">{{.T "hubsnat.col_tcp_status"}}</th></tr></thead><tbody>
+{{range $r := $d.Nat}}<tr><td>{{$r.ID}}</td><td>{{if $r.ProtoKey}}{{$.T $r.ProtoKey}}{{else}}{{$r.Proto}}{{end}}</td><td><bdi>{{$r.Src}}</bdi></td><td>{{$r.SrcPort}}</td><td><bdi>{{$r.Dst}}</bdi></td><td>{{$r.DstPort}}</td><td class="nowrap">{{if $r.Created.IsZero}}&ndash;{{else}}{{$r.Created.UTC.Format "2006-01-02 15:04:05"}} UTC{{end}}</td><td class="nowrap">{{if $r.LastComm.IsZero}}&ndash;{{else}}{{$r.LastComm.UTC.Format "2006-01-02 15:04:05"}} UTC{{end}}</td><td class="nowrap">{{$r.RecvSent}}</td><td>{{if $r.TCPStateKey}}{{$.T $r.TCPStateKey}}{{else}}&ndash;{{end}}</td></tr>{{else}}<tr><td colspan="10">{{.T "hubsnat.nat_empty"}}</td></tr>{{end}}</tbody></table></div></div>
+{{end}}
+</section>
+</div>
+{{end}}

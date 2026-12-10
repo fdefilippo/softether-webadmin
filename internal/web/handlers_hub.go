@@ -326,6 +326,9 @@ type hubStatusData struct {
 // PropertiesURL is the URL of the Properties of the Hub.
 func (d hubStatusData) PropertiesURL() string { return hubURL("/hub/properties", d.Hub) }
 
+// SecureNATURL is the URL of the SecureNAT page of the Hub.
+func (d hubStatusData) SecureNATURL() string { return hubURL("/hub/securenat", d.Hub) }
+
 // hubStatus is the Status page of a Hub (spec 5.3): GetHubStatus, no action.
 func (s *Server) hubStatus(w http.ResponseWriter, r *http.Request) {
 	sess, _ := SessionFrom(r.Context())

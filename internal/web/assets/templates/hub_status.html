@@ -16,7 +16,7 @@
 <section class="card">
 <div class="card-head"><div><h2>{{.T "hub.status_title"}}</h2></div></div>
 <div class="card-body"><dl class="kv">
-<dt>{{.T "hub.st_securenat"}}</dt><dd>{{if $st.SecureNAT}}{{.T "hub.securenat_on"}}{{else}}{{.T "hub.securenat_off"}}{{end}}</dd>
+<dt>{{.T "hub.st_securenat"}}</dt><dd><a href="{{$d.SecureNATURL}}">{{if $st.SecureNAT}}{{.T "hub.securenat_on"}}{{else}}{{.T "hub.securenat_off"}}{{end}}</a></dd>
 <dt>{{.T "hub.st_sessions_client"}}</dt><dd>{{$st.SessionsClient}}</dd>
 <dt>{{.T "hub.st_sessions_bridge"}}</dt><dd>{{$st.SessionsBridge}}</dd>
 <dt>{{.T "hub.st_access_lists"}}</dt><dd>{{$st.AccessLists}}</dd>

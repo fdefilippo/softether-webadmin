@@ -50,6 +50,8 @@ func (s *bridgeState) initBridges() {
 		{"b_support_check_mac", 1}, {"b_support_check_tcp_state", 1}, {"b_support_ex_acl", 1},
 		{"b_support_redirect_url_acl", 1}, {"b_support_acl_group", 1},
 		{"i_max_access_lists", 32768},
+		{"b_support_securenat", 1}, {"b_suppport_push_route", 1}, {"b_suppport_push_route_config", 1},
+		{"i_max_secnat_tables", 4096},
 	}
 }
 
@@ -102,7 +104,9 @@ func (f *FakeServer) SetHiddenEthernet(names ...string) {
 // b_tap_supported 1 and b_is_in_vm 0, the five Access List capabilities
 // (b_support_check_mac, b_support_check_tcp_state, b_support_ex_acl,
 // b_support_redirect_url_acl, b_support_acl_group) 1 and i_max_access_lists
-// 32768; a server without Local Bridge support
+// 32768, and the SecureNAT ones: b_support_securenat, b_suppport_push_route and
+// b_suppport_push_route_config 1 (the server spells them with three p) and
+// i_max_secnat_tables 4096; a server without Local Bridge support
 // reports b_local_bridge 0 whatever is set.
 func (f *FakeServer) SetCaps(name string, v uint32) {
 	f.mu.Lock()

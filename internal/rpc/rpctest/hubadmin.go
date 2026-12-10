@@ -50,9 +50,10 @@ var (
 
 // newFakeHub is a Hub as the real server creates it: no session limit, no
 // message, every Admin Option at 0 and every Extended Option at its default
-// (SiSetDefaultHubOption).
-func newFakeHub(name string, online bool, typ rpcapi.HubType, noEnum bool, password string) FakeHub {
-	h := FakeHub{Name: name, Online: online, Type: typ, NoEnum: noEnum, Password: password}
+// (SiSetDefaultHubOption). index is its place in the list of the Hubs, which
+// gives its SecureNAT a MAC address of its own.
+func newFakeHub(index int, name string, online bool, typ rpcapi.HubType, noEnum bool, password string) FakeHub {
+	h := FakeHub{Name: name, Online: online, Type: typ, NoEnum: noEnum, Password: password, snatState: newSNATState(index)}
 	for _, o := range hubAdminOptionSpecs {
 		h.AdminOpts = append(h.AdminOpts, FakeOpt{o.name, o.def})
 	}
@@ -187,7 +188,8 @@ func (f *FakeServer) HubExtOptions(hub string) []FakeOpt {
 
 // SetHubStatus sets the counters GetHubStatus reports for the Hub (sessions,
 // users, traffic, logins...). The name, the type, the online flag and the
-// creation and last login times are always the Hub's own.
+// creation and last login times are always the Hub's own; so is SecureNATEnabled,
+// which this call sets in the SecureNAT of the Hub as it is, false included.
 func (f *FakeServer) SetHubStatus(hub string, st rpcapi.HubStatus) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -195,6 +197,10 @@ func (f *FakeServer) SetHubStatus(hub string, st rpcapi.HubStatus) {
 		f.hubStatus = map[string]rpcapi.HubStatus{}
 	}
 	f.hubStatus[asciiLower(hub)] = st
+	// SecureNAT is the Hub's own: what the counters say about it is copied as it is.
+	if i := f.hubIndex(hub); i >= 0 {
+		f.hubs[i].snatOn = st.SecureNATEnabled
+	}
 }
 
 // hubAdminOption returns the value of an Admin Option of the Hub at index i, 0
@@ -339,7 +345,7 @@ func (f *FakeServer) hubCall(req request) (any, *hubErr) {
 		}
 		h := f.hubs[i]
 		st := f.hubStatus[asciiLower(h.Name)]
-		st.HubName, st.Online, st.HubType = h.Name, h.Online, h.Type
+		st.HubName, st.Online, st.HubType, st.SecureNATEnabled = h.Name, h.Online, h.Type, h.snatOn
 		st.CreatedTime, st.LastLoginTime = rpcapi.Time{Time: h.Created}, rpcapi.Time{Time: h.LastLogin}
 		return st, nil
 
