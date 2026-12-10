@@ -45,7 +45,12 @@ type bridgeState struct {
 // and two adapters.
 func (s *bridgeState) initBridges() {
 	s.listed = []string{"eth0", "eth1"}
-	s.caps = []capEntry{{"b_local_bridge", 1}, {"b_tap_supported", 1}, {"b_is_in_vm", 0}}
+	s.caps = []capEntry{
+		{"b_local_bridge", 1}, {"b_tap_supported", 1}, {"b_is_in_vm", 0},
+		{"b_support_check_mac", 1}, {"b_support_check_tcp_state", 1}, {"b_support_ex_acl", 1},
+		{"b_support_redirect_url_acl", 1}, {"b_support_acl_group", 1},
+		{"i_max_access_lists", 32768},
+	}
 }
 
 // Bridges returns a copy of the Local Bridges, in registration order.
@@ -94,7 +99,10 @@ func (f *FakeServer) SetHiddenEthernet(names ...string) {
 }
 
 // SetCaps sets one value of GetCaps. The defaults are b_local_bridge 1,
-// b_tap_supported 1 and b_is_in_vm 0; a server without Local Bridge support
+// b_tap_supported 1 and b_is_in_vm 0, the five Access List capabilities
+// (b_support_check_mac, b_support_check_tcp_state, b_support_ex_acl,
+// b_support_redirect_url_acl, b_support_acl_group) 1 and i_max_access_lists
+// 32768; a server without Local Bridge support
 // reports b_local_bridge 0 whatever is set.
 func (f *FakeServer) SetCaps(name string, v uint32) {
 	f.mu.Lock()

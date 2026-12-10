@@ -1,0 +1,22 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  {{template "hub-crumb" .}}
+  <h1>{{.T "hubacl.title"}}</h1>
+  <p>{{.T "hubacl.lead"}}</p>
+</div><div class="actions">{{if not (or $d.Cluster $d.ReadOnly)}}{{if $d.Full}}<button class="btn primary" id="acl-new4" disabled aria-describedby="acl-limit-why">{{icon "plus"}}{{.T "hubacl.new4"}}</button><button class="btn" id="acl-new6" disabled aria-describedby="acl-limit-why">{{icon "plus"}}{{.T "hubacl.new6"}}</button>{{else}}<a class="btn primary" id="acl-new4" href="{{$d.NewURL "4"}}">{{icon "plus"}}{{.T "hubacl.new4"}}</a><a class="btn" id="acl-new6" href="{{$d.NewURL "6"}}">{{icon "plus"}}{{.T "hubacl.new6"}}</a>{{end}}{{end}}<a class="btn" id="acl-refresh" href="{{$d.Refresh}}">{{icon "refresh"}}{{.T "hubacl.refresh"}}</a></div></div>
+<div class="stack">
+{{template "tabs" .}}
+{{with $d.Notice}}{{if $d.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
+{{if $d.ReadOnly}}<p class="muted" id="acl-readonly-why">{{$d.ReadOnlyWhy}}</p>{{end}}
+{{if not (or $d.ReadOnly $d.Cluster)}}{{with $d.LimitWhy}}<p class="muted" id="acl-limit-why">{{.}}</p>{{end}}{{end}}
+<section class="card acl-list">
+{{if $d.Cluster}}<div class="card-body"><p class="muted">{{.T "hubacl.cluster"}}</p></div>
+{{else}}<div class="card-body flush"><div class="table-wrap"><table class="data"><caption class="sr-only">{{.T "hubacl.title"}}</caption><thead><tr><th scope="col" class="num">{{.T "hubacl.col_id"}}</th><th scope="col">{{.T "hubacl.col_action"}}</th><th scope="col">{{.T "hubacl.col_state"}}</th><th scope="col" class="num">{{.T "hubacl.col_priority"}}</th><th scope="col">{{.T "hubacl.col_note"}}</th><th scope="col">{{.T "hubacl.col_content"}}</th><th scope="col" class="act-end">{{.T "hubacl.col_actions"}}</th></tr></thead><tbody>
+{{range $r := $d.Rows}}<tr><td class="num">{{$r.ID}}</td><td>{{if $r.Discard}}{{$.T "hubacl.discard"}}{{else}}{{$.T "hubacl.pass"}}{{end}}</td><td>{{if $r.Active}}<span class="pill ok">{{$.T "hubacl.active"}}</span>{{else}}<span class="pill off">{{$.T "hubacl.inactive"}}</span>{{end}}</td><td class="num">{{$r.Priority}}</td><td>{{with $r.Note}}<bdi>{{.}}</bdi>{{else}}&ndash;{{end}}</td><td>{{if $r.IPv6}}<span class="muted">{{$.T "hubacl.ipv6"}}</span> {{end}}{{$.AccessSummary $r.Summary}}</td><td class="act act-end"><div class="actions"><a class="btn link sm" href="{{$d.EditURL $r.ID}}">{{if or $d.ReadOnly $d.Over}}{{$.T "hubacl.show"}}{{else}}{{$.T "hubacl.edit"}}{{end}}</a>{{if not $d.ReadOnly}}{{if $d.Full}}<button class="btn link sm" disabled aria-describedby="acl-limit-why">{{$.T "hubacl.clone"}}</button>{{else}}<a class="btn link sm" href="{{$d.CloneURL $r.ID}}">{{$.T "hubacl.clone"}}</a>{{end}}{{if $d.Over}}<button class="btn link sm" disabled aria-describedby="acl-limit-why">{{if $r.Active}}{{$.T "hubacl.disable"}}{{else}}{{$.T "hubacl.enable"}}{{end}}</button>{{else}}<form method="post" action="/hub/access/toggle"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="hub" value="{{$d.Hub}}"><input type="hidden" name="ver" value="{{$d.Ver}}"><input type="hidden" name="id" value="{{$r.ID}}"><input type="hidden" name="active" value="{{if $r.Active}}off{{else}}on{{end}}"><button class="btn link sm">{{if $r.Active}}{{$.T "hubacl.disable"}}{{else}}{{$.T "hubacl.enable"}}{{end}}</button></form>{{end}}{{if $d.NoDelete}}<button class="btn link danger-text sm" disabled aria-describedby="acl-limit-why">{{$.T "hubacl.delete"}}</button>{{else}}<form method="post" action="/hub/access/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="hub" value="{{$d.Hub}}"><input type="hidden" name="ver" value="{{$d.Ver}}"><input type="hidden" name="id" value="{{$r.ID}}"><button class="btn link danger-text sm">{{$.T "hubacl.delete"}}</button></form>{{end}}{{end}}</div></td></tr>{{else}}<tr><td colspan="7">{{.T "hubacl.empty"}}</td></tr>{{end}}</tbody></table></div></div>
+{{end}}
+</section>
+</div>
+{{end}}

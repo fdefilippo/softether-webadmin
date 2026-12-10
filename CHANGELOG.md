@@ -5,6 +5,39 @@ so every tag `vX.Y.Z` needs a `## [X.Y.Z]` section here before it is pushed.
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-10
+
+### Added
+
+- **Access List** of a Virtual Hub: an "Access List" page in the section of each Virtual Hub, with
+  the packet filter rules (Pass or Discard, IPv4 and IPv6) in the order of the server and a summary
+  of each one. Rules are added, edited, cloned (with the first free priority, as in VPN Server
+  Manager), enabled, disabled and deleted (with a confirmation), and the form has every field of VPN
+  Server Manager: addresses and masks, protocol and ports, TCP state, source and destination user or
+  group (`include:`/`exclude:` too), MAC addresses, delay, jitter, packet loss and HTTP redirection.
+  Fields that do not apply to the current choice are hidden, values the user did not change are never
+  cleared, and the values a rule holds that the server ignores are listed.
+- **Every action is one save of the whole list**, because SoftEther only replaces the list: the panel
+  reads it again under the lock of the Hub, writes nothing if it changed since the page was opened
+  (the IDs are positions, so the rule could be another one), changes only the chosen rule and sends
+  the others back as read. An uncertain result is never repeated: the list read again says whether it
+  was saved. The audit records `hub_access_saved`, with the action in `detail`.
+- **Source IP Address Limit List** of a Virtual Hub, in a second tab: the source addresses VPN clients
+  may connect from, with add, edit and delete saved the same way (`hub_ac_saved` in the audit). In the
+  regions JP and CN, where the open-source server refuses entries (error 147) and ignores the ones
+  already saved, the page explains it.
+- The Admin Options of the lists are respected: `no_change_access_list` and
+  `no_change_access_control_list` make the tabs read-only for the Virtual Hub Administrator, and
+  `max_accesslists` and `i_max_access_lists` turn New and Clone off at the limit; with the rules
+  over a limit lowered later, the actions the server would refuse (Enable, Disable, Save, and Delete
+  when one deletion is not enough) are off too, with the reason. With
+  `no_delay_jitter_packet_loss` or `no_access_list_include_file`, which make the server silently drop
+  values from every rule it receives, the panel lists the rules and fields that would lose them and
+  asks for confirmation first, and again if another such option is turned on in the meantime.
+- The Encryption Algorithm page says that the choice applies to clients connecting with TLS 1.2
+  or earlier: with TLS 1.3 the VPN Server picks the cipher and the key exchange (hybrid
+  post-quantum ML-KEM) by itself.
+
 ## [0.1.3] - 2026-12-09
 
 ### Added

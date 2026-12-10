@@ -14,8 +14,9 @@
 <input type="hidden" name="orig" value="{{.Data.Current}}">
 <div class="card-body form">
 <p>{{.T "cipher.current" .Data.Current}}</p>
-<div class="field"><label for="cipher">{{.T "cipher.choose"}}</label><select class="input" id="cipher" name="cipher"{{if .Data.Error}} aria-invalid="true" aria-describedby="cipher-e" autofocus{{end}}>{{range .Data.Options}}<option value="{{.}}"{{if eq . $.Data.Current}} selected{{end}}>{{.}}</option>{{end}}</select>{{with .Data.Error}}<span class="err" id="cipher-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="cipher">{{.T "cipher.choose"}}</label><select class="input" id="cipher" name="cipher"{{if .Data.Error}} aria-invalid="true" aria-describedby="cipher-e" autofocus{{else}} aria-describedby="cipher-tls13-note"{{end}}>{{range .Data.Options}}<option value="{{.}}"{{if eq . $.Data.Current}} selected{{end}}>{{.}}</option>{{end}}</select>{{with .Data.Error}}<span class="err" id="cipher-e">{{.}}</span>{{end}}</div>
 </div>
+<p class="muted card-note" id="cipher-tls13-note">{{.T "cipher.tls13_note"}}</p>
 <div class="card-foot"><button class="btn primary">{{.T "cipher.save"}}</button></div>
 </form>
 </section>

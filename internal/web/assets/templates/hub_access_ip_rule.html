@@ -1,0 +1,40 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "ac-text"}}<div class="field"><label for="{{.Name}}">{{.Label}}</label><input class="input" id="{{.Name}}" name="{{.Name}}" value="{{.Value}}"{{if .Numeric}} inputmode="numeric"{{end}} autocomplete="off" spellcheck="false" dir="ltr"{{if .Err}} aria-invalid="true"{{end}}{{with .Described}} aria-describedby="{{.}}"{{end}}{{if .Focus}} autofocus{{end}}>{{with .Hint}}<span class="hint" id="{{$.Name}}-h">{{.}}</span>{{end}}{{with .Err}}<span class="err" id="{{$.Name}}-e">{{.}}</span>{{end}}</div>{{end}}
+{{define "content"}}
+{{$d := .Data}}{{$f := $d.F}}
+<div class="page-head"><div>
+  {{template "hub-crumb" .}}
+  <h1>{{$d.Title}}</h1>
+  <p>{{.T "hubac.rule_lead"}}</p>
+</div><div class="actions"><a class="btn" href="{{$d.ListURL}}">{{.T "hubac.back"}}</a></div></div>
+<div class="stack">
+{{template "tabs" .}}
+{{if $d.Conflict}}<div class="alert warn" role="status">{{icon "warn"}}<div><p id="ac-conflict">{{$d.Notice}}</p><div class="actions"><a class="btn" href="{{$d.ListURL}}">{{.T "hubac.current_list"}}</a></div></div></div>{{end}}
+{{if $d.ReadOnly}}<p class="muted" id="ac-readonly-why">{{$d.ReadOnlyWhy}}</p>{{end}}
+<form class="ac-form stack" method="post" action="/hub/access/ip/rule">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="hub" value="{{$d.Hub}}">
+<input type="hidden" name="ver" value="{{$d.Ver}}">
+<input type="hidden" name="id" value="{{$d.ID}}">
+<fieldset class="stack"{{if $d.ReadOnly}} disabled{{end}}>
+<section class="card">
+<div class="card-body"><div class="form">
+{{with index $f "action"}}<fieldset class="field"><legend>{{.Label}}</legend>
+<label class="choice"><input type="radio" id="action-allow" name="action" value="allow"{{if eq .Value "allow"}} checked{{end}}{{if .Err}} aria-invalid="true" aria-describedby="action-e"{{end}}{{if .Focus}} autofocus{{end}}><span><strong>{{$.T "hubac.allow"}}</strong><br><span class="desc">{{$.T "hubac.allow_desc"}}</span></span></label>
+<label class="choice"><input type="radio" id="action-deny" name="action" value="deny"{{if eq .Value "deny"}} checked{{end}}{{if .Err}} aria-invalid="true" aria-describedby="action-e"{{end}}><span><strong>{{$.T "hubac.deny"}}</strong><br><span class="desc">{{$.T "hubac.deny_desc"}}</span></span></label>
+{{with .Err}}<span class="err" id="action-e">{{.}}</span>{{end}}</fieldset>{{end}}
+{{template "ac-text" index $f "priority"}}
+{{template "ac-text" index $f "ip"}}
+{{with index $f "scope"}}<fieldset class="field"><legend>{{.Label}}</legend>
+<label class="choice"><input type="radio" id="scope-host" name="scope" value="host"{{if eq .Value "host"}} checked{{end}}{{if .Err}} aria-invalid="true" aria-describedby="scope-e"{{end}}{{if .Focus}} autofocus{{end}}><span><strong>{{$.T "hubac.scope_host"}}</strong><br><span class="desc">{{$.T "hubac.scope_host_desc"}}</span></span></label>
+<label class="choice"><input type="radio" id="scope-net" name="scope" value="net"{{if eq .Value "net"}} checked{{end}}{{if .Err}} aria-invalid="true" aria-describedby="scope-e"{{end}}><span><strong>{{$.T "hubac.scope_net"}}</strong><br><span class="desc">{{$.T "hubac.scope_net_desc"}}</span></span></label>
+{{with .Err}}<span class="err" id="scope-e">{{.}}</span>{{end}}</fieldset>{{end}}
+<div{{if (index $f "mask").Err}} class="has-err"{{end}} data-ac="mask">{{template "ac-text" index $f "mask"}}</div>
+</div></div>
+</section>
+</fieldset>
+{{if not $d.ReadOnly}}<div class="actions"><button class="btn primary"{{if $d.Stale}} disabled aria-describedby="ac-conflict"{{end}}>{{icon "check"}}{{.T "hub.save"}}</button><a class="btn" href="{{$d.ListURL}}">{{.T "hubac.cancel"}}</a></div>{{end}}
+</form>
+</div>
+{{end}}

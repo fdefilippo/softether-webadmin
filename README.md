@@ -20,7 +20,8 @@ panel covers:
   with WireGuard client keys and the OpenVPN client configuration.
 - **Virtual Hubs**: create, put online or offline, delete; for each Hub a section with
   status, properties (general settings, Admin Options, Extended Options, message to clients),
-  users, groups, Security Policies, sessions and the MAC and IP tables.
+  users, groups, Security Policies, sessions, the MAC and IP tables, the Access List and the
+  Source IP Address Limit List.
 - **Users and groups**: the six authentication types (anonymous, password, user certificate,
   signed certificate, RADIUS, NT domain), expiry, group membership, statistics.
 - **Sessions**: the sessions connected to a Virtual Hub (users, Cascade Connections, SecureNAT, Local Bridges,
@@ -29,6 +30,15 @@ panel covers:
   and the keys can repeat (always for the IPv4 entries of the IP table on 5.x, in some cases on 4.x
   too), so the panel, on any edition, only deletes an entry that its key reaches alone and
   explains why it does not delete the others.
+- **Access List**: the packet filter rules of a Virtual Hub (Pass or Discard, IPv4 and IPv6) with
+  every field of VPN Server Manager, including users and groups, MAC addresses, TCP state, delay,
+  jitter, packet loss and HTTP redirection; add, edit, clone, enable, disable and delete. SoftEther
+  only replaces the whole list, so every action is one immediate save of the list, refused when
+  someone else changed it since the page was opened, and the rules the action does not touch are
+  sent back exactly as read. The **Source IP Address Limit List** (the addresses clients may connect
+  from) works the same way. The Admin Options that limit them are respected, and when an option would
+  make the server silently drop values from rules (delay, jitter and loss; `include:` and `exclude:`
+  users) the panel asks for confirmation first.
 - **Cascade Connections**, **Local Bridges** and **Virtual Layer 3 Switches**.
 - **Virtual Hub Administrator** role: sign in with a Hub's password and manage only that Hub,
   within the limits its Admin Options set.
@@ -39,7 +49,7 @@ WireGuard, the UDP port list of the protocols, the OpenVPN options and the ciphe
 Protocols page hides those controls, and the pages built on them say that they need the
 Developer Edition.
 
-Still to come: Access Lists, SecureNAT, trusted CAs, CRLs,
+Still to come: SecureNAT, trusted CAs, CRLs,
 RADIUS settings and logs, then clustering, DDNS and configuration backup.
 
 | | |

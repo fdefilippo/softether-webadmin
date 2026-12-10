@@ -25,6 +25,18 @@ func TestCipherPageListsOptions(t *testing.T) {
 	}
 	wantBody(t, r, `name="orig" value="AES128-SHA"`, `value="AES128-SHA" selected`, `value="AES256-SHA"`, b.sessionCSRF())
 }
+
+// The page says that the choice applies to TLS 1.2 and earlier only: with
+// TLS 1.3 the server uses OpenSSL's default cipher suites and its own key
+// exchange groups, whatever is chosen here.
+func TestCipherTLS13Note(t *testing.T) {
+	e, b := listenerBrowser(t)
+	r := b.get("/server/cipher")
+	if r.Code != 200 {
+		t.Fatal(r.Code)
+	}
+	wantBody(t, r, `id="cipher-tls13-note"`, `aria-describedby="cipher-tls13-note"`, e.tr("cipher.tls13_note"))
+}
 func TestCipherChange(t *testing.T) {
 	e, b := listenerBrowser(t)
 	if c := cipherPost(b, "AES256-SHA", "AES128-SHA"); c != 303 {

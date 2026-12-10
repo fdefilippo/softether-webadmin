@@ -274,6 +274,25 @@ legend { font-weight: 500; margin-bottom: .5rem; padding: 0; }
   .auth-form:has(#auth option[value="radius"]:checked) .auth-fields[data-auth="radius"],
   .auth-form:has(#auth option[value="nt"]:checked) .auth-fields[data-auth="nt"] { display: flex; }
 }
+/* The rule form of the Access List: six sections of one form, with an index of links. The fields that do not apply to the choices made hide with no script; they are still sent, and where the browser has no :has() all of them show, each with its note. A part with a field error never hides. */
+.acl-index ul { display: flex; flex-wrap: wrap; gap: .35rem 1.25rem; list-style: none; margin: 0; padding: 0; }
+.acl-form .card { scroll-margin-top: calc(var(--header-h) + 1rem); }
+.acl-group { display: flex; flex-direction: column; gap: 1.1rem; }
+.acl-form p.hint { margin: 0; font-size: .8125rem; color: var(--muted); }
+.acl-form > .actions { justify-content: flex-end; }
+@supports selector(:has(*)) {
+  .acl-form:not(:has(#protocol option[value="tcp"]:checked, #protocol option[value="udp"]:checked)) [data-acl="ports"]:not(.has-err),
+  .acl-form:not(:has(#protocol option[value="number"]:checked)) [data-acl="number"]:not(.has-err),
+  .acl-form:not(:has(#protocol option[value="tcp"]:checked)) [data-acl="tcp"]:not(.has-err),
+  .acl-form:has(#action-discard:checked) [data-acl="pass"]:not(.has-err),
+  .acl-form:has(#src_mac_check:not(:checked)) [data-acl="src-mac"]:not(.has-err),
+  .acl-form:has(#dst_mac_check:not(:checked)) [data-acl="dst-mac"]:not(.has-err) { display: none; }
+}
+/* The entry form of the Source IP Address Limit List: the mask hides for one address, with no script; it is still sent, ParseAC ignores it, and a mask with an error never hides. */
+.ac-form > .actions { justify-content: flex-end; }
+@supports selector(:has(*)) {
+  .ac-form:has(#scope-host:checked) [data-ac="mask"]:not(.has-err) { display: none; }
+}
 .choice { display: flex; gap: .65rem; align-items: flex-start; padding: .7rem .85rem; border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; }
 .choice + .choice { margin-top: .5rem; }
 .choice:has(input:checked) { border-color: var(--accent); background: var(--accent-weak); }

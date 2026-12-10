@@ -1,0 +1,122 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "acl-text"}}<div class="field"><label for="{{.Name}}">{{.Label}}</label><input class="input" id="{{.Name}}" name="{{.Name}}" value="{{.Value}}"{{if .Numeric}} inputmode="numeric"{{end}}{{if .Auto}} dir="auto"{{end}} autocomplete="off" spellcheck="false"{{if .Locked}} readonly{{end}}{{if .Err}} aria-invalid="true"{{end}}{{with .Described}} aria-describedby="{{.}}"{{end}}{{if .Focus}} autofocus{{end}}>{{with .Hint}}<span class="hint" id="{{$.Name}}-h">{{.}}</span>{{end}}{{with .Err}}<span class="err" id="{{$.Name}}-e">{{.}}</span>{{end}}</div>{{end}}
+{{define "acl-check"}}<div class="field"><label><input type="checkbox" id="{{.Name}}" name="{{.Name}}" value="on"{{if .Checked}} checked{{end}}{{if .Locked}} disabled{{end}}{{if .Err}} aria-invalid="true"{{end}}{{with .Described}} aria-describedby="{{.}}"{{end}}{{if .Focus}} autofocus{{end}}> {{.Label}}</label>{{if and .Locked .Checked}}<input type="hidden" name="{{.Name}}" value="on">{{end}}{{with .Hint}}<span class="hint" id="{{$.Name}}-h">{{.}}</span>{{end}}{{with .Err}}<span class="err" id="{{$.Name}}-e">{{.}}</span>{{end}}</div>{{end}}
+{{define "acl-select"}}<div class="field"><label for="{{.Name}}">{{.Label}}</label><select class="input" id="{{.Name}}" name="{{.Name}}"{{if .Locked}} disabled{{end}}{{if .Err}} aria-invalid="true"{{end}}{{with .Described}} aria-describedby="{{.}}"{{end}}{{if .Focus}} autofocus{{end}}>{{range .Options}}<option value="{{.Value}}"{{if eq .Value $.Value}} selected{{end}}>{{.Label}}</option>{{end}}</select>{{if .Locked}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}{{with .Hint}}<span class="hint" id="{{$.Name}}-h">{{.}}</span>{{end}}{{with .Err}}<span class="err" id="{{$.Name}}-e">{{.}}</span>{{end}}</div>{{end}}
+{{define "content"}}
+{{$d := .Data}}{{$f := $d.F}}
+<div class="page-head"><div>
+  {{template "hub-crumb" .}}
+  <h1>{{$d.Title}}</h1>
+  <p>{{.T "hubacl.rule_lead"}}</p>
+</div><div class="actions"><a class="btn" href="{{$d.ListURL}}">{{.T "hubacl.back"}}</a></div></div>
+<div class="stack">
+{{template "tabs" .}}
+{{if $d.Conflict}}<div class="alert warn" role="status">{{icon "warn"}}<div><p id="acl-conflict">{{$d.Notice}}</p><div class="actions"><a class="btn" href="{{$d.ListURL}}">{{.T "hubacl.current_list"}}</a></div></div></div>{{end}}
+{{with $d.KindErr}}<div class="alert danger" role="alert">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{end}}
+{{if $d.ReadOnly}}<p class="muted" id="acl-readonly-why">{{$d.ReadOnlyWhy}}</p>{{end}}
+{{if not $d.ReadOnly}}{{with $d.LimitWhy}}<p class="muted" id="acl-limit-why">{{.}}</p>{{end}}{{end}}
+{{with $d.Ignored}}<section class="card" id="acl-ignored">
+<div class="card-head"><div><h2>{{$.T "hubacl.ignored_head"}}</h2><p>{{$.T "hubacl.ignored_body"}}</p></div></div>
+<div class="card-body"><ul>{{range .}}<li>{{.}}</li>{{end}}</ul></div>
+</section>{{end}}
+<nav class="acl-index" aria-label="{{.T "hubacl.sections"}}"><ul>
+<li><a href="#acl-general">{{.T "hubacl.sec_general"}}</a></li>
+<li><a href="#acl-addresses">{{.T "hubacl.sec_addresses"}}</a></li>
+<li><a href="#acl-protocol">{{.T "hubacl.sec_protocol"}}</a></li>
+<li><a href="#acl-users">{{.T "hubacl.sec_users"}}</a></li>
+<li><a href="#acl-mac">{{.T "hubacl.sec_mac"}}</a></li>
+<li><a href="#acl-advanced">{{.T "hubacl.sec_advanced"}}</a></li>
+</ul></nav>
+<form class="acl-form stack" method="post" action="/hub/access/rule">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="hub" value="{{$d.Hub}}">
+<input type="hidden" name="ver" value="{{$d.Ver}}">
+<input type="hidden" name="id" value="{{$d.ID}}">
+<input type="hidden" name="ipv6" value="{{$d.Kind}}">
+<input type="hidden" name="clone" value="{{$d.Clone}}">
+<fieldset class="stack"{{if $d.ReadOnly}} disabled{{end}}>
+<section class="card" id="acl-general">
+<div class="card-head"><div><h2>{{.T "hubacl.sec_general"}}</h2></div></div>
+<div class="card-body"><div class="form">
+{{with index $f "action"}}<fieldset class="field"><legend>{{.Label}}</legend>
+<label class="choice"><input type="radio" id="action-pass" name="action" value="pass"{{if eq .Value "pass"}} checked{{end}}{{if .Err}} aria-invalid="true" aria-describedby="action-e"{{end}}{{if .Focus}} autofocus{{end}}><span><strong>{{$.T "hubacl.pass"}}</strong><br><span class="desc">{{$.T "hubacl.pass_desc"}}</span></span></label>
+<label class="choice"><input type="radio" id="action-discard" name="action" value="discard"{{if eq .Value "discard"}} checked{{end}}{{if .Err}} aria-invalid="true" aria-describedby="action-e"{{end}}><span><strong>{{$.T "hubacl.discard"}}</strong><br><span class="desc">{{$.T "hubacl.discard_desc"}}</span></span></label>
+{{with .Err}}<span class="err" id="action-e">{{.}}</span>{{end}}</fieldset>{{end}}
+{{template "acl-check" index $f "active"}}
+{{template "acl-text" index $f "priority"}}
+{{template "acl-text" index $f "note"}}
+</div></div>
+</section>
+<section class="card" id="acl-addresses">
+<div class="card-head"><div><h2>{{.T "hubacl.sec_addresses"}}</h2></div></div>
+<div class="card-body"><div class="form">
+<fieldset class="field"><legend>{{.T "hubacl.src"}}</legend>
+{{template "acl-check" index $f "src_all"}}
+<div class="input-inline">{{template "acl-text" index $f "src_ip"}}{{template "acl-text" index $f "src_mask"}}</div>
+</fieldset>
+<fieldset class="field"><legend>{{.T "hubacl.dst"}}</legend>
+{{template "acl-check" index $f "dst_all"}}
+<div class="input-inline">{{template "acl-text" index $f "dst_ip"}}{{template "acl-text" index $f "dst_mask"}}</div>
+</fieldset>
+</div></div>
+</section>
+<section class="card" id="acl-protocol">
+<div class="card-head"><div><h2>{{.T "hubacl.sec_protocol"}}</h2></div></div>
+<div class="card-body"><div class="form">
+{{template "acl-select" index $f "protocol"}}
+<div class="acl-group{{if $d.ErrIn "protocol_number"}} has-err{{end}}" data-acl="number">{{template "acl-text" index $f "protocol_number"}}</div>
+<p class="hint" id="acl-ports-n">{{index $d.Notes "acl-ports-n"}}</p>
+<div class="acl-group{{if $d.ErrIn "src_port_start" "src_port_end" "dst_port_start" "dst_port_end"}} has-err{{end}}" data-acl="ports">
+<fieldset class="field"><legend>{{.T "hubacl.src_port"}}</legend><div class="input-inline">{{template "acl-text" index $f "src_port_start"}}{{template "acl-text" index $f "src_port_end"}}</div></fieldset>
+<fieldset class="field"><legend>{{.T "hubacl.dst_port"}}</legend><div class="input-inline">{{template "acl-text" index $f "dst_port_start"}}{{template "acl-text" index $f "dst_port_end"}}</div></fieldset>
+</div>
+<p class="hint" id="acl-tcp-n">{{index $d.Notes "acl-tcp-n"}}</p>
+<div class="acl-group{{if $d.ErrIn "tcp_state"}} has-err{{end}}" data-acl="tcp">
+{{with index $d.Notes "acl-tcp-l"}}<p class="hint" id="acl-tcp-l">{{.}}</p>{{end}}
+{{template "acl-select" index $f "tcp_state"}}
+</div>
+</div></div>
+</section>
+<section class="card" id="acl-users">
+<div class="card-head"><div><h2>{{.T "hubacl.sec_users"}}</h2></div></div>
+<div class="card-body"><div class="form">
+<p class="hint" id="acl-user-help">{{index $d.Notes "acl-user-help"}}</p>
+{{with index $d.Notes "acl-user-l"}}<p class="hint" id="acl-user-l">{{.}}</p>{{end}}
+{{template "acl-text" index $f "src_user"}}
+{{template "acl-text" index $f "dst_user"}}
+</div></div>
+</section>
+<section class="card" id="acl-mac">
+<div class="card-head"><div><h2>{{.T "hubacl.sec_mac"}}</h2></div></div>
+<div class="card-body"><div class="form">
+{{with index $d.Notes "acl-mac-l"}}<p class="hint" id="acl-mac-l">{{.}}</p>{{end}}
+<fieldset class="field"><legend>{{.T "hubacl.src_mac"}}</legend>
+{{template "acl-check" index $f "src_mac_check"}}
+<div class="input-inline{{if $d.ErrIn "src_mac" "src_mac_mask"}} has-err{{end}}" data-acl="src-mac">{{template "acl-text" index $f "src_mac"}}{{template "acl-text" index $f "src_mac_mask"}}</div>
+</fieldset>
+<fieldset class="field"><legend>{{.T "hubacl.dst_mac"}}</legend>
+{{template "acl-check" index $f "dst_mac_check"}}
+<div class="input-inline{{if $d.ErrIn "dst_mac" "dst_mac_mask"}} has-err{{end}}" data-acl="dst-mac">{{template "acl-text" index $f "dst_mac"}}{{template "acl-text" index $f "dst_mac_mask"}}</div>
+</fieldset>
+</div></div>
+</section>
+<section class="card" id="acl-advanced">
+<div class="card-head"><div><h2>{{.T "hubacl.sec_advanced"}}</h2></div></div>
+<div class="card-body"><div class="form">
+<p class="hint" id="acl-pass-n">{{index $d.Notes "acl-pass-n"}}</p>
+<div class="acl-group{{if $d.ErrIn "delay" "jitter" "loss" "redirect" "redirect_url"}} has-err{{end}}" data-acl="pass">
+{{with index $d.Notes "acl-sim-l"}}<p class="hint" id="acl-sim-l">{{.}}</p>{{end}}
+<div class="input-inline">{{template "acl-text" index $f "delay"}}{{template "acl-text" index $f "jitter"}}{{template "acl-text" index $f "loss"}}</div>
+{{with index $d.Notes "acl-redirect-l"}}<p class="hint" id="acl-redirect-l">{{.}}</p>{{end}}
+{{template "acl-check" index $f "redirect"}}
+{{template "acl-text" index $f "redirect_url"}}
+<p class="hint" id="acl-redirect-help">{{index $d.Notes "acl-redirect-help"}}</p>
+</div>
+</div></div>
+</section>
+</fieldset>
+{{if not $d.ReadOnly}}<div class="actions"><button class="btn primary"{{if $d.Stale}} disabled aria-describedby="acl-conflict"{{else if $d.LimitWhy}} disabled aria-describedby="acl-limit-why"{{end}}>{{icon "check"}}{{.T "hub.save"}}</button><a class="btn" href="{{$d.ListURL}}">{{.T "hubacl.cancel"}}</a></div>{{end}}
+</form>
+</div>
+{{end}}

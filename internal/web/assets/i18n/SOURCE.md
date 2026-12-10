@@ -8,7 +8,7 @@ as SoftEther writes it so that the interface matches the server's manager:
   such as Half Duplex Mode, VoIP / QoS Function and SSL Certificate;
 - `en.json`: taken from `src/bin/hamcore/strtable_en.stb` of SoftEther VPN 5.2.5189;
 - `it.json`: taken from `src/bin/hamcore/strtable_it.stb` of the Italian
-  translation proposed upstream (SoftEtherVPN/SoftEtherVPN#2328, commit c92158d).
+  translation merged upstream (SoftEtherVPN/SoftEtherVPN#2328, commit c92158d).
 
 One exception to the Italian texts above: the explanations of the thirteen security
 policies that the Security Policy of users and groups adds (`policy.<Name>_help` in

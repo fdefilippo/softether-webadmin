@@ -221,3 +221,24 @@ func TestSetUserOmitEmpty(t *testing.T) {
 		}
 	}
 }
+
+// TestAccessAlwaysSendsProtocol: the server counts the rules of
+// SetAccessList by the Protocol_u32 elements it receives, so a rule without
+// it (protocol 0, "any") would empty the list (spec 3.4). The generated
+// struct must send the key even when it is 0: no omitempty.
+func TestAccessAlwaysSendsProtocol(t *testing.T) {
+	b, err := json.Marshal(Access{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"Protocol_u32":0`) {
+		t.Errorf("an Access with protocol 0 lacks Protocol_u32: %s", b)
+	}
+	b, err = json.Marshal(EnumAccessList{HubName: "HQ", AccessList: []Access{{}, {Protocol: 6}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(string(b), `"Protocol_u32":`); n != 2 {
+		t.Errorf("two rules carry Protocol_u32 %d times: %s", n, b)
+	}
+}

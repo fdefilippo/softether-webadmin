@@ -67,6 +67,8 @@ type FakeServer struct {
 	srv          *http.Server    // nil while stopped
 	ignoreDel    bool            // see IgnoreDeletes
 	delAllOfKey  bool            // see DeleteAllOfKey
+	ignoreAccess bool            // see IgnoreAccessWrites
+	acRestricted bool            // see SetACRestricted
 
 	lastParams map[string]json.RawMessage // raw params of the latest call, by method
 	udpPorts   []uint32
@@ -116,6 +118,14 @@ type FakeHub struct {
 	sessions []FakeSession
 	macs     []rpcapi.EnumMacTableItem
 	ips      []rpcapi.EnumIpTableItem
+
+	// The Access List, in the order of the server, the Source IP Address Limit
+	// List, and the lists the next SetAccessList and SetAcList store in place
+	// of their own, nil for none; see access.go.
+	access     []rpcapi.Access
+	acs        []rpcapi.Ac
+	accessNext []rpcapi.Access
+	acNext     []rpcapi.Ac
 }
 
 // protoOpt is one protocol option as the real server stores it: a type and the
@@ -1067,6 +1077,13 @@ func (f *FakeServer) dispatch(w http.ResponseWriter, req request) {
 		out = result
 	case "EnumSession", "GetSessionStatus", "DeleteSession", "EnumMacTable", "DeleteMacTable", "EnumIpTable", "DeleteIpTable":
 		result, e := f.sessionCall(req)
+		if e != nil {
+			reply(w, req.ID, nil, e.code, e.msg)
+			return
+		}
+		out = result
+	case "EnumAccess", "SetAccessList", "GetAcList", "SetAcList":
+		result, e := f.accessCall(req)
 		if e != nil {
 			reply(w, req.ID, nil, e.code, e.msg)
 			return

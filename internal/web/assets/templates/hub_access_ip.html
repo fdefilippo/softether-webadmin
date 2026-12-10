@@ -1,0 +1,19 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  {{template "hub-crumb" .}}
+  <h1>{{.T "hubac.title"}}</h1>
+  <p>{{.T "hubac.intro"}}</p>
+</div><div class="actions">{{if not $d.ReadOnly}}<a class="btn primary" id="ac-new" href="{{$d.NewURL}}">{{icon "plus"}}{{.T "hubac.new"}}</a>{{end}}<a class="btn" id="ac-refresh" href="{{$d.Refresh}}">{{icon "refresh"}}{{.T "hubac.refresh"}}</a></div></div>
+<div class="stack">
+{{template "tabs" .}}
+{{with $d.Notice}}{{if $d.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
+{{if $d.ReadOnly}}<p class="muted" id="ac-readonly-why">{{$d.ReadOnlyWhy}}</p>{{end}}
+<section class="card ac-list">
+<div class="card-body flush"><div class="table-wrap"><table class="data"><caption class="sr-only">{{.T "hubac.title"}}</caption><thead><tr><th scope="col" class="num">{{.T "hubac.col_id"}}</th><th scope="col" class="num">{{.T "hubac.col_priority"}}</th><th scope="col">{{.T "hubac.col_action"}}</th><th scope="col">{{.T "hubac.col_content"}}</th><th scope="col" class="act-end">{{.T "hubac.col_actions"}}</th></tr></thead><tbody>
+{{range $r := $d.Rows}}<tr><td class="num">{{$r.ID}}</td><td class="num">{{$r.Priority}}</td><td>{{if $r.Deny}}<span class="pill off">{{$.T "hubac.deny"}}</span>{{else}}<span class="pill ok">{{$.T "hubac.allow"}}</span>{{end}}</td><td><bdi>{{$r.Content}}</bdi></td><td class="act act-end"><div class="actions"><a class="btn link sm" href="{{$d.EditURL $r.ID}}">{{if $d.ReadOnly}}{{$.T "hubac.show"}}{{else}}{{$.T "hubac.edit"}}{{end}}</a>{{if not $d.ReadOnly}}<form method="post" action="/hub/access/ip/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="hub" value="{{$d.Hub}}"><input type="hidden" name="ver" value="{{$d.Ver}}"><input type="hidden" name="id" value="{{$r.ID}}"><button class="btn link danger-text sm">{{$.T "hubac.delete"}}</button></form>{{end}}</div></td></tr>{{else}}<tr><td colspan="5">{{.T "hubac.empty"}}</td></tr>{{end}}</tbody></table></div></div>
+</section>
+</div>
+{{end}}
