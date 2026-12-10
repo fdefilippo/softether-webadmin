@@ -255,7 +255,7 @@ func TestHubSessionsNoticesCatalog(t *testing.T) {
 	want := map[string]bool{
 		"hubsess.disconnected": false, "hubsess.already_gone": false, "hubsess.still_connected": true, "hubsess.unverified": true, "hubsess.unverified_read": true,
 		"hubtable.deleted": false, "hubtable.already_gone": false, "hubtable.changed": true, "hubtable.ambiguous": true, "hubtable.not_deleted": true,
-		"hubtable.others_gone": true, "hubtable.unverified": true,
+		"hubtable.others_gone": true, "hubtable.relearnt": true, "hubtable.unverified": true,
 	}
 	if len(hubSessionsNotices) != len(want) {
 		t.Errorf("%d notices, want %d", len(hubSessionsNotices), len(want))
@@ -632,6 +632,21 @@ func TestHubTables(t *testing.T) {
 		wantRedirect(t, tableDelete(server, "ip", "key", "11", "addr", "198.51.100.7", "session", oddSession), ipHQ+"&notice=hubtable.not_deleted")
 		wantRedirect(t, tableDelete(server, "mac", "key", "5", "addr", macA, "session", "SID-ALICE-1"), macHQ+"&notice=hubtable.not_deleted")
 		wantBody(t, server.get(ipHQ+"&notice=hubtable.not_deleted"), e.tr("hubtable.not_deleted"))
+	})
+	t.Run("OK, and learnt again at once", func(t *testing.T) {
+		e, server, _ := tablesEnv(t)
+		// The traffic of the session brings the entry back as soon as it
+		// goes, as the virtual host of SecureNAT does on a real server.
+		e.fake.RelearnDeletes(true)
+		wantRedirect(t, tableDelete(server, "ip", "key", "7", "addr", "192.168.30.1", "session", "SID-SECURENAT-1"), ipHQ+"&notice=hubtable.relearnt")
+		wantRedirect(t, tableDelete(server, "mac", "key", "5", "addr", macA, "session", "SID-ALICE-1"), macHQ+"&notice=hubtable.relearnt")
+		wantBody(t, server.get(ipHQ+"&notice=hubtable.relearnt"), e.tr("hubtable.relearnt"))
+		if e.tr("hubtable.relearnt") == e.tr("hubtable.not_deleted") {
+			t.Error("the same text for two different cases")
+		}
+		wantAudit(t, e, `"action":"hub_ip_deleted"`, `"object":"192.168.30.1"`, `"result":"ok"`)
+		// Without a creation time nothing tells a new entry from the old one.
+		wantRedirect(t, tableDelete(server, "ip", "key", "11", "addr", "198.51.100.7", "session", oddSession), ipHQ+"&notice=hubtable.not_deleted")
 	})
 	t.Run("OK, but another entry of the key went too", func(t *testing.T) {
 		e, server, _ := tablesEnv(t)

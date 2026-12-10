@@ -67,6 +67,7 @@ type FakeServer struct {
 	srv          *http.Server    // nil while stopped
 	ignoreDel    bool            // see IgnoreDeletes
 	delAllOfKey  bool            // see DeleteAllOfKey
+	relearnDel   bool            // see RelearnDeletes
 	ignoreAccess bool            // see IgnoreAccessWrites
 	acRestricted bool            // see SetACRestricted
 

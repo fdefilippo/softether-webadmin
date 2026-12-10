@@ -334,12 +334,20 @@ const (
 	deleteDone       deleteResult = iota // the entry is gone and the others with its key are still there
 	deleteStays                          // the entry is still there
 	deleteOthersGone                     // the entry is gone, and so is another entry with its key
+	deleteRelearnt                       // the entry went and is back, created after the deletion
 )
 
 // tableDeleteResult compares the table before and after the deletion of the
-// entry of key, addr and session.
+// entry of key, addr and session. An entry that is there again but was created
+// after the one read before is the same address learnt again from the traffic
+// of the session (the virtual host of SecureNAT sends at once): the deletion
+// worked.
 func tableDeleteResult(before, after []hubTableRow, key uint32, addr, session string) deleteResult {
-	if findTableTarget(after, key, addr, session) != targetGone {
+	if i := slices.IndexFunc(after, func(row hubTableRow) bool { return row.isEntry(key, addr, session) }); i >= 0 {
+		j := slices.IndexFunc(before, func(row hubTableRow) bool { return row.isEntry(key, addr, session) })
+		if j >= 0 && !before[j].Created.IsZero() && after[i].Created.After(before[j].Created) {
+			return deleteRelearnt
+		}
 		return deleteStays
 	}
 	for _, old := range before {

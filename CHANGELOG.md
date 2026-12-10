@@ -34,6 +34,13 @@ so every tag `vX.Y.Z` needs a `## [X.Y.Z]` section here before it is pushed.
   (cluster), `b_suppport_push_route_config` or `b_suppport_push_route` gets the matching limit with
   its reason. The note of the Sessions tab and the SecureNAT row of the Hub status link to the page.
 
+### Fixed
+
+- Deleting an entry of the MAC or IP table that the Virtual Hub learns again at once (the address of
+  the virtual host of SecureNAT, which keeps sending) said "the entry is still in the table". The
+  panel now tells it from an entry that was not deleted by its creation time, and says that it was
+  deleted and learnt again from the traffic of the session.
+
 ## [0.1.4] - 2026-12-10
 
 ### Added

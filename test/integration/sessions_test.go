@@ -449,12 +449,37 @@ func runHubSessions(t *testing.T, apiURL string, developer bool) {
 				t.Fatalf("the IP table has %d entries after the forced POST on the second, want %d", len(got), len(entries))
 			}
 
-			// The first one goes, the second stays.
+			// The first one goes, the second stays. The first is the address
+			// of the virtual host of SecureNAT, which may send at once and be
+			// learnt again: then it is back, created after the deletion, and
+			// the panel says so instead of "not deleted".
 			rec = d.do("POST", "/hub/sessions/ip/delete", forms[0])
-			d.wantRedirect(rec, ipPath+"&notice=hubtable.deleted")
-			mustContain(t, "the page after the deletion", getOK(d, rec.Header().Get("Location")), tr("hubtable.deleted"))
+			loc := rec.Header().Get("Location")
+			relearnt := loc == ipPath+"&notice=hubtable.relearnt"
+			if !relearnt {
+				d.wantRedirect(rec, ipPath+"&notice=hubtable.deleted")
+			}
+			notice := "hubtable.deleted"
+			if relearnt {
+				notice = "hubtable.relearnt"
+			}
+			mustContain(t, "the page after the deletion", getOK(d, loc), tr(notice))
 			got := ipTable()
-			if len(got) != len(entries)-1 || got[0].IpAddress != second.IpAddress || got[0].SessionName != second.SessionName {
+			isFirst := func(e rpcapi.EnumIpTableItem) bool {
+				return e.IpAddress == first.IpAddress && e.SessionName == first.SessionName
+			}
+			isSecond := func(e rpcapi.EnumIpTableItem) bool {
+				return e.IpAddress == second.IpAddress && e.SessionName == second.SessionName
+			}
+			if !slices.ContainsFunc(got, isSecond) {
+				t.Errorf("IP table after deleting the first = %+v, %s of %s is gone", got, second.IpAddress, second.SessionName)
+			}
+			if i := slices.IndexFunc(got, isFirst); relearnt {
+				if i < 0 || !got[i].CreatedTime.After(first.CreatedTime.Time) || len(got) != len(entries) {
+					t.Errorf("IP table after a deletion said learnt again = %+v, want %s of %s back, created after %v", got, first.IpAddress, first.SessionName, first.CreatedTime.Time)
+				}
+				t.Logf("the first entry was learnt again at once: created %v, before %v", got[i].CreatedTime.Time, first.CreatedTime.Time)
+			} else if i >= 0 || len(got) != len(entries)-1 {
 				t.Errorf("IP table after deleting the first = %+v, want only %s of %s", got, second.IpAddress, second.SessionName)
 			}
 			return

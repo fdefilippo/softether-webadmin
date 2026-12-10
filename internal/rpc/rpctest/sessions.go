@@ -6,6 +6,7 @@ package rpctest
 import (
 	"encoding/json"
 	"slices"
+	"time"
 
 	"github.com/fdefilippo/softether-webadmin/internal/rpcapi"
 )
@@ -160,6 +161,15 @@ func (f *FakeServer) DeleteAllOfKey(on bool) {
 	f.delAllOfKey = on
 }
 
+// RelearnDeletes makes DeleteMacTable and DeleteIpTable delete the entry and
+// learn it again at once, one second newer: what a real server does when the
+// session keeps sending from that address, as the virtual host of SecureNAT.
+func (f *FakeServer) RelearnDeletes(on bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.relearnDel = on
+}
+
 func (h *FakeHub) sessionIndex(name string) int {
 	return slices.IndexFunc(h.sessions, func(s FakeSession) bool { return s.Item.Name == name })
 }
@@ -230,6 +240,11 @@ func (f *FakeServer) sessionCall(req request) (any, *hubErr) {
 		case f.ignoreDel:
 		case f.delAllOfKey:
 			h.macs = slices.DeleteFunc(h.macs, func(e rpcapi.EnumMacTableItem) bool { return e.Key == p.Key })
+		case f.relearnDel:
+			e := cloneMac(h.macs[j])
+			e.CreatedTime.Time = e.CreatedTime.Add(time.Second)
+			e.UpdatedTime = e.CreatedTime
+			h.macs[j] = e
 		default:
 			h.macs = slices.Delete(h.macs, j, j+1)
 		}
@@ -246,6 +261,11 @@ func (f *FakeServer) sessionCall(req request) (any, *hubErr) {
 		case f.ignoreDel:
 		case f.delAllOfKey:
 			h.ips = slices.DeleteFunc(h.ips, func(e rpcapi.EnumIpTableItem) bool { return e.Key == p.Key })
+		case f.relearnDel:
+			e := h.ips[j]
+			e.CreatedTime.Time = e.CreatedTime.Add(time.Second)
+			e.UpdatedTime = e.CreatedTime
+			h.ips[j] = e
 		default:
 			h.ips = slices.Delete(h.ips, j, j+1)
 		}

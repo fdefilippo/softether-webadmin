@@ -1386,6 +1386,7 @@
   "hubtable.ambiguous": "SoftEther non pu\u00f2 eliminare proprio questa voce, perch\u00e9 altre voci hanno lo stesso identificatore (SoftEther identifica le voci con una chiave breve che pu\u00f2 ripetersi). Nulla \u00e8 stato eliminato.",
   "hubtable.not_deleted": "Il server ha accettato la richiesta, ma la voce è ancora nella tabella.",
   "hubtable.others_gone": "Il server ha accettato la richiesta, ma ha rimosso anche un'altra voce con lo stesso identificatore. Il Virtual Hub le impara di nuovo dal traffico.",
+  "hubtable.relearnt": "La voce è stata eliminata, ma il Virtual Hub l'ha subito imparata di nuovo dal traffico della sessione, che usa ancora quell'indirizzo.",
   "hubtable.unverified": "Il server ha accettato la richiesta, ma non \u00e8 stato possibile verificarne il risultato. Aggiorna la pagina per vedere la tabella.",
   "hubtable.lead_mac": "Gli indirizzi MAC che questo Virtual Hub ha appreso e la sessione a cui appartiene ciascuno. Il server li apprende di nuovo dal traffico.",
   "hubtable.lead_ip": "Gli indirizzi IP che questo Virtual Hub ha appreso e la sessione a cui appartiene ciascuno. Il server li apprende di nuovo dal traffico.",

@@ -220,11 +220,25 @@ func TestFindTableTarget(t *testing.T) {
 	}
 }
 
+// relearnt is row deleted and learnt again from the traffic: the same entry,
+// created later. older is the same entry with an earlier creation time.
+func relearnt(row hubTableRow) hubTableRow {
+	row.Created = row.Created.Add(time.Second)
+	row.Updated = row.Created
+	return row
+}
+
+func older(row hubTableRow) hubTableRow {
+	row.Created = row.Created.Add(-time.Second)
+	return row
+}
+
 func TestTableDeleteResult(t *testing.T) {
+	created := rpcapi.Time{Time: time.Date(2026, 12, 10, 13, 7, 41, 0, time.UTC)}
 	before := ipRows([]rpcapi.EnumIpTableItem{
-		{Key: 7, IpAddress: "192.168.30.1", SessionName: "S1"},
-		{Key: 7, IpAddress: "192.168.31.1", SessionName: "S2"},
-		{Key: 9, IpAddress: "10.0.0.1", SessionName: "S3"},
+		{Key: 7, IpAddress: "192.168.30.1", SessionName: "S1", CreatedTime: created},
+		{Key: 7, IpAddress: "192.168.31.1", SessionName: "S2", CreatedTime: created},
+		{Key: 9, IpAddress: "10.0.0.1", SessionName: "S3", CreatedTime: created},
 	})
 	for _, tc := range []struct {
 		name  string
@@ -237,6 +251,9 @@ func TestTableDeleteResult(t *testing.T) {
 		{"still there, another went", []hubTableRow{before[0], before[2]}, deleteStays},
 		{"the other of its key went", []hubTableRow{before[2]}, deleteOthersGone},
 		{"the target went and the other of its key too", []hubTableRow{}, deleteOthersGone},
+		{"learnt again at once", []hubTableRow{relearnt(before[0]), before[1], before[2]}, deleteRelearnt},
+		{"learnt again first, the other of its key went", []hubTableRow{relearnt(before[0]), before[2]}, deleteRelearnt},
+		{"an older entry is not a new one", []hubTableRow{older(before[0]), before[1], before[2]}, deleteStays},
 	} {
 		if got := tableDeleteResult(before, tc.after, 7, "192.168.30.1", "S1"); got != tc.want {
 			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)

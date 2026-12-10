@@ -50,6 +50,7 @@ var hubSessionsNotices = map[string]bool{
 	"hubtable.ambiguous":      true,
 	"hubtable.not_deleted":    true,
 	"hubtable.others_gone":    true,
+	"hubtable.relearnt":       true,
 	"hubtable.unverified":     true,
 }
 
@@ -390,6 +391,8 @@ func (s *Server) hubTableDelete(t tableKind) http.HandlerFunc {
 				notice = "hubtable.not_deleted"
 			case deleteOthersGone:
 				notice = "hubtable.others_gone"
+			case deleteRelearnt:
+				notice = "hubtable.relearnt"
 			}
 			s.redirect(w, r, withNotice(back, notice))
 		case WriteUncertain:

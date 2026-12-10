@@ -1386,6 +1386,7 @@
   "hubtable.ambiguous": "SoftEther cannot delete exactly this entry, because other entries have the same identifier (SoftEther identifies the entries with a short key that can repeat). Nothing was deleted.",
   "hubtable.not_deleted": "The server accepted the request, but the entry is still in the table.",
   "hubtable.others_gone": "The server accepted the request, but it also removed another entry with the same identifier. The Virtual Hub learns the entries again from the traffic.",
+  "hubtable.relearnt": "The entry was deleted, but the Virtual Hub learned it again at once from the traffic of the session, which is still using that address.",
   "hubtable.unverified": "The server accepted the request, but the result could not be checked. Refresh the page to see the table.",
   "hubtable.lead_mac": "The MAC addresses this Virtual Hub has learnt, and the session each one belongs to. The server learns them again from the traffic.",
   "hubtable.lead_ip": "The IP addresses this Virtual Hub has learnt, and the session each one belongs to. The server learns them again from the traffic.",
