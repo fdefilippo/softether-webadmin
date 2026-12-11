@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -556,6 +557,9 @@ func TestWireGuardNetworkRegistryBroken(t *testing.T) {
 // are saved, the pool is not, and the page says so; with only the pool to save
 // it is an error page.
 func TestWireGuardNetworkRegistryNotSaved(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("directory permissions")
+	}
 	if os.Geteuid() == 0 {
 		t.Skip("a directory cannot be made unwritable for root")
 	}

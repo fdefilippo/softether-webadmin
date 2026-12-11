@@ -391,6 +391,10 @@ func TestRealProtocolPages(t *testing.T) {
 		t.Fatalf("EnumHub: %d hubs, %v; the form tests need one", len(hubs.HubList), err)
 	}
 	hub := hubs.HubList[0].HubName
+	// Import key chooses the user among the users of the Hub.
+	if _, err := api.CreateUser(ctx(), cred, rpcapi.SetUser{HubName: hub, Name: "bob", AuthType: rpcapi.UserAuthTypeAnonymous}); err != nil {
+		t.Fatalf("CreateUser bob: %v", err)
+	}
 
 	// newKey returns a random WireGuard key pair's public key, base64.
 	newKey := func() string {
