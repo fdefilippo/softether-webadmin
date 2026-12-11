@@ -61,6 +61,9 @@ func TestRenderAnonymousPage(t *testing.T) {
 		`<html lang="it">`,
 		`<meta name="htmx-config" content='{"mode":"same-origin","implicitInheritance":false,"includeIndicatorCSS":false,"history":false,"noSwap":[204,304,"4xx","5xx"]}'>`,
 		`<script src="/static/htmx.min.js"></script>`,
+		`<script src="/static/app.js" defer></script>`,
+		`<div id="busy" class="busy-veil" hidden aria-hidden="true"><div class="busy-box"><span class="spinner"></span>Operazione in corso…</div></div>`,
+		`<p id="busy-status" class="sr-only" aria-live="polite" data-text="Operazione in corso…"></p>`,
 		`href="/static/app.css"`,
 		`/lang?l=en`, `/lang?l=it`,
 		`<p id="c">&lt;b&gt;x&lt;/b&gt;</p>`, // data is escaped
@@ -94,8 +97,8 @@ func TestRenderCSPCompatible(t *testing.T) {
 	r.Page(rec, req, "test", "x")
 	body := rec.Body.String()
 
-	if m := regexp.MustCompile(`(?is)<script\b[^>]*>`).FindAllString(body, -1); len(m) != 1 || !strings.Contains(m[0], `src="/static/htmx.min.js"`) {
-		t.Errorf("only the external htmx script is allowed, got %v", m)
+	if m := regexp.MustCompile(`(?is)<script\b[^>]*>`).FindAllString(body, -1); len(m) != 2 || !strings.Contains(m[0], `src="/static/htmx.min.js"`) || !strings.Contains(m[1], `src="/static/app.js"`) {
+		t.Errorf("only the external htmx and app scripts are allowed, got %v", m)
 	}
 	if regexp.MustCompile(`(?is)<script[^>]*>[^<]`).MatchString(body) {
 		t.Error("inline script content")
@@ -311,13 +314,15 @@ func TestRenderUnknownPage(t *testing.T) {
 }
 
 func TestEmbeddedAssets(t *testing.T) {
-	for _, p := range []string{"assets/static/htmx.min.js", "assets/static/app.css", "assets/templates/layout.html", "assets/i18n/en.json", "assets/i18n/it.json"} {
+	for _, p := range []string{"assets/static/htmx.min.js", "assets/static/app.js", "assets/static/app.css", "assets/templates/layout.html", "assets/i18n/en.json", "assets/i18n/it.json"} {
 		if _, err := fs.Stat(assetsFS, p); err != nil {
 			t.Errorf("missing embedded asset %s: %v", p, err)
 		}
 	}
-	if _, err := fs.Stat(StaticFS(), "htmx.min.js"); err != nil {
-		t.Errorf("StaticFS must serve htmx.min.js: %v", err)
+	for _, f := range []string{"htmx.min.js", "app.js"} {
+		if _, err := fs.Stat(StaticFS(), f); err != nil {
+			t.Errorf("StaticFS must serve %s: %v", f, err)
+		}
 	}
 	if _, err := fs.Stat(StaticFS(), "layout.html"); err == nil {
 		t.Error("templates must not be reachable through StaticFS")
@@ -507,8 +512,8 @@ func TestTemplatesCSPClean(t *testing.T) {
 		}
 		m := script.FindAllString(string(b), -1)
 		if p == "layout.html" {
-			if len(m) != 1 || m[0] != `<script src="/static/htmx.min.js">` {
-				t.Errorf("layout.html scripts = %v, want only the htmx one", m)
+			if len(m) != 2 || m[0] != `<script src="/static/htmx.min.js">` || m[1] != `<script src="/static/app.js" defer>` {
+				t.Errorf("layout.html scripts = %v, want only htmx and app.js", m)
 			}
 		} else if len(m) != 0 {
 			t.Errorf("%s contains <script>: %v", p, m)

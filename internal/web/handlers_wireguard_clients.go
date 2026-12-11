@@ -4,6 +4,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -39,6 +40,10 @@ var wgClientsNotices = map[string]bool{
 	"wireguard.net_unchanged":      false,
 	"wireguard.form_used":          true,
 }
+
+// wgNoExit is the warning of a Hub with no exit for its WireGuard clients,
+// which the pages show with the link to the Local Bridges.
+const wgNoExit = "wireguard.net_warn_no_exit"
 
 // errWGHubUnknown is loadWGClients' answer to a Hub that is not on the server.
 var errWGHubUnknown = errors.New("wireguard: unknown Virtual Hub")
@@ -102,7 +107,7 @@ type wgLink struct{ Href, Key string }
 // Hubs that do not exist (Orphans), which is also the view when there is no
 // Hub. Keys are every client key of the server, Rows those of the view. Reg is
 // the registry, valid when RegistryBroken is false. Pool, Gateway, Mask, SNAT
-// (nil when SecureNAT is off), Users and IPTable are of Hub. Enabled tells
+// (nil when SecureNAT is off), Exit, Users and IPTable are of Hub. Enabled tells
 // whether WireGuard is on, ServerKeyBad whether the keys of the server cannot
 // go into a configuration. NewBlocked is the catalog key of the reason New
 // client is off, "" when it is available. NetWarnings are the warnings of the
@@ -122,6 +127,7 @@ type wgClientsData struct {
 	PoolSet        bool
 	Gateway, Mask  netip.Addr
 	SNAT           *wireguard.SecureNAT
+	Exit           wireguard.Exit
 	Users          []rpcapi.EnumUserItem
 	IPTable        []hubTableRow
 	Enabled        bool
@@ -190,11 +196,11 @@ func (s *Server) readWGClients(r *http.Request, sess *Session, d *wgClientsData)
 // loadWGClients fills d for the Hub d.Hub names (the first Hub when empty) or,
 // with d.Orphans, for the keys of Hubs that do not exist. It reads EnumWgk,
 // EnumHub and the registry; then, for a Hub, GetHub, GetHubStatus,
-// GetSecureNATOption (when SecureNAT is on), EnumUser, EnumIpTable and the
-// WireGuard options (GetProtoOptions). A Hub that is not on the server is
-// errWGHubUnknown. On another failure it returns the method that failed; a
-// reply that does not decode wraps softether.ErrMalformed. The caller holds
-// an RPC gate mode.
+// GetSecureNATOption (when SecureNAT is on), the exit of the Hub (hubExit),
+// EnumUser, EnumIpTable and the WireGuard options (GetProtoOptions). A Hub
+// that is not on the server is errWGHubUnknown. On another failure it returns
+// the method that failed; a reply that does not decode wraps
+// softether.ErrMalformed. The caller holds an RPC gate mode.
 func (s *Server) loadWGClients(ctx context.Context, cred rpc.Credential, d *wgClientsData) (method string, err error) {
 	return s.loadWGClientsPeer(ctx, cred, d, nil)
 }
@@ -268,6 +274,10 @@ func (s *Server) loadWGClientsPeer(ctx context.Context, cred rpc.Credential, d *
 		}
 		d.SNAT = wgSecureNAT(opt)
 	}
+	if d.Exit, method, err = s.hubExit(ctx, cred, d.Hub); err != nil {
+		return method, err
+	}
+	d.Exit.SecureNAT = d.SNAT != nil
 	method = "EnumUser"
 	users, err := s.d.API.EnumUser(ctx, cred, rpcapi.EnumUser{HubName: d.Hub})
 	if err != nil {
@@ -313,6 +323,54 @@ func wgSecureNAT(o rpcapi.VhOption) *wireguard.SecureNAT {
 	}
 }
 
+// hubExit reads the exit of the Hub hub for its WireGuard clients (Hub exit
+// design, 3.1): its Local Bridges (EnumLocalBridge, the Hub compared as the
+// server does; none on a server that cannot use them), its cascade
+// connections (EnumLink) and the interfaces of Virtual Layer 3 Switches on it
+// (hubL3), the switches by name. A read the server answers "not supported"
+// (a server that is not stand-alone, an edition without the function) is
+// none of that kind. What is configured counts, not its state.
+// SecureNAT is left to the caller, which reads it with GetHubStatus. On a
+// failure it returns the method that failed. The caller holds an RPC gate
+// mode.
+func (s *Server) hubExit(ctx context.Context, cred rpc.Credential, hub string) (wireguard.Exit, string, error) {
+	var exit wireguard.Exit
+	bridges, err := s.d.API.EnumLocalBridge(ctx, cred)
+	if err != nil && !isBridgesUnsupported(err) {
+		return wireguard.Exit{}, "EnumLocalBridge", err
+	}
+	for _, b := range bridges.LocalBridgeList {
+		if softether.SameBridgeName(b.HubNameLB, hub) {
+			exit.Bridges++
+		}
+	}
+	links, err := s.d.API.EnumLink(ctx, cred, rpcapi.EnumLink{HubName: hub})
+	if err != nil && !rpc.IsNotSupported(err) {
+		return wireguard.Exit{}, "EnumLink", err
+	}
+	exit.Cascades = len(links.LinkList)
+	switches, err := s.hubL3(ctx, cred, hub)
+	if rpc.IsNotSupported(err) {
+		switches, err = nil, nil
+	}
+	if err != nil {
+		var re *refsError
+		if errors.As(err, &re) {
+			return wireguard.Exit{}, re.Method, re.Err
+		}
+		return wireguard.Exit{}, "EnumL3Switch", err
+	}
+	slices.SortStableFunc(switches, func(a, b hubL3Switch) int { return cmp.Compare(asciiLower(a.Name), asciiLower(b.Name)) })
+	for _, sw := range switches {
+		for _, i := range sw.Ifs {
+			if p, ok := l3Prefix(i.IpAddress, i.SubnetMask); ok {
+				exit.L3 = append(exit.L3, p)
+			}
+		}
+	}
+	return exit, "", nil
+}
+
 // network is the network of the Hub: its gateway and mask and its pool.
 func (d wgClientsData) network() wireguard.Network {
 	return wireguard.Network{Gateway: d.Gateway, Mask: d.Mask, PoolStart: d.Pool.Start, PoolEnd: d.Pool.End}
@@ -342,8 +400,12 @@ func (s *Server) wgDecide(d *wgClientsData) {
 		d.Pool, d.PoolSet = d.Reg.Pool(d.Hub)
 	}
 	d.DHCPOverlap = d.PoolSet && wireguard.PoolTouchesDHCP(d.Pool.Start, d.Pool.End, d.SNAT)
-	if d.PoolSet {
-		d.NetWarnings = wireguard.NetworkWarnings(d.network(), d.SNAT)
+	// Without a pool the warning about SecureNAT's gateway stays out, as
+	// before; the Hub with no exit and the factory gateway are worth it.
+	for _, w := range wireguard.NetworkWarnings(d.network(), d.SNAT, d.Exit) {
+		if d.PoolSet || w != "wireguard.net_warn_gateway" {
+			d.NetWarnings = append(d.NetWarnings, w)
+		}
 	}
 	assigned := map[string]netip.Addr{}
 	for _, row := range d.Rows {

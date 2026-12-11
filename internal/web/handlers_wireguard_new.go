@@ -62,6 +62,10 @@ func (d wgNewData) SplitPrefix() string {
 	return ""
 }
 
+// NoExit reports whether the Hub has no exit: the full tunnel would take
+// the device off the internet while it is connected (a warning).
+func (d wgNewData) NoExit() bool { return !d.Exit.Any() }
+
 // UserIs reports whether the user select has name selected.
 func (d wgNewData) UserIs(name string) bool { return d.Input["user"] == name }
 

@@ -3,6 +3,52 @@
 Notable changes of each release. The section of a version is copied into its GitHub release,
 so every tag `vX.Y.Z` needs a `## [X.Y.Z]` section here before it is pushed.
 
+## [0.1.7] - 2026-12-11
+
+### Added
+
+- **WireGuard: exit of the Hub.** The panel reads whether the Hub has a way out of the VPN: a Local
+  Bridge, a Cascade Connection, an interface of a Virtual Layer 3 Switch or SecureNAT on (what is
+  configured, not the state of the moment). With none, the Network form and the Clients tab warn
+  that the clients reach only the other sessions of the Hub, with a link to the Local Bridges, and
+  **New client** warns next to "all traffic" that the device loses internet while it is connected.
+  With a Local Bridge or a Cascade Connection and the SoftEther factory gateway (192.168.30.1/24) a
+  warning asks for the router of the network the Hub is connected to. Nothing is blocked.
+- **Listeners page with TCP and UDP cards.** The UDP card says which protocols use the UDP ports now
+  (OpenVPN, WireGuard, both, or none), has the form of the ports, and reads its own errors without
+  hiding the TCP card. On the Stable Edition it shows the text that sends to vpncmd.
+- **Warning for OpenVPN and WireGuard on the same UDP ports**, on the UDP card and the Server tab of
+  WireGuard: SoftEther 5.2 asks OpenVPN first, so it sometimes takes a new WireGuard client for
+  OpenVPN and the connection starts only after about half a minute (measured: 11 of 300 new clients
+  with OpenVPN on, 0 of 300 with it off). Turning OpenVPN off also turns it off over TCP. The
+  integration test `TestRealWireGuardOpenVPNDetection` measures it.
+- **Veil while an action runs.** Pressing the button of any action covers the page with a veil
+  and "Working…" in the middle until the next page arrives (creating a Local Bridge takes a few
+  seconds); the page under it does not take clicks or keys, and a second submit is not sent. Back
+  and forward from the browser cache show the page without it. Without JavaScript the actions work
+  as before.
+
+### Changed
+
+- **Proposed gateway of the Hub network for WireGuard**: SecureNAT on, its virtual host and the pool
+  after the DHCP range, as before; otherwise the first Layer 3 Switch interface of the Hub, its
+  address and mask, without a pool; otherwise the current values of the Hub. The gateway warning for
+  SecureNAT no longer presents SecureNAT as the remedy.
+- **UDP ports moved from Protocols to Listeners**: `POST /server/listeners/udp` replaces
+  `POST /server/protocols/ports` (same checks, same conflict and uncertain-outcome handling, same
+  audit action `udp_ports_changed`). The label "Porte UDP per OpenVPN" is gone: every UDP port
+  serves OpenVPN and WireGuard. The Protocols page keeps a row with the current ports and a link to
+  Listeners; the WireGuard warning for no UDP port links there too.
+- The container script `packaging/container/deploy.sh` starts the container with `NET_ADMIN`,
+  `NET_RAW` and `/dev/net/tun`, which the VPN Server needs for Local Bridges (error 84 otherwise).
+  `DEPLOY_VPNSERVER_IMAGE` (build argument `VPNSERVER_IMAGE` of the Containerfile) builds the image
+  on another vpnserver image, for example one built from the SoftEther sources with a patch.
+
+### Fixed
+
+- The host and port fields of the public address on the WireGuard Server tab are aligned at the
+  top: their hints have different heights, and the two inputs are now level.
+
 ## [0.1.6] - 2026-12-11
 
 ### Added

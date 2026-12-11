@@ -9,6 +9,7 @@
 <title>{{.T "app.title"}}</title>
 <link rel="stylesheet" href="/static/app.css">
 <script src="/static/htmx.min.js"></script>
+<script src="/static/app.js" defer></script>
 </head>
 <body{{if .Session}} hx-headers:inherited='{{.HXHeaders}}'{{end}}>
 {{if .Session}}
@@ -67,6 +68,8 @@
 </div>
 </main>
 {{end}}
+<div id="busy" class="busy-veil" hidden aria-hidden="true"><div class="busy-box"><span class="spinner"></span>{{.T "layout.busy"}}</div></div>
+<p id="busy-status" class="sr-only" aria-live="polite" data-text="{{.T "layout.busy"}}"></p>
 </body>
 </html>
 {{define "tabs"}}{{if gt (len .Data.Tabs) 1}}<nav class="tabs" aria-label="{{.T "tabs.label"}}">{{range .Data.Tabs}}<a href="{{if .Href}}{{.Href}}{{else}}{{.Path}}{{end}}"{{if $.TabCurrent .Path}} aria-current="page"{{end}}>{{$.T .Key}}</a>{{end}}</nav>{{end}}{{end}}

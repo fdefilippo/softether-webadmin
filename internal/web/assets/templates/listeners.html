@@ -1,6 +1,7 @@
 {{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
      SPDX-License-Identifier: GPL-3.0-or-later */ -}}
 {{define "content"}}
+{{$d := .Data}}
 <div class="page-head"><div>
   <p class="breadcrumb">{{.T "nav.group.server"}} / {{.T "nav.listeners"}}</p>
   <h1>{{.T "listeners.title"}}</h1>
@@ -8,8 +9,10 @@
 <div class="stack">
 {{with .Data.Notice}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}
 {{with .Data.Error}}<div class="alert danger" role="alert">{{icon "x"}}<div><p>{{.}}</p></div></div>{{end}}
+{{with $d.UDP.Conflict}}<div class="alert danger" role="alert">{{icon "x"}}<div><p>{{.}}</p></div></div>{{end}}
 <section class="card">
-<div class="card-body flush"><div class="table-wrap"><table class="data"><caption class="sr-only">{{.T "listeners.title"}}</caption><thead><tr><th scope="col">{{.T "listeners.port"}}</th><th scope="col">{{.T "listeners.state"}}</th><th scope="col">{{.T "listeners.error"}}</th><th scope="col">{{.T "listeners.actions"}}</th></tr></thead><tbody>
+<div class="card-head"><div><h2>TCP</h2></div></div>
+<div class="card-body flush"><div class="table-wrap"><table class="data"><caption class="sr-only">{{.T "listeners.tcp_caption"}}</caption><thead><tr><th scope="col">{{.T "listeners.port"}}</th><th scope="col">{{.T "listeners.state"}}</th><th scope="col">{{.T "listeners.error"}}</th><th scope="col">{{.T "listeners.actions"}}</th></tr></thead><tbody>
 {{range .Data.Rows}}<tr><td><strong>{{.Port}}</strong></td><td>{{if .Enabled}}<span class="pill ok">{{$.T "listeners.enabled_state"}}</span>{{else}}<span class="pill off">{{$.T "listeners.disabled_state"}}</span>{{end}}</td><td>{{if .Error}}<span class="pill danger">{{$.T "listeners.error_bind"}}</span>{{end}}</td><td class="act"><div class="actions">
 {{if .Protected}}<span class="tag">{{$.T "listeners.protected"}}</span>{{else}}
 <form method="post" action="/server/listeners/{{if .Enabled}}disable{{else}}enable{{end}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="port" value="{{.Port}}"><button class="btn sm">{{if .Enabled}}{{$.T "listeners.disable"}}{{else}}{{$.T "listeners.enable"}}{{end}}</button></form>
@@ -17,5 +20,20 @@
 {{end}}</div></td></tr>{{end}}</tbody></table></div></div>
 <div class="card-foot"><form method="post" action="/server/listeners/create"><input type="hidden" name="csrf" value="{{.CSRF}}"><div class="field"><label for="port">{{.T "listeners.port"}}</label><div class="input-row"><input class="input" id="port" name="port" type="number" min="1" max="65535" required{{with .Data.Port}} value="{{.}}"{{end}}{{if .Data.PortError}} aria-invalid="true" aria-describedby="port-e" autofocus{{end}}><button class="btn primary">{{icon "plus"}}{{.T "listeners.create"}}</button></div>{{with .Data.PortError}}<span class="err" id="port-e">{{.}}</span>{{end}}</div></form></div>
 </section>
+<section class="card">
+<div class="card-head"><div><h2>UDP</h2></div></div>
+{{if $d.UDP.ReadFailed}}<div class="card-body"><div class="alert danger" role="alert">{{icon "x"}}<div><p>{{.T "listeners.udp_read_failed" $d.UDP.ReadFailed}}</p></div></div></div>
+{{else if $d.UDP.Unsupported}}<div class="card-body"><p>{{.T "protocols.ports_unsupported"}}</p></div>
+{{else}}<form method="post" action="/server/listeners/udp">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="orig_ports" value="{{$d.UDP.Orig}}">
+<div class="card-body"><div class="form">
+<p id="ports-u">{{.T $d.UDP.UsedBy}}</p>
+{{if $d.UDP.Shared}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.T "listeners.udp_shared"}}</p><div class="actions"><a class="btn" href="/server/protocols">{{.T "wireguard.open_protocols"}}</a></div></div></div>{{end}}
+<div class="field"><label for="ports">{{.T "protocols.ports_title"}}</label><input class="input mono" id="ports" name="ports" value="{{$d.UDP.Value}}"{{with $d.UDP.Error}} aria-invalid="true" aria-describedby="ports-e" autofocus{{else}} aria-describedby="ports-u ports-h"{{end}}><span class="hint" id="ports-h">{{.T "protocols.ports_hint"}}</span>{{with $d.UDP.Error}}<span class="err" id="ports-e">{{.}}</span>{{end}}</div>
+</div></div>
+<div class="card-foot"><button class="btn primary">{{.T "listeners.save"}}</button></div>
+</form>
+{{end}}</section>
 </div>
 {{end}}

@@ -84,7 +84,7 @@ func TestProposeNetwork(t *testing.T) {
 		{"dhcp off", snat30(false, "192.168.30.10", "192.168.30.200"), "", ""},
 		{"nil", nil, "", ""},
 	} {
-		got := ProposeNetwork(c.snat, hubGw, hubMask)
+		got := ProposeNetwork(c.snat, nil, hubGw, hubMask)
 		want := Network{Gateway: hubGw, Mask: hubMask}
 		if c.start != "" {
 			want.PoolStart, want.PoolEnd = ip(c.start), ip(c.end)
@@ -96,22 +96,52 @@ func TestProposeNetwork(t *testing.T) {
 
 	// SecureNAT's own host and mask win over the Hub's.
 	s := &SecureNAT{Host: ip("10.1.1.1"), Mask: ip("255.255.0.0")}
-	if got := ProposeNetwork(s, hubGw, hubMask); got.Gateway != ip("10.1.1.1") || got.Mask != ip("255.255.0.0") || got.PoolStart.IsValid() {
+	if got := ProposeNetwork(s, nil, hubGw, hubMask); got.Gateway != ip("10.1.1.1") || got.Mask != ip("255.255.0.0") || got.PoolStart.IsValid() {
 		t.Errorf("snat off dhcp: %+v", got)
 	}
 
 	// The virtual host inside the 50 addresses: the pool starts after it.
 	h := snat30(true, "192.168.30.10", "192.168.30.200")
 	h.Host = ip("192.168.30.210")
-	got := ProposeNetwork(h, hubGw, hubMask)
+	got := ProposeNetwork(h, nil, hubGw, hubMask)
 	if got.Gateway != ip("192.168.30.210") || got.PoolStart != ip("192.168.30.211") || got.PoolEnd != ip("192.168.30.254") {
 		t.Errorf("host inside: %+v", got)
 	}
 	// ... and the pool is empty when nothing is left after it.
 	h.Host = ip("192.168.30.254")
 	h.End = ip("192.168.30.253")
-	if got := ProposeNetwork(h, hubGw, hubMask); got.PoolStart.IsValid() || got.PoolEnd.IsValid() {
+	if got := ProposeNetwork(h, nil, hubGw, hubMask); got.PoolStart.IsValid() || got.PoolEnd.IsValid() {
 		t.Errorf("no address left: %+v", got)
+	}
+
+	// SecureNAT off and an interface of a Layer 3 Switch on the Hub: its
+	// address and its mask, no pool (spec 3.3); the first one is taken.
+	l3 := []netip.Prefix{netip.MustParsePrefix("10.8.0.1/16"), netip.MustParsePrefix("172.16.5.1/24")}
+	if got, want := ProposeNetwork(nil, l3, hubGw, hubMask), (Network{Gateway: ip("10.8.0.1"), Mask: ip("255.255.0.0")}); got != want {
+		t.Errorf("Layer 3: got %+v, want %+v", got, want)
+	}
+	// SecureNAT on wins over the Layer 3 interface.
+	sn := snat30(true, "192.168.30.10", "192.168.30.200")
+	if got, want := ProposeNetwork(sn, l3, hubGw, hubMask), ProposeNetwork(sn, nil, hubGw, hubMask); got != want {
+		t.Errorf("SecureNAT and Layer 3: got %+v, want %+v", got, want)
+	}
+}
+
+func TestExitAny(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		e    Exit
+		want bool
+	}{
+		{"none", Exit{}, false},
+		{"bridge", Exit{Bridges: 1}, true},
+		{"cascade", Exit{Cascades: 2}, true},
+		{"layer 3", Exit{L3: []netip.Prefix{netip.MustParsePrefix("10.8.0.1/16")}}, true},
+		{"SecureNAT", Exit{SecureNAT: true}, true},
+	} {
+		if got := c.e.Any(); got != c.want {
+			t.Errorf("%s: Any = %v, want %v", c.name, got, c.want)
+		}
 	}
 }
 
@@ -234,20 +264,47 @@ func TestOutsideNetwork(t *testing.T) {
 
 func TestNetworkWarnings(t *testing.T) {
 	sn := snat30(true, "192.168.30.10", "192.168.30.200")
+	withSNAT := Exit{SecureNAT: true}
 	n := Network{Gateway: ip("192.168.30.1"), Mask: ip("255.255.255.0")}
-	if w := NetworkWarnings(n, sn); len(w) != 0 {
+	if w := NetworkWarnings(n, sn, withSNAT); len(w) != 0 {
 		t.Errorf("same: %v", w)
 	}
 	n.Gateway = ip("192.168.30.254")
-	if w := NetworkWarnings(n, sn); !slices.Equal(w, []string{"wireguard.net_warn_gateway"}) {
+	if w := NetworkWarnings(n, sn, withSNAT); !slices.Equal(w, []string{"wireguard.net_warn_gateway"}) {
 		t.Errorf("gateway: %v", w)
 	}
 	n = Network{Gateway: ip("192.168.30.1"), Mask: ip("255.255.0.0")}
-	if w := NetworkWarnings(n, sn); !slices.Equal(w, []string{"wireguard.net_warn_gateway"}) {
+	if w := NetworkWarnings(n, sn, withSNAT); !slices.Equal(w, []string{"wireguard.net_warn_gateway"}) {
 		t.Errorf("mask: %v", w)
 	}
-	if w := NetworkWarnings(Network{Gateway: ip("10.0.0.254"), Mask: ip("255.0.0.0")}, nil); len(w) != 0 {
+	bridge := Exit{Bridges: 1}
+	if w := NetworkWarnings(Network{Gateway: ip("10.0.0.254"), Mask: ip("255.0.0.0")}, nil, bridge); len(w) != 0 {
 		t.Errorf("no SecureNAT: %v", w)
+	}
+
+	factory := Network{Gateway: ip("192.168.30.1"), Mask: ip("255.255.255.0")}
+	l3 := Exit{L3: []netip.Prefix{netip.MustParsePrefix("192.168.30.1/24")}}
+	for _, c := range []struct {
+		name string
+		n    Network
+		snat *SecureNAT
+		exit Exit
+		want []string
+	}{
+		{"no exit", Network{Gateway: ip("10.0.0.1"), Mask: ip("255.0.0.0")}, nil, Exit{}, []string{"wireguard.net_warn_no_exit"}},
+		{"no exit, factory gateway", factory, nil, Exit{}, []string{"wireguard.net_warn_no_exit"}},
+		{"bridge, factory gateway", factory, nil, bridge, []string{"wireguard.net_warn_factory"}},
+		{"cascade, factory gateway", factory, nil, Exit{Cascades: 1}, []string{"wireguard.net_warn_factory"}},
+		{"bridge, factory gateway, other mask", Network{Gateway: ip("192.168.30.1"), Mask: ip("255.255.0.0")}, nil, bridge, nil},
+		{"bridge, another gateway", Network{Gateway: ip("192.168.1.1"), Mask: ip("255.255.255.0")}, nil, bridge, nil},
+		{"SecureNAT on, another gateway", Network{Gateway: ip("192.168.1.1"), Mask: ip("255.255.255.0")}, sn, Exit{SecureNAT: true, Bridges: 1}, []string{"wireguard.net_warn_gateway"}},
+		{"SecureNAT on, factory gateway", factory, sn, Exit{SecureNAT: true, Bridges: 1}, nil},
+		{"Layer 3, factory gateway", factory, nil, l3, nil},
+		{"Layer 3 and bridge, factory gateway", factory, nil, Exit{Bridges: 1, L3: l3.L3}, nil},
+	} {
+		if w := NetworkWarnings(c.n, c.snat, c.exit); !slices.Equal(w, c.want) {
+			t.Errorf("%s: %v, want %v", c.name, w, c.want)
+		}
 	}
 }
 

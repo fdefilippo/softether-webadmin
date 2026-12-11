@@ -29,6 +29,7 @@ import (
 	"github.com/fdefilippo/softether-webadmin/internal/rpc"
 	"github.com/fdefilippo/softether-webadmin/internal/rpcapi"
 	"github.com/fdefilippo/softether-webadmin/internal/softether"
+	"github.com/fdefilippo/softether-webadmin/internal/web"
 )
 
 // The protocols tests keep values out of their failure messages: the server
@@ -464,23 +465,29 @@ func TestRealProtocolPages(t *testing.T) {
 	}
 
 	// --- Porte UDP -------------------------------------------------------
+	// The form is on the Listeners page; the Protocols page keeps a line
+	// with the list and a link there.
+	const listenersPath = "/server/listeners"
 	portsForm := func(value string) url.Values {
 		t.Helper()
-		form := formFromPage(t, get(protocolsPath), protocolsPath+"/ports")
+		form := formFromPage(t, get(listenersPath), listenersPath+"/udp")
 		form.Set("ports", value)
 		return form
 	}
 	defaultPorts := ports()
 	t.Logf("initial UDP ports: %v", defaultPorts)
-	wantNotice(post(protocolsPath+"/ports", portsForm("1194")), protocolsPath, "protocols.saved")
+	wantNotice(post(listenersPath+"/udp", portsForm("1194")), listenersPath, "listeners.udp_saved")
 	if got := ports(); !slices.Equal(got, []uint32{1194}) {
 		t.Fatalf("GetPortsUDP after saving 1194 = %v", got)
 	}
-	if body := get(protocolsPath); !strings.Contains(body, `name="orig_ports" value="1194"`) {
-		t.Error("the page does not carry orig_ports=1194 after the save")
+	if body := get(listenersPath); !strings.Contains(body, `name="orig_ports" value="1194"`) {
+		t.Error("the Listeners page does not carry orig_ports=1194 after the save")
+	}
+	if body := get(protocolsPath); !strings.Contains(body, `<span class="mono">1194</span>`) || !strings.Contains(body, `<a href="/server/listeners">`) || strings.Contains(body, `name="ports"`) {
+		t.Error("the Protocols page does not show the line with 1194 and the link to the Listeners page, or still has the form")
 	}
 	// An empty list: the daemon sends "Ports_u32":[]; the server answers {}.
-	wantNotice(post(protocolsPath+"/ports", portsForm("")), protocolsPath, "protocols.saved")
+	wantNotice(post(listenersPath+"/udp", portsForm("")), listenersPath, "listeners.udp_saved")
 	raw := map[string]any{}
 	if err := rpc.NewClient(apiURL, d.pins, false).Call(ctx(), cred, "GetPortsUDP", nil, &raw); err != nil {
 		t.Fatalf("raw GetPortsUDP: %v", err)
@@ -495,9 +502,9 @@ func TestRealProtocolPages(t *testing.T) {
 	if got := ports(); len(got) != 0 {
 		t.Fatalf("GetPortsUDP with an empty list decodes to %v, want none", got)
 	}
-	emptyPage := d.do("GET", protocolsPath, nil)
+	emptyPage := d.do("GET", listenersPath, nil)
 	if emptyPage.Code != http.StatusOK {
-		t.Fatalf("protocols page with no UDP ports: %s", brief(emptyPage))
+		t.Fatalf("Listeners page with no UDP ports: %s", brief(emptyPage))
 	}
 	if tag := regexp.MustCompile(`<input [^>]*name="ports"[^>]*>`).FindString(emptyPage.Body.String()); !strings.Contains(tag, `value=""`) {
 		t.Errorf("the ports field is not empty with no UDP port: %s", tag)
@@ -505,15 +512,22 @@ func TestRealProtocolPages(t *testing.T) {
 	if !strings.Contains(emptyPage.Body.String(), `name="orig_ports" value=""`) {
 		t.Error("orig_ports is not empty with no UDP port")
 	}
+	cat, err := web.EmbeddedCatalogs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := cat.T("en", "listeners.udp_empty"); !strings.Contains(html.UnescapeString(emptyPage.Body.String()), want) {
+		t.Errorf("the Listeners page with no UDP port does not say %q", want)
+	}
 	// Saving the empty field again changes nothing.
-	wantNotice(post(protocolsPath+"/ports", portsForm("")), protocolsPath, "protocols.unchanged")
+	wantNotice(post(listenersPath+"/udp", portsForm("")), listenersPath, "listeners.udp_unchanged")
 	// Back to the server's own list, from the empty one; typed in any order.
 	var back []string
 	for _, p := range defaultPorts {
 		back = append(back, strconv.FormatUint(uint64(p), 10))
 	}
 	slices.Reverse(back)
-	wantNotice(post(protocolsPath+"/ports", portsForm(strings.Join(back, ", "))), protocolsPath, "protocols.saved")
+	wantNotice(post(listenersPath+"/udp", portsForm(strings.Join(back, ", "))), listenersPath, "listeners.udp_saved")
 	if got := slices.Clone(ports()); !slices.Equal(slices.Sorted(slices.Values(got)), slices.Sorted(slices.Values(defaultPorts))) {
 		t.Fatalf("GetPortsUDP after restoring the list = %v, want %v", got, defaultPorts)
 	}

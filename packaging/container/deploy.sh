@@ -10,7 +10,11 @@
 #   DEPLOY_DATA=/srv/softethervpn packaging/container/deploy.sh
 #
 # DEPLOY_DATA holds vpnserver/, log/ and webadmin/ (created 0700 if missing).
-# The container uses the host network and restarts always.
+# The container uses the host network and restarts always. NET_ADMIN, NET_RAW
+# and /dev/net/tun let vpnserver make Local Bridges (to a network interface or
+# to a tap device of the host); without them it answers error 84.
+# DEPLOY_VPNSERVER_IMAGE sets the vpnserver image the image is built on
+# (default: the one in the Containerfile).
 set -eu
 
 host=${DEPLOY_HOST:?DEPLOY_HOST is required (user@host)}
@@ -26,7 +30,9 @@ tag=localhost/softether-webadmin:dev-$sha
 
 echo "==> build $tag"
 make build
-podman build -q -f packaging/container/Containerfile -t "$tag" . >/dev/null
+set -- -q -f packaging/container/Containerfile -t "$tag"
+[ -z "${DEPLOY_VPNSERVER_IMAGE:-}" ] || set -- "$@" --build-arg VPNSERVER_IMAGE="$DEPLOY_VPNSERVER_IMAGE"
+podman build "$@" . >/dev/null
 
 echo "==> copy to $host"
 podman save "$tag" | ssh -o BatchMode=yes "$host" podman load -q
@@ -42,6 +48,7 @@ if podman container exists "$name"; then
 	podman rm "$name" >/dev/null
 fi
 podman run -d --name "$name" --net=host --restart=always \
+	--cap-add NET_ADMIN --cap-add NET_RAW --device /dev/net/tun \
 	--log-driver k8s-file --log-opt max-size=10mb \
 	-e WEBADMIN_LISTEN="$listen" \
 	-v "$data/vpnserver:/var/lib/softether" \

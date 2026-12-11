@@ -12,6 +12,7 @@
 {{template "tabs" .}}
 {{if $d.Conflict}}<div class="alert warn" role="status">{{icon "warn"}}<div><p id="wg-net-conflict">{{$d.Notice}}</p><div class="actions"><a class="btn" href="{{$d.NetworkURL}}">{{.T "wireguard.net_current_link"}}</a></div></div></div>{{end}}
 {{if $d.RegistryBroken}}<div class="alert warn" role="status">{{icon "warn"}}<div><p id="wg-registry">{{.T "wireguard.registry_broken"}}</p></div></div>{{end}}
+{{if $d.NoExit}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.T "wireguard.net_warn_no_exit"}}</p><div class="actions"><a class="btn" href="/bridges">{{.T "hubs.open_bridges"}}</a></div></div></div>{{end}}
 {{range $d.Warnings}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{end}}
 <section class="card">
 <form method="post" action="/server/protocols/wireguard/network">

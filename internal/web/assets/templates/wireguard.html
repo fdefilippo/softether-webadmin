@@ -11,7 +11,8 @@
 {{template "tabs" .}}
 {{with $d.Notice}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}
 {{if not $d.Enabled}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.T "wireguard.warn_disabled"}}</p><div class="actions"><a class="btn" href="/server/protocols">{{.T "wireguard.open_protocols"}}</a></div></div></div>{{end}}
-{{if $d.NoPorts}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.T "wireguard.warn_no_ports"}}</p></div></div>{{end}}
+{{if $d.NoPorts}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.T "wireguard.warn_no_ports"}}</p><div class="actions"><a class="btn" href="/server/listeners">{{.T "wireguard.open_listeners"}}</a></div></div></div>{{end}}
+{{if $d.UDPShared}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.T "listeners.udp_shared"}}</p><div class="actions"><a class="btn" href="/server/protocols">{{.T "wireguard.open_protocols"}}</a></div></div></div>{{end}}
 <section class="card">
 <div class="card-head"><div><h2>{{.T "wireguard.server_title"}}</h2></div></div>
 <div class="card-body form">
@@ -36,7 +37,7 @@
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <div class="card-body"><div class="form">
 {{if $d.RegistryBroken}}<div class="alert warn" role="status">{{icon "warn"}}<div><p id="wg-registry">{{.T "wireguard.registry_broken"}}</p></div></div>{{end}}
-<div class="input-inline">
+<div class="input-inline top">
 <div class="field"><label for="endpoint_host">{{.T "wireguard.endpoint_host"}}</label><input class="input" id="endpoint_host" name="endpoint_host" value="{{$d.Host}}" maxlength="253" autocomplete="off" spellcheck="false" dir="ltr"{{with index $d.Errors "endpoint_host"}} aria-invalid="true" aria-describedby="endpoint_host-e" autofocus{{else}} aria-describedby="endpoint_host-h"{{end}}><span class="hint" id="endpoint_host-h">{{.T "wireguard.endpoint_host_hint"}}</span>{{with index $d.Errors "endpoint_host"}}<span class="err" id="endpoint_host-e">{{.}}</span>{{end}}</div>
 <div class="field"><label for="endpoint_port">{{.T "wireguard.endpoint_port"}}</label><input class="input" id="endpoint_port" name="endpoint_port" value="{{$d.Port}}" maxlength="5" inputmode="numeric" autocomplete="off"{{with index $d.Errors "endpoint_port"}} aria-invalid="true" aria-describedby="endpoint_port-e" autofocus{{else}} aria-describedby="endpoint_port-h"{{end}}><span class="hint" id="endpoint_port-h">{{.T "wireguard.endpoint_port_hint"}}</span>{{with index $d.Errors "endpoint_port"}}<span class="err" id="endpoint_port-e">{{.}}</span>{{end}}</div>
 </div>

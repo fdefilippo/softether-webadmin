@@ -103,9 +103,21 @@ func TestAppCSSRules(t *testing.T) {
 		".table-wrap { overflow-x: auto; }",
 		"@media (prefers-reduced-motion: reduce)",
 		"--dot-ok:", "--dot-bad:",
+		"@keyframes spin",
 	} {
 		if !strings.Contains(css, want) {
 			t.Errorf("app.css lacks %q", want)
+		}
+	}
+	// The veil of an action in progress (app.js): fixed over the whole page,
+	// above the masthead, with a spinning ring; hidden must win over its grid.
+	for _, re := range []string{
+		`\.busy-veil \{[^}]*position: fixed; inset: 0; z-index: 100;`,
+		`\.busy-veil\[hidden\] \{ display: none; \}`,
+		`\.spinner \{[^}]*animation: spin`,
+	} {
+		if !regexp.MustCompile(re).MatchString(css) {
+			t.Errorf("app.css lacks a rule matching %s", re)
 		}
 	}
 	if !regexp.MustCompile(`\.fp \{[^}]*overflow-wrap: anywhere`).MatchString(css) {
@@ -132,6 +144,10 @@ func TestAppCSSRules(t *testing.T) {
 		`\.stat \.value\.text \{[^}]*font-size: 1\.125rem`,
 		`\.input-inline \.field \{[^}]*flex: 0 1 14rem`,
 		`\.card-foot > \.input-inline \{[^}]*flex: 1 1 auto`,
+		// Inline fields line up at the bottom (a button beside them); the
+		// .top ones, whose hints differ in height, line up at the top.
+		`\.input-inline \{[^}]*align-items: flex-end`,
+		`\.input-inline\.top \{[^}]*align-items: flex-start`,
 		// A field with its button on one row, the error under the row; on a
 		// phone the row fills the card foot.
 		`\.input-row \{[^}]*display: flex`,
@@ -143,6 +159,8 @@ func TestAppCSSRules(t *testing.T) {
 		`\.compare dl\.kv, \.bare dl\.kv \{[^}]*grid-template-columns: minmax\(0, 1fr\)`,
 		// The big .state icon must not leak into a button inside the state card.
 		`\.state \.btn svg\.icon \{[^}]*width: 1\.1rem[^}]*color: inherit`,
+		// The no-exit warning of the New WireGuard client form shows only with "All traffic".
+		`fieldset:has\(#traffic-full:not\(:checked\)\) > #traffic-full-w \{ display: none; \}`,
 		// Heading, intro and form of sign-in/setup do not touch each other.
 		`\.bare \.card-body > \* \+ \* \{[^}]*margin-top: 1rem`,
 	} {

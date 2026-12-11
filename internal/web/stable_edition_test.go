@@ -27,14 +27,14 @@ func TestStableEditionProtocolsPage(t *testing.T) {
 	for _, want := range []string{
 		`action="/server/protocols/compat"`, `name="openvpn"`, `name="sstp"`,
 		`action="/server/protocols/ipsec"`,
-		e.tr("protocols.wireguard_unsupported"), e.tr("protocols.ports_unsupported"),
+		e.tr("protocols.wireguard_unsupported"), `<a href="/server/listeners">` + e.tr("protocols.ports_link") + `</a>`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page lacks %q", want)
 		}
 	}
 	for _, absent := range []string{
-		`name="wireguard"`, `action="/server/protocols/ports"`,
+		`name="wireguard"`, `action="/server/protocols/ports"`, `name="ports"`, `<span class="mono">`,
 		`href="/server/protocols/wireguard"`, `href="/server/protocols/openvpn"`,
 	} {
 		if strings.Contains(body, absent) {
@@ -43,6 +43,28 @@ func TestStableEditionProtocolsPage(t *testing.T) {
 	}
 	if !strings.Contains(body, `name="orig_wireguard" value="0"`) {
 		t.Error("the compat form lost orig_wireguard")
+	}
+}
+
+// The UDP card of the Listeners page says how the Stable Edition sets the
+// OpenVPN UDP ports (vpncmd) instead of the form; the TCP card is unchanged.
+func TestStableEditionListenersPage(t *testing.T) {
+	e, b := listenerBrowser(t)
+	e.fake.AsStableEdition()
+	r := b.get("/server/listeners")
+	if r.Code != http.StatusOK {
+		t.Fatalf("code = %d\n%s", r.Code, r.Body.String())
+	}
+	body := html.UnescapeString(r.Body.String())
+	for _, want := range []string{"<h2>UDP</h2>", e.tr("protocols.ports_unsupported"), "vpncmd", `action="/server/listeners/create"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("page lacks %q", want)
+		}
+	}
+	for _, absent := range []string{`action="/server/listeners/udp"`, `name="ports"`, e.tr("listeners.udp_empty"), e.tr("listeners.udp_used_openvpn")} {
+		if strings.Contains(body, absent) {
+			t.Errorf("page has %q", absent)
+		}
 	}
 }
 

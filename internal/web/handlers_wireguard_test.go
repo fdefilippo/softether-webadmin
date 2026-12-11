@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"html"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"regexp"
@@ -16,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/fdefilippo/softether-webadmin/internal/rpc"
 	"github.com/fdefilippo/softether-webadmin/internal/rpcapi"
@@ -129,6 +131,87 @@ func TestWireGuardPage(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The Server tab warns, as the UDP card of the Listeners page, when OpenVPN
+// and WireGuard are both on and the server listens on some UDP port.
+func TestWireGuardUDPShared(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		openVPN, wireGuard bool
+		ports              []uint32
+		want               bool
+	}{
+		{"both", true, true, []uint32{1194, 51820}, true},
+		{"openvpn off", false, true, []uint32{51820}, false},
+		{"wireguard off", true, false, []uint32{1194}, false},
+		{"empty list", true, true, []uint32{}, false},
+	} {
+		for _, lang := range []string{"en", "it"} {
+			t.Run(tc.name+" "+lang, func(t *testing.T) {
+				e, b := listenerBrowser(t)
+				b.cookies[LangCookie] = lang
+				setUDPUsers(t, e, tc.openVPN, tc.wireGuard, tc.ports)
+				r := b.get("/server/protocols/wireguard")
+				if r.Code != 200 {
+					t.Fatal(r.Code)
+				}
+				text := e.cat.T(lang, "listeners.udp_shared")
+				if got := strings.Contains(r.Body.String(), text); got != tc.want {
+					t.Fatalf("warning shown %v, want %v", got, tc.want)
+				}
+				if tc.want {
+					wantBody(t, r, `<div><p>`+text+`</p><div class="actions"><a class="btn" href="/server/protocols">`+e.cat.T(lang, "wireguard.open_protocols")+`</a>`, `<div class="alert warn" role="status">`)
+				}
+			})
+		}
+	}
+}
+
+// A read of the OpenVPN state that the server answers with a refusal or a
+// reply that does not decode only drops the shared-ports warning: the Server
+// tab is shown (as the UDP card of the Listeners page keeps the TCP card).
+func TestWireGuardUDPSharedReadFails(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		arm  func(e *env)
+	}{
+		{"refused", func(e *env) { e.fake.RefuseOnce("GetOpenVpnSstpConfig", 38) }},
+		{"malformed", func(e *env) { e.fake.MalformedAfter("GetOpenVpnSstpConfig") }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e, b := listenerBrowser(t)
+			setUDPUsers(t, e, true, true, []uint32{51820})
+			tc.arm(e)
+			r := b.get("/server/protocols/wireguard")
+			if r.Code != 200 {
+				t.Fatalf("%d\n%s", r.Code, r.Body.String())
+			}
+			wantBody(t, r, `action="/server/protocols/wireguard/psk"`, `action="/server/protocols/wireguard/endpoint"`)
+			if strings.Contains(r.Body.String(), e.tr("listeners.udp_shared")) {
+				t.Error("the shared-ports warning is shown without the OpenVPN state")
+			}
+		})
+	}
+}
+
+// An authentication failure of that read still ends the session, as on any
+// page.
+func TestWireGuardUDPSharedReadUnauthorized(t *testing.T) {
+	e, b := listenerBrowser(t)
+	setUDPUsers(t, e, true, true, []uint32{51820})
+	arrived, release := e.fake.HoldMethod("GetPortsUDP")
+	defer release()
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() { done <- b.get("/server/protocols/wireguard") }()
+	select {
+	case <-arrived:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no GetPortsUDP")
+	}
+	e.fake.SetPassword("changed elsewhere")
+	release()
+	wantRedirect(t, <-done, "/login?notice="+noticeSessionExpired)
 }
 
 func TestWireGuardPublicUnavailable(t *testing.T) {
@@ -556,7 +639,8 @@ func TestWireGuardServerWarnings(t *testing.T) {
 	if r.Code != 200 {
 		t.Fatal(r.Code)
 	}
-	wantBody(t, r, e.tr("wireguard.warn_disabled"), e.tr("wireguard.warn_no_ports"), `href="/server/protocols"`)
+	wantBody(t, r, e.tr("wireguard.warn_disabled"), e.tr("wireguard.warn_no_ports"), `href="/server/protocols"`,
+		e.tr("wireguard.warn_no_ports")+`</p><div class="actions"><a class="btn" href="/server/listeners">`+e.tr("wireguard.open_listeners")+`</a>`)
 	// No UDP port: nothing to propose.
 	if tag := inputByID(t, r.Body.String(), "endpoint_port"); !strings.Contains(tag, `value=""`) {
 		t.Errorf("endpoint_port: %s", tag)
@@ -595,6 +679,20 @@ func TestWireGuardEndpoint(t *testing.T) {
 		t.Fatalf("endpoint in the registry = %q", st.Endpoint)
 	}
 	wantBody(t, b.get("/server/protocols/wireguard?notice=wireguard.endpoint_removed"), e.tr("wireguard.endpoint_removed"))
+}
+
+// Host and port of the public address have hints of different heights:
+// their row lines up at the top, so the two inputs stay level.
+func TestWireGuardEndpointFieldsAligned(t *testing.T) {
+	_, b := listenerBrowser(t)
+	body := b.get("/server/protocols/wireguard").Body.String()
+	i := strings.Index(body, `id="endpoint_host"`)
+	if i < 0 {
+		t.Fatal("no endpoint_host")
+	}
+	if row := body[strings.LastIndex(body[:i], "<div class=\"input-inline"):i]; !strings.HasPrefix(row, `<div class="input-inline top">`) {
+		t.Errorf("the endpoint row is %q", row)
+	}
 }
 
 func TestWireGuardEndpointInvalid(t *testing.T) {

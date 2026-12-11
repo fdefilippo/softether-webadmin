@@ -126,12 +126,10 @@ func TestProtocolsPageReads(t *testing.T) {
 				t.Fatal("fake private key invalid")
 			}
 			wantBody(t, r,
-				`value="443,992,1194,5555"`,
 				`<option value="DEFAULT" selected>`,
-				`name="orig_ports" value="443,992,1194,5555"`,
 				`name="orig_openvpn" value="1"`, `name="orig_l2tp_ipsec" value="0"`,
 				`name="orig_default_hub" value="DEFAULT"`,
-				`action="/server/protocols/compat"`, `action="/server/protocols/ipsec"`, `action="/server/protocols/ports"`,
+				`action="/server/protocols/compat"`, `action="/server/protocols/ipsec"`,
 				`href="/server/protocols/etherip"`, `href="/server/protocols/openvpn"`, `href="/server/protocols/wireguard"`,
 				b.sessionCSRF(), e.cat.T(lang, "protocols.wg_psk"))
 			// html/template escapes "+" in the base64 key, which wantBody does not try.
@@ -535,164 +533,6 @@ func TestProtocolsCompatUncertain(t *testing.T) {
 	}
 }
 
-func portsForm(b *browser, ports, orig string) url.Values {
-	return url.Values{"csrf": {b.sessionCSRF()}, "ports": {ports}, "orig_ports": {orig}}
-}
-
-func TestProtocolsPortsSave(t *testing.T) {
-	const orig = "443,992,1194,5555"
-	t.Run("one port", func(t *testing.T) {
-		e, b := listenerBrowser(t)
-		wantRedirect(t, b.post("/server/protocols/ports", portsForm(b, "1194", orig)), "/server/protocols?notice=protocols.saved")
-		if got := e.fake.PortsUDP(); len(got) != 1 || got[0] != 1194 {
-			t.Fatal(got)
-		}
-		for _, want := range []string{`"action":"udp_ports_changed"`, `"method":"SetPortsUDP"`, `"result":"ok"`} {
-			if !strings.Contains(e.audit.String(), want) {
-				t.Errorf("audit lacks %s", want)
-			}
-		}
-		if strings.Contains(e.audit.String(), "1194") {
-			t.Error("a port value is in the audit")
-		}
-	})
-	t.Run("empty list is sent as [] never null", func(t *testing.T) {
-		e, b := listenerBrowser(t)
-		wantRedirect(t, b.post("/server/protocols/ports", portsForm(b, "", orig)), "/server/protocols?notice=protocols.saved")
-		params := string(e.fake.LastParams("SetPortsUDP"))
-		if !strings.Contains(params, `"Ports_u32":[]`) || strings.Contains(params, "null") {
-			t.Fatal(params)
-		}
-		if len(e.fake.PortsUDP()) != 0 {
-			t.Fatal(e.fake.PortsUDP())
-		}
-		// The empty list reads back and shows as an empty field.
-		r := b.get("/server/protocols")
-		if r.Code != 200 {
-			t.Fatal(r.Code)
-		}
-		wantBody(t, r, `name="orig_ports" value=""`)
-	})
-	t.Run("sorted", func(t *testing.T) {
-		e, b := listenerBrowser(t)
-		wantRedirect(t, b.post("/server/protocols/ports", portsForm(b, "5555 1194", orig)), "/server/protocols?notice=protocols.saved")
-		if got := e.fake.PortsUDP(); len(got) != 2 || got[0] != 1194 || got[1] != 5555 {
-			t.Fatal(got)
-		}
-	})
-	t.Run("same list is not written", func(t *testing.T) {
-		e, b := listenerBrowser(t)
-		wantRedirect(t, b.post("/server/protocols/ports", portsForm(b, "5555, 1194 992 443", orig)), "/server/protocols?notice=protocols.unchanged")
-		if e.fake.MethodCount("SetPortsUDP") != 0 {
-			t.Fatal("a write was made")
-		}
-	})
-	for _, lang := range []string{"en", "it"} {
-		for _, tc := range []struct{ in, key string }{
-			{"70000", "protocols.ports_bad"}, {"a", "protocols.ports_bad"}, {"1194,1194", "protocols.ports_duplicate"},
-		} {
-			t.Run(lang+" "+tc.in, func(t *testing.T) {
-				e, b := listenerBrowser(t)
-				b.cookies[LangCookie] = lang
-				r := b.post("/server/protocols/ports", portsForm(b, tc.in, orig))
-				if r.Code != 400 {
-					t.Fatal(r.Code)
-				}
-				wantFieldError(t, r, "ports", e.cat.T(lang, tc.key))
-				wantBody(t, r, `value="`+tc.in+`"`, `name="orig_ports" value="`+orig+`"`)
-				if e.fake.MethodCount("SetPortsUDP") != 0 {
-					t.Fatal("a write was made")
-				}
-			})
-		}
-	}
-	t.Run("too long is not shown again", func(t *testing.T) {
-		e, b := listenerBrowser(t)
-		long := strings.Repeat("9", 300)
-		r := b.post("/server/protocols/ports", portsForm(b, long, orig))
-		if r.Code != 400 {
-			t.Fatal(r.Code)
-		}
-		wantFieldError(t, r, "ports", e.tr("protocols.ports_bad"))
-		if strings.Contains(r.Body.String(), long) {
-			t.Error("the long input is shown again")
-		}
-	})
-	t.Run("malformed form", func(t *testing.T) {
-		_, b := listenerBrowser(t)
-		f := portsForm(b, "1194", orig)
-		f.Del("orig_ports")
-		if r := b.post("/server/protocols/ports", f); r.Code != 400 {
-			t.Fatal(r.Code)
-		}
-		f = portsForm(b, "1194", orig)
-		f.Add("ports", "5555")
-		if r := b.post("/server/protocols/ports", f); r.Code != 400 {
-			t.Fatal(r.Code)
-		}
-	})
-}
-
-func TestProtocolsPortsConflict(t *testing.T) {
-	const orig = "443,992,1194,5555"
-	e, b := listenerBrowser(t)
-	form := portsForm(b, "1194", orig)
-	wantRedirect(t, b.post("/server/protocols/ports", form), "/server/protocols?notice=protocols.saved")
-	// The same, stale form again, with a different value.
-	form.Set("ports", "8000")
-	r := b.post("/server/protocols/ports", form)
-	if r.Code != 409 {
-		t.Fatal(r.Code)
-	}
-	wantBody(t, r, `<div class="alert danger" role="alert">`, e.tr("protocols.ports_conflict", "1194"), `name="orig_ports" value="1194"`)
-	if e.fake.MethodCount("SetPortsUDP") != 1 {
-		t.Fatalf("%d writes", e.fake.MethodCount("SetPortsUDP"))
-	}
-	if got := e.fake.PortsUDP(); len(got) != 1 || got[0] != 1194 {
-		t.Fatal(got)
-	}
-	// A typed value is not carried over a conflict: the page shows the server's.
-	if strings.Contains(r.Body.String(), `value="8000"`) {
-		t.Error("stale input shown")
-	}
-}
-
-func TestProtocolsPortsUncertain(t *testing.T) {
-	e, b := listenerBrowser(t)
-	e.fake.StopAfter("SetPortsUDP")
-	r := b.post("/server/protocols/ports", portsForm(b, "1194", "443,992,1194,5555"))
-	if r.Code != 200 {
-		t.Fatal(r.Code)
-	}
-	wantBody(t, r, e.tr("write.uncertain"))
-	if e.fake.MethodCount("SetPortsUDP") != 1 || !strings.Contains(e.audit.String(), `"action":"udp_ports_changed"`) {
-		t.Fatal("retry or audit")
-	}
-	// The connection drops after the write is applied: the reread works and
-	// the page says what the ports are now.
-	for _, tc := range []struct{ name, ports, shown string }{{"one port", "1194", "1194"}, {"empty", "", ""}} {
-		t.Run("reconciled, "+tc.name, func(t *testing.T) {
-			for _, lang := range []string{"en", "it"} {
-				e, b := listenerBrowser(t)
-				b.cookies[LangCookie] = lang
-				e.fake.DropAfter("SetPortsUDP")
-				r := b.post("/server/protocols/ports", portsForm(b, tc.ports, "443,992,1194,5555"))
-				if r.Code != 200 {
-					t.Fatal(r.Code)
-				}
-				shown := tc.shown
-				if shown == "" {
-					shown = e.cat.T(lang, "protocols.ports_none")
-				}
-				wantBody(t, r, e.cat.T(lang, "write.uncertain"), e.cat.T(lang, "protocols.ports_current", shown))
-				if e.fake.MethodCount("SetPortsUDP") != 1 {
-					t.Fatal("retry")
-				}
-			}
-		})
-	}
-}
-
 // ipsecForm builds the IPsec form: each switch is {on, original}.
 func ipsecForm(b *browser, ipsec, raw, eip [2]bool, hub, origHub, psk string) url.Values {
 	f := url.Values{"csrf": {b.sessionCSRF()}, "psk": {psk}, "default_hub": {hub}, "orig_default_hub": {origHub}}
@@ -1035,29 +875,28 @@ func TestProtocolsIPsecRefused(t *testing.T) {
 	}
 }
 
-func TestProtocolsPortsKeepsSubmittedOrig(t *testing.T) {
-	const orig = "443,992,1194,5555"
-	e, b := listenerBrowser(t)
-	if _, err := e.srv.d.API.SetPortsUDP(context.Background(), rpc.Credential{Password: adminPassword}, rpcapi.UDPPorts{Ports: []uint32{8000}}); err != nil {
-		t.Fatal(err)
-	}
-	r := b.post("/server/protocols/ports", portsForm(b, "70000", orig))
-	if r.Code != 400 {
-		t.Fatal(r.Code)
-	}
-	wantBody(t, r, `name="orig_ports" value="`+orig+`"`)
-	r = b.post("/server/protocols/ports", portsForm(b, "1194", orig))
-	if r.Code != 409 {
-		t.Fatal(r.Code)
-	}
-	if got := e.fake.PortsUDP(); len(got) != 1 || got[0] != 8000 {
-		t.Fatal(got)
-	}
-	t.Run("malformed orig", func(t *testing.T) {
-		for _, bad := range []string{"a", "1194\n", strings.Repeat("1,", 200)} {
-			if r := b.post("/server/protocols/ports", portsForm(b, "1194", bad)); r.Code != 400 {
-				t.Errorf("%q: %d", bad, r.Code)
+// The UDP ports are set on the Listeners page; the Protocols page keeps a
+// row with the current list and a link there (spec §4).
+func TestProtocolsUDPPortsRow(t *testing.T) {
+	for _, lang := range []string{"en", "it"} {
+		t.Run(lang, func(t *testing.T) {
+			e, b := listenerBrowser(t)
+			b.cookies[LangCookie] = lang
+			r := b.get("/server/protocols")
+			if r.Code != 200 {
+				t.Fatal(r.Code)
 			}
-		}
-	})
+			wantBody(t, r, e.cat.T(lang, "protocols.ports_title"), `<span class="mono">443,992,1194,5555</span>`,
+				`<a href="/server/listeners">`+e.cat.T(lang, "protocols.ports_link")+`</a>`)
+			body := r.Body.String()
+			for _, absent := range []string{`action="/server/protocols/ports"`, `name="ports"`, `name="orig_ports"`, "UDP ports for OpenVPN", "Porte UDP per OpenVPN"} {
+				if strings.Contains(body, absent) {
+					t.Errorf("page has %q", absent)
+				}
+			}
+			// An empty list reads as "none".
+			setUDPUsers(t, e, true, true, []uint32{})
+			wantBody(t, b.get("/server/protocols"), `<span class="mono">`+e.cat.T(lang, "protocols.ports_none")+"</span>")
+		})
+	}
 }

@@ -10,7 +10,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -22,22 +22,25 @@ jobs:
         run: go generate ./... && git diff --exit-code
       - name: Vet (integration tests)
         run: go vet -tags integration ./...
+      # Go stops a package at 10 minutes by default; internal/web takes about 9
+      # with -race.
       - name: Unit tests
-        run: go test -race ./...
+        run: go test -race -timeout 14m ./...
       - name: Release notes in CHANGELOG.md
         if: startsWith(github.ref, 'refs/tags/v')
         run: .github/release-notes.sh "${GITHUB_REF_NAME#v}"
 
   integration:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      # The default 10 minutes per package is too close to the 8 the run takes.
       - name: Integration tests (real SoftEther VPN Server container)
-        run: go test -tags integration ./test/integration/... -v -count=1
+        run: go test -tags integration ./test/integration/... -v -count=1 -timeout 18m
 
   package:
     runs-on: ubuntu-24.04

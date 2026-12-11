@@ -294,12 +294,12 @@ func NewServer(d Deps) *Server {
 	for _, action := range []string{"create", "enable", "disable", "delete"} {
 		mux.Handle("POST /server/listeners/"+action, admin(s.listenerAction))
 	}
+	mux.Handle("POST /server/listeners/udp", admin(s.listenersUDP))
 	mux.Handle("GET /server/cipher", admin(s.cipher))
 	mux.Handle("POST /server/cipher", admin(s.cipherSubmit))
 	mux.Handle("GET /server/protocols", admin(s.protocols))
 	mux.Handle("POST /server/protocols/compat", admin(s.protocolsCompat))
 	mux.Handle("POST /server/protocols/ipsec", admin(s.protocolsIPsec))
-	mux.Handle("POST /server/protocols/ports", admin(s.protocolsPorts))
 	mux.Handle("GET /server/protocols/etherip", admin(s.etherIP))
 	mux.Handle("POST /server/protocols/etherip/add", admin(s.etherIPAdd))
 	mux.Handle("POST /server/protocols/etherip/delete", admin(s.etherIPDelete))

@@ -23,7 +23,7 @@
 </section>
 {{end}}{{else}}
 {{if $d.DHCPOverlap}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.T "wireguard.dhcp_overlap" $d.SNAT.Start $d.SNAT.End}}</p></div></div>{{end}}
-{{range $d.NetWarnings}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{$.T .}}</p></div></div>{{end}}
+{{range $d.NetWarnings}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{$.T .}}</p>{{if eq . "wireguard.net_warn_no_exit"}}<div class="actions"><a class="btn" href="/bridges">{{$.T "hubs.open_bridges"}}</a></div>{{end}}</div></div>{{end}}
 {{with $d.Outside}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{$.T "wireguard.net_warn_outside" .}}</p></div></div>{{end}}
 <section class="card">
 <div class="card-head"><div><h2>{{.T "wireguard.net_title"}}</h2></div></div>

@@ -23,7 +23,8 @@
 <div class="toggle-row"><div><label for="sstp"><strong>MS-SSTP</strong></label><div class="desc" id="sstp-d">{{.T "protocols.sstp_desc"}}</div></div><input class="switch" type="checkbox" role="switch" id="sstp" name="sstp" value="1" aria-describedby="sstp-d"{{if $d.SSTP}} checked{{end}}></div>
 {{if $d.ProtoOptionsUnsupported}}<div class="toggle-row"><div><strong>WireGuard</strong><div class="desc">{{.T "protocols.wireguard_unsupported"}}</div></div></div>
 {{else}}<div class="toggle-row"><div><label for="wireguard"><strong>WireGuard</strong></label><div class="desc" id="wireguard-d">{{.T "protocols.wireguard_desc"}}</div></div><input class="switch" type="checkbox" role="switch" id="wireguard" name="wireguard" value="1" aria-describedby="wireguard-d"{{if $d.WireGuard}} checked{{end}}></div>
-{{end}}</div>
+{{end}}<div class="toggle-row"><div><strong>{{.T "protocols.ports_title"}}</strong><div class="desc">{{if not $d.PortsUnsupported}}<span class="mono">{{with $d.Ports}}{{.}}{{else}}{{$.T "protocols.ports_none"}}{{end}}</span> {{end}}<a href="/server/listeners">{{.T "protocols.ports_link"}}</a></div></div></div>
+</div>
 <div class="card-foot"><button class="btn primary">{{.T "protocols.save"}}</button></div>
 </form>
 </section>
@@ -47,22 +48,7 @@
 <div class="card-foot"><button class="btn primary">{{.T "protocols.save"}}</button></div>
 </form>
 </section>
-{{if $d.PortsUnsupported}}<section class="card">
-<div class="card-head"><div><h2>{{.T "protocols.ports_title"}}</h2></div></div>
-<div class="card-body"><p>{{.T "protocols.ports_unsupported"}}</p></div>
-</section>
-{{else}}<section class="card">
-<form method="post" action="/server/protocols/ports">
-<input type="hidden" name="csrf" value="{{.CSRF}}">
-<input type="hidden" name="orig_ports" value="{{$d.Orig "ports"}}">
-<div class="card-head"><div><h2>{{.T "protocols.ports_title"}}</h2></div></div>
-<div class="card-body"><div class="form">
-<div class="field"><label for="ports">{{.T "protocols.ports"}}</label><input class="input mono" id="ports" name="ports" value="{{with index $d.Input "ports"}}{{.}}{{else}}{{$d.Ports}}{{end}}"{{with index $d.Errors "ports"}} aria-invalid="true" aria-describedby="ports-e" autofocus{{else}} aria-describedby="ports-h"{{end}}><span class="hint" id="ports-h">{{.T "protocols.ports_hint"}}</span>{{with index $d.Errors "ports"}}<span class="err" id="ports-e">{{.}}</span>{{end}}</div>
-</div></div>
-<div class="card-foot"><button class="btn primary">{{.T "protocols.save"}}</button></div>
-</form>
-</section>
-{{end}}<section class="card">
+<section class="card">
 <div class="card-head"><div><h2>OpenVPN</h2></div></div>
 <div class="card-body"><p>{{.T "protocols.openvpn_card"}}</p></div>
 <div class="card-foot wrap">{{if $d.OpenVPN}}<a class="btn" href="/server/protocols/openvpn/config.zip">{{.T "openvpn.download"}}</a>{{end}}{{if not $d.ProtoOptionsUnsupported}}<a class="btn" href="/server/protocols/openvpn">{{.T "protocols.openvpn_link"}}</a>{{end}}</div>

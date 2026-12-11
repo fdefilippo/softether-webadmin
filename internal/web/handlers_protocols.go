@@ -57,8 +57,6 @@ func (d protocolsData) Orig(name string) string {
 		return boolText(d.ipsecSwitch(name))
 	case "default_hub":
 		return d.IPsec.L2TP_DefaultHub
-	case "ports":
-		return d.Ports
 	}
 	return ""
 }
@@ -153,6 +151,41 @@ func (s *Server) readProtocols(r *http.Request, sess *Session) (protocolsData, s
 // RPC gate mode (a write's reconciliation reads through it too). On failure
 // it also returns the method that failed.
 func (s *Server) loadProtocols(ctx context.Context, cred rpc.Credential, d *protocolsData) (string, error) {
+	if method, err := s.loadOpenVPNWireGuard(ctx, cred, d); err != nil {
+		return method, err
+	}
+
+	method := "GetIPsecServices"
+	var err error
+	d.IPsec, err = s.d.API.GetIPsecServices(ctx, cred)
+	if err != nil {
+		return method, err
+	}
+	d.ipsecSecret, d.IPsec.IPsec_Secret = d.IPsec.IPsec_Secret, ""
+
+	if err := s.loadPortsUDP(ctx, cred, d); err != nil {
+		return "GetPortsUDP", err
+	}
+
+	method = "EnumHub"
+	d.Hubs, err = s.loadHubNames(ctx, cred)
+	return method, err
+}
+
+// loadUDPUsers fills in d the UDP port list and the state of the protocols
+// that listen on it, OpenVPN and WireGuard: what the UDP card of the
+// Listeners page shows. Like loadProtocols, the caller holds an RPC gate mode
+// and a failure also returns the method that failed.
+func (s *Server) loadUDPUsers(ctx context.Context, cred rpc.Credential, d *protocolsData) (string, error) {
+	if method, err := s.loadOpenVPNWireGuard(ctx, cred, d); err != nil {
+		return method, err
+	}
+	return "GetPortsUDP", s.loadPortsUDP(ctx, cred, d)
+}
+
+// loadOpenVPNWireGuard reads the OpenVPN/MS-SSTP configuration and the
+// WireGuard options; it returns the method that failed.
+func (s *Server) loadOpenVPNWireGuard(ctx context.Context, cred rpc.Credential, d *protocolsData) (string, error) {
 	method := "GetOpenVpnSstpConfig"
 	cfg, err := s.d.API.GetOpenVpnSstpConfig(ctx, cred)
 	if err != nil {
@@ -172,28 +205,22 @@ func (s *Server) loadProtocols(ctx context.Context, cred rpc.Credential, d *prot
 			return method, err
 		}
 	}
+	return "", nil
+}
 
-	method = "GetIPsecServices"
-	d.IPsec, err = s.d.API.GetIPsecServices(ctx, cred)
-	if err != nil {
-		return method, err
-	}
-	d.ipsecSecret, d.IPsec.IPsec_Secret = d.IPsec.IPsec_Secret, ""
-
-	method = "GetPortsUDP"
+// loadPortsUDP reads the UDP port list (GetPortsUDP), which the Stable
+// Edition does not have.
+func (s *Server) loadPortsUDP(ctx context.Context, cred rpc.Credential, d *protocolsData) error {
 	ports, err := s.d.API.GetPortsUDP(ctx, cred)
 	switch {
 	case rpc.IsNotSupported(err):
 		d.PortsUnsupported = true
 	case err != nil:
-		return method, err
+		return err
 	default:
 		d.Ports = canonicalPorts(ports.Ports)
 	}
-
-	method = "EnumHub"
-	d.Hubs, err = s.loadHubNames(ctx, cred)
-	return method, err
+	return nil
 }
 
 // loadHubNames reads the names of the Virtual Hubs, in the server's order.
@@ -372,67 +399,6 @@ func (s *Server) onOff(r *http.Request, v bool) string {
 		return s.text(r, "protocols.on")
 	}
 	return s.text(r, "protocols.off")
-}
-
-func (s *Server) protocolsPorts(w http.ResponseWriter, r *http.Request) {
-	sess, _ := SessionFrom(r.Context())
-	if err := r.ParseForm(); err != nil || len(r.PostForm["ports"]) != 1 || len(r.PostForm["orig_ports"]) != 1 {
-		s.errorText(w, r, http.StatusBadRequest, "error.bad_request", "/server/protocols")
-		return
-	}
-	raw, orig := r.PostForm.Get("ports"), r.PostForm.Get("orig_ports")
-	if !wellFormedOrigPorts(orig) {
-		s.errorText(w, r, http.StatusBadRequest, "error.bad_request", "/server/protocols")
-		return
-	}
-	unlock := s.objects.Lock("ports-udp")
-	defer unlock()
-	d, method, gen, err := s.readProtocols(r, sess)
-	if err != nil {
-		s.readFailed(w, r, sess, method, gen, err)
-		return
-	}
-	// The field is changed when its canonical form is not the original.
-	ports, key := parseUDPPorts(raw)
-	if key != "" {
-		d.Errors = map[string]string{"ports": s.text(r, key)}
-		d.Origs = map[string]string{"ports": orig}
-		if len(raw) <= maxPortsInput {
-			d.Input = map[string]string{"ports": raw}
-		}
-		s.rnd.PageStatus(w, r, http.StatusBadRequest, "protocols", d)
-		return
-	}
-	if canonicalPorts(ports) == orig {
-		s.redirect(w, r, "/server/protocols?notice=protocols.unchanged")
-		return
-	}
-	if d.Ports != orig {
-		d.Conflict = s.text(r, "protocols.ports_conflict", s.portsText(r, d.Ports))
-		s.rnd.PageStatus(w, r, http.StatusConflict, "protocols", d)
-		return
-	}
-	outcome, err := s.execWrite(r.Context(), writeReq{R: r, Cred: sess.Cred, Method: "SetPortsUDP"}, func(ctx context.Context) error {
-		_, err := s.d.API.SetPortsUDP(ctx, sess.Cred, rpcapi.UDPPorts{Ports: ports})
-		return err
-	})
-	s.audit(r, audit.Event{Action: "udp_ports_changed", Role: roleServerAdmin, Method: "SetPortsUDP", Result: outcome.Result()})
-	if outcome == WriteOK {
-		s.redirect(w, r, "/server/protocols?notice=protocols.saved")
-		return
-	}
-	var display *WriteDisplay
-	if outcome == WriteUncertain {
-		var current rpcapi.UDPPorts
-		if s.reconcile(r.Context(), func(ctx context.Context) error {
-			var err error
-			current, err = s.d.API.GetPortsUDP(ctx, sess.Cred)
-			return err
-		}) {
-			display = &WriteDisplay{Text: s.text(r, "protocols.ports_current", s.portsText(r, canonicalPorts(current.Ports)))}
-		}
-	}
-	s.renderWriteResult(w, r, sess, "SetPortsUDP", outcome, err, display)
 }
 
 // Limits of the IPsec card, in bytes (spec §5.4; SoftEther's MAX_SIZE is 512

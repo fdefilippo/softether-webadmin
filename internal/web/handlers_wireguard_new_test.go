@@ -211,7 +211,8 @@ func TestWireGuardNewWarnings(t *testing.T) {
 	}
 	// Warnings: the form stays.
 	wgNewGet(t, b, "DEFAULT")
-	wantBody(t, b.lastRec, escapedText(e.tr("wireguard.warn_disabled")), escapedText(e.tr("wireguard.warn_no_ports")), `<form method="post" action="/server/protocols/wireguard/new">`)
+	wantBody(t, b.lastRec, escapedText(e.tr("wireguard.warn_disabled")), escapedText(e.tr("wireguard.warn_no_ports")), `<form method="post" action="/server/protocols/wireguard/new">`,
+		`<a class="btn" href="/server/listeners">`+e.tr("wireguard.open_listeners")+`</a>`)
 }
 
 func TestWireGuardNewBlocked(t *testing.T) {

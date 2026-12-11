@@ -93,14 +93,43 @@ func broadcast(p netip.Prefix) netip.Addr {
 	return fromBE(be(p.Addr()) | (1<<(32-p.Bits()) - 1)) // 1<<32 wraps to 0 in uint32: /0 is all ones
 }
 
-// ProposeNetwork is the network to show while the Hub has no pool (spec 6.4).
-// With SecureNAT on: its virtual host as gateway, its mask, and as pool the 50
-// addresses after the end of its DHCP range, never the broadcast and never the
-// virtual host (a host inside them moves the start right after it); the pool
-// is empty when the DHCP is off or no address is left. With SecureNAT off:
-// the gateway and the mask of the Hub, no pool.
-func ProposeNetwork(snat *SecureNAT, hubGateway, hubMask netip.Addr) Network {
+// Exit is what a Virtual Hub has that takes the traffic of its WireGuard
+// clients out of the Hub: its Local Bridges and cascade connections (counted),
+// the addresses of the interfaces of Virtual Layer 3 Switches on it (address
+// and prefix length, the first switch by name first) and whether SecureNAT is
+// on. What is configured counts, not its state at the moment.
+type Exit struct {
+	Bridges, Cascades int
+	L3                []netip.Prefix
+	SecureNAT         bool
+}
+
+// Any reports whether the Hub has an exit at all.
+func (e Exit) Any() bool {
+	return e.Bridges > 0 || e.Cascades > 0 || len(e.L3) > 0 || e.SecureNAT
+}
+
+// maskOf is the IPv4 mask of a prefix length of 0 to 32.
+func maskOf(bits int) netip.Addr {
+	if bits <= 0 {
+		return netip.AddrFrom4([4]byte{})
+	}
+	return fromBE(^uint32(0) << (32 - min(bits, 32)))
+}
+
+// ProposeNetwork is the network to show while the Hub has no pool (spec 6.4,
+// and 3.3 of the Hub exit design), in this order. With SecureNAT on: its
+// virtual host as gateway, its mask, and as pool the 50 addresses after the
+// end of its DHCP range, never the broadcast and never the virtual host (a
+// host inside them moves the start right after it); the pool is empty when the
+// DHCP is off or no address is left. Else, with an interface of a Layer 3
+// Switch on the Hub (l3, the first one taken): its address and its mask, no
+// pool. Else the gateway and the mask of the Hub, no pool.
+func ProposeNetwork(snat *SecureNAT, l3 []netip.Prefix, hubGateway, hubMask netip.Addr) Network {
 	if snat == nil {
+		if len(l3) > 0 && isV4(l3[0].Addr()) {
+			return Network{Gateway: l3[0].Addr(), Mask: maskOf(l3[0].Bits())}
+		}
 		return Network{Gateway: hubGateway, Mask: hubMask}
 	}
 	n := Network{Gateway: snat.Host, Mask: snat.Mask}
@@ -242,14 +271,30 @@ func OutsideNetwork(n, old Network, assigned map[string]netip.Addr) []string {
 	return out
 }
 
+// factoryGateway and factoryMask are the network SoftEther gives every new
+// Hub: 192.168.30.1/24.
+var (
+	factoryGateway = netip.AddrFrom4([4]byte{192, 168, 30, 1})
+	factoryMask    = netip.AddrFrom4([4]byte{255, 255, 255, 0})
+)
+
 // NetworkWarnings are the warnings, as catalog keys, that do not stop the
-// save: SecureNAT is on and the gateway or the mask is not its own (the Hub
-// may go out through a router reached by a bridge).
-func NetworkWarnings(n Network, snat *SecureNAT) []string {
-	if snat != nil && (n.Gateway != snat.Host || n.Mask != snat.Mask) {
-		return []string{"wireguard.net_warn_gateway"}
+// save, for the network n of a Hub whose SecureNAT is snat (nil when off) and
+// whose exit is exit: the Hub has no exit; the Hub goes out only through a
+// bridge or a cascade (no SecureNAT, no Layer 3 Switch) and n is still the
+// factory 192.168.30.1/24 of SoftEther; SecureNAT is on and the gateway or the
+// mask is not its own.
+func NetworkWarnings(n Network, snat *SecureNAT, exit Exit) []string {
+	var out []string
+	if !exit.Any() {
+		out = append(out, "wireguard.net_warn_no_exit")
+	} else if snat == nil && !exit.SecureNAT && len(exit.L3) == 0 && n.Gateway == factoryGateway && n.Mask == factoryMask {
+		out = append(out, "wireguard.net_warn_factory")
 	}
-	return nil
+	if snat != nil && (n.Gateway != snat.Host || n.Mask != snat.Mask) {
+		out = append(out, "wireguard.net_warn_gateway")
+	}
+	return out
 }
 
 // PoolTouchesDHCP reports whether the pool start-end shares an address with

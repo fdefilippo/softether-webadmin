@@ -803,6 +803,11 @@ func TestStaticAndLangRoutes(t *testing.T) {
 	if rec := b.get("/static/app.css"); rec.Code != 200 {
 		t.Fatalf("/static/app.css = %d", rec.Code)
 	}
+	// app.js must come as JavaScript: with nosniff a browser runs no
+	// script served as anything else.
+	if rec := b.get("/static/app.js"); rec.Code != 200 || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/javascript") {
+		t.Fatalf("/static/app.js = %d %q", rec.Code, rec.Header().Get("Content-Type"))
+	}
 	rec := b.get("/lang?l=it&next=/setup")
 	wantRedirect(t, rec, "/setup")
 }

@@ -162,20 +162,7 @@ func runRealWireGuard(t *testing.T) {
 	srv, _ := startImage(t, eng, defaultVPNServerImage, "--network", netName, "--name", srvName,
 		"--cap-add", "NET_ADMIN", "--device", "/dev/net/tun")
 	srvAddr := containerIPv4(t, eng, srvName, netName)
-	// On a failure, the server log without the API calls: what the server
-	// made of the WireGuard packets. Registered after the container, so it
-	// runs before its removal.
-	t.Cleanup(func() {
-		if !t.Failed() {
-			return
-		}
-		lctx, lcancel := context.WithTimeout(context.Background(), 15*time.Second)
-		defer lcancel()
-		if out, err := cexec(lctx, eng, srvName, "", "sh", "-c",
-			"grep -v -h -E 'JSON-API|TCP Listener|CID-[0-9]+|HTTPS API|connection with the client' /var/log/softether/server_log/*.log | tail -n 60"); err == nil {
-			t.Logf("vpnserver server log (tail, no API lines):\n%s", out)
-		}
-	})
+	serverLogOnFailure(t, eng, srvName)
 	testNet := srvAddr.Masked()
 	t.Logf("test network %s, vpnserver at %s", testNet, srvAddr.Addr())
 
@@ -301,9 +288,9 @@ func runRealWireGuard(t *testing.T) {
 		for _, p := range append(slices.Clone(ports.Ports), wgPort) {
 			list = append(list, strconv.FormatUint(uint64(p), 10))
 		}
-		f := formFromPage(t, get(protocolsPath), protocolsPath+"/ports")
+		f := formFromPage(t, get("/server/listeners"), "/server/listeners/udp")
 		f.Set("ports", strings.Join(list, ", "))
-		wantSeeOther("UDP port 51820", d.do("POST", protocolsPath+"/ports", f), "protocols.saved")
+		wantSeeOther("UDP port 51820", d.do("POST", "/server/listeners/udp", f), "listeners.udp_saved")
 		if ports, err = api.GetPortsUDP(ctx, cred); err != nil || !slices.Contains(ports.Ports, wgPort) {
 			t.Fatalf("GetPortsUDP after the save: %v, %v; want 51820 in it", ports.Ports, err)
 		}
@@ -353,16 +340,8 @@ func runRealWireGuard(t *testing.T) {
 	}
 
 	// --- the client container -----------------------------------------------
-	image := wgClientImage
-	pctx, pcancel := context.WithTimeout(ctx, 3*time.Minute)
-	if _, err := run(pctx, eng, "pull", image); err != nil {
-		t.Logf("pull %s failed, using %s: %v", image, wgClientImageFallback, err)
-		image = wgClientImageFallback
-	}
-	pcancel()
 	cli := netName + "-cli"
-	startSideContainer(t, eng, image, cli, []string{"--network", netName,
-		"--cap-add", "NET_ADMIN", "--cap-add", "NET_RAW", "--device", "/dev/net/tun"}, "sleep", "3600")
+	image := startWGClient(t, ctx, eng, netName, cli)
 	sh := func(what string, cmd ...string) string {
 		t.Helper()
 		out, err := cexec(ctx, eng, cli, "", cmd...)
@@ -371,38 +350,7 @@ func runRealWireGuard(t *testing.T) {
 		}
 		return out
 	}
-	sh("apk add wireguard-tools", "apk", "add", "--no-cache", "wireguard-tools")
-	// $SWA_WIREGUARD_GO set skips the kernel module, to try the fallback on a
-	// host that has the module.
-	backend := "kernel"
-	out, err := "SWA_WIREGUARD_GO is set", error(nil)
-	if os.Getenv("SWA_WIREGUARD_GO") == "" {
-		out, err = cexec(ctx, eng, cli, "", "ip", "link", "add", "wg0", "type", "wireguard")
-	}
-	if os.Getenv("SWA_WIREGUARD_GO") != "" || err != nil {
-		t.Logf("no kernel wg0 (%v: %s): trying wireguard-go", err, out)
-		backend = "wireguard-go"
-		// Alpine has wireguard-go from 3.22: on 3.21 it comes from the
-		// community repository of 3.22 (a Go program, same musl).
-		if _, err := cexec(ctx, eng, cli, "", "apk", "add", "--no-cache", "wireguard-go"); err != nil {
-			if out, err := cexec(ctx, eng, cli, "", "apk", "add", "--no-cache", "--repository", wgGoRepository, "wireguard-go"); err != nil {
-				t.Skipf("no WireGuard on this host: the kernel module is not available and wireguard-go does not install (%v: %s)", err, out)
-			}
-		}
-		if out, err := run(ctx, eng, "exec", "-d", "-e", "WG_I_PREFER_BUGGY_USERSPACE_TO_POLISHED_KMOD=1", cli, "wireguard-go", "-f", "wg0"); err != nil {
-			t.Skipf("no WireGuard on this host: the kernel module is not available and wireguard-go does not start (%v: %s)", err, out)
-		}
-		up := false
-		for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(200 * time.Millisecond) {
-			if _, err := cexec(ctx, eng, cli, "", "ip", "link", "show", "wg0"); err == nil {
-				up = true
-				break
-			}
-		}
-		if !up {
-			t.Skip("no WireGuard on this host: the kernel module is not available and wireguard-go makes no wg0 (is /dev/net/tun there?)")
-		}
-	}
+	backend := addWG0(t, ctx, eng, cli)
 	t.Logf("WireGuard backend of the client: %s", backend)
 	// setconf gives wg0 the configuration with the listen port port and,
 	// when allowed is not empty, those AllowedIPs. The configuration goes
@@ -450,6 +398,23 @@ func runRealWireGuard(t *testing.T) {
 	sh("wg0 up", "ip", "link", "set", "wg0", "up")
 	routes()
 
+	// restart makes the client start again from a new listen port, with a
+	// new handshake: the peer is removed (its keys with it) and comes back.
+	// The address of wg0 stays.
+	restart := func() {
+		t.Helper()
+		sh("wg0 down", "ip", "link", "set", "wg0", "down")
+		sh("remove the peer", "wg", "set", "wg0", "peer", conf.PeerKey, "remove")
+		port++
+		if outside {
+			setconf(wgHubNet + "," + testNet.String())
+		} else {
+			setconf("")
+		}
+		sh("wg0 up", "ip", "link", "set", "wg0", "up")
+		routes()
+	}
+
 	// ping tries up to three times: the first packets wait for the handshake.
 	ping := func(attempts int) (bool, string) {
 		t.Helper()
@@ -469,20 +434,16 @@ func runRealWireGuard(t *testing.T) {
 	}
 
 	// --- the link: ping the virtual host of SecureNAT -----------------------
-	// SoftEther picks the protocol of a UDP client from its first packets,
-	// and now and then (seen once in CI on 5.2.5189) it takes a new WireGuard
-	// client for OpenVPN: the server log says "[OpenVPN] <client> -> ...:
-	// Session created" and no handshake ever completes from that address.
-	// The client then starts again from a new listen port.
+	// SoftEther picks the protocol of a UDP client from its first packet,
+	// and with OpenVPN on (as on a fresh server) it takes about 9 new
+	// WireGuard clients in 256 for OpenVPN (wireguard_openvpn_test.go): the
+	// server log says "[OpenVPN] <client> -> ...: Session created" and no
+	// handshake completes from that address for some 30 seconds. The client
+	// then starts again from a new listen port.
 	ok, out := ping(3)
 	for try := 1; !ok && try < 3; try++ {
 		t.Logf("no answer through the tunnel (try %d): new listen port for the client", try)
-		sh("wg0 down", "ip", "link", "set", "wg0", "down")
-		sh("remove the peer", "wg", "set", "wg0", "peer", conf.PeerKey, "remove")
-		port++
-		setconf("")
-		sh("wg0 up", "ip", "link", "set", "wg0", "up")
-		routes()
+		restart()
 		ok, out = ping(3)
 	}
 	if !ok {
@@ -594,30 +555,31 @@ func runRealWireGuard(t *testing.T) {
 			}
 		}
 		sh("flush the address", "ip", "addr", "flush", "dev", "wg0")
-		port++
-		if outside {
-			setconf(wgHubNet + "," + testNet.String())
-		} else {
-			setconf("")
-		}
 		sh("ip addr add "+addr, "ip", "addr", "add", addr+"/32", "dev", "wg0")
-		sh("wg0 up", "ip", "link", "set", "wg0", "up")
-		routes()
-		// The handshake starts with the first packet (PersistentKeepalive
-		// sends one); a ping makes it start now, whatever its answer.
-		_, _ = cexec(ctx, eng, cli, "", "ping", "-c", "1", "-W", "2", wgVirtual)
 		var now []string
-		for end := time.Now().Add(15 * time.Second); ; time.Sleep(250 * time.Millisecond) {
-			now = sessionNames(wgSessions())
-			fresh := slices.ContainsFunc(now, func(n string) bool { return !slices.Contains(old, n) })
-			if fresh || !time.Now().Before(end) {
-				if !fresh {
-					// wg show hides the private key (never "wg show dump").
-					wg, _ := cexec(ctx, eng, cli, "", "wg", "show", "wg0")
-					t.Fatalf("reconnected at %s: no new session of %s (before %v, now %v); wg show:\n%s", addr, wgUser, old, now, wg)
+		for try := 1; ; try++ {
+			restart()
+			// The handshake starts with the first packet (PersistentKeepalive
+			// sends one); a ping makes it start now, whatever its answer.
+			_, _ = cexec(ctx, eng, cli, "", "ping", "-c", "1", "-W", "2", wgVirtual)
+			fresh := false
+			for end := time.Now().Add(15 * time.Second); ; time.Sleep(250 * time.Millisecond) {
+				now = sessionNames(wgSessions())
+				fresh = slices.ContainsFunc(now, func(n string) bool { return !slices.Contains(old, n) })
+				if fresh || !time.Now().Before(end) {
+					break
 				}
+			}
+			if fresh {
 				break
 			}
+			if try == 3 {
+				// wg show hides the private key (never "wg show dump").
+				wg, _ := cexec(ctx, eng, cli, "", "wg", "show", "wg0")
+				t.Fatalf("reconnected at %s: no new session of %s in %d tries (before %v, now %v); wg show:\n%s", addr, wgUser, try, old, now, wg)
+			}
+			// Taken for OpenVPN by the server (see the first link above).
+			t.Logf("reconnect at %s: no new session (try %d): new listen port for the client", addr, try)
 		}
 		t.Logf("reconnected at %s: sessions of %s %v, before %v (deleted)", addr, wgUser, now, old)
 	}
@@ -666,4 +628,80 @@ func sessionNames(l []rpcapi.EnumSessionItem) []string {
 		out[i] = s.Name
 	}
 	return out
+}
+
+// serverLogOnFailure logs, when t fails, the server log of the vpnserver
+// container srvName without the API calls: what the server made of the
+// WireGuard packets. Called after the container started, so it runs before
+// its removal.
+func serverLogOnFailure(t *testing.T, eng, srvName string) {
+	t.Cleanup(func() {
+		if !t.Failed() {
+			return
+		}
+		lctx, lcancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer lcancel()
+		if out, err := cexec(lctx, eng, srvName, "", "sh", "-c",
+			"grep -v -h -E 'JSON-API|TCP Listener|CID-[0-9]+|HTTPS API|connection with the client' /var/log/softether/server_log/*.log | tail -n 60"); err == nil {
+			t.Logf("vpnserver server log (tail, no API lines):\n%s", out)
+		}
+	})
+}
+
+// startWGClient starts the client container cli on the network netName,
+// with what WireGuard needs, and returns its image.
+func startWGClient(t *testing.T, ctx context.Context, eng, netName, cli string) string {
+	t.Helper()
+	image := wgClientImage
+	pctx, pcancel := context.WithTimeout(ctx, 3*time.Minute)
+	if _, err := run(pctx, eng, "pull", image); err != nil {
+		t.Logf("pull %s failed, using %s: %v", image, wgClientImageFallback, err)
+		image = wgClientImageFallback
+	}
+	pcancel()
+	startSideContainer(t, eng, image, cli, []string{"--network", netName,
+		"--cap-add", "NET_ADMIN", "--cap-add", "NET_RAW", "--device", "/dev/net/tun"}, "sleep", "3600")
+	return image
+}
+
+// addWG0 installs wireguard-tools in the client container cli and makes its
+// wg0, with the kernel module or wireguard-go, and returns which. The test
+// is skipped when neither works.
+func addWG0(t *testing.T, ctx context.Context, eng, cli string) string {
+	t.Helper()
+	if out, err := cexec(ctx, eng, cli, "", "apk", "add", "--no-cache", "wireguard-tools"); err != nil {
+		t.Fatalf("apk add wireguard-tools: %v: %s", err, out)
+	}
+	// $SWA_WIREGUARD_GO set skips the kernel module, to try the fallback on a
+	// host that has the module.
+	backend := "kernel"
+	out, err := "SWA_WIREGUARD_GO is set", error(nil)
+	if os.Getenv("SWA_WIREGUARD_GO") == "" {
+		out, err = cexec(ctx, eng, cli, "", "ip", "link", "add", "wg0", "type", "wireguard")
+	}
+	if os.Getenv("SWA_WIREGUARD_GO") != "" || err != nil {
+		t.Logf("no kernel wg0 (%v: %s): trying wireguard-go", err, out)
+		backend = "wireguard-go"
+		// Alpine has wireguard-go from 3.22: on 3.21 it comes from the
+		// community repository of 3.22 (a Go program, same musl).
+		if _, err := cexec(ctx, eng, cli, "", "apk", "add", "--no-cache", "wireguard-go"); err != nil {
+			if out, err := cexec(ctx, eng, cli, "", "apk", "add", "--no-cache", "--repository", wgGoRepository, "wireguard-go"); err != nil {
+				t.Skipf("no WireGuard on this host: the kernel module is not available and wireguard-go does not install (%v: %s)", err, out)
+			}
+		}
+		if out, err := run(ctx, eng, "exec", "-d", "-e", "WG_I_PREFER_BUGGY_USERSPACE_TO_POLISHED_KMOD=1", cli, "wireguard-go", "-f", "wg0"); err != nil {
+			t.Skipf("no WireGuard on this host: the kernel module is not available and wireguard-go does not start (%v: %s)", err, out)
+		}
+		up := false
+		for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(200 * time.Millisecond) {
+			if _, err := cexec(ctx, eng, cli, "", "ip", "link", "show", "wg0"); err == nil {
+				up = true
+				break
+			}
+		}
+		if !up {
+			t.Skip("no WireGuard on this host: the kernel module is not available and wireguard-go makes no wg0 (is /dev/net/tun there?)")
+		}
+	}
+	return backend
 }

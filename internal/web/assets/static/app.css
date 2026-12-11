@@ -58,6 +58,7 @@
   --header-h: 3.5rem;
   --sidebar-w: 16rem;
   --shadow: 0 1px 2px rgb(20 26 33 / .06), 0 1px 1px rgb(20 26 33 / .04);
+  --shadow-lg: 0 8px 24px rgb(20 26 33 / .18);
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Liberation Sans", sans-serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", "DejaVu Sans Mono", "Liberation Mono", monospace;
 }
@@ -254,6 +255,7 @@ textarea.input { min-height: 7rem; font-family: var(--mono); font-size: .875rem;
 .input:hover { border-color: var(--border-hover); }
 .input[aria-invalid="true"] { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }
 .input-inline { display: flex; gap: .5rem; flex-wrap: wrap; align-items: flex-end; }
+.input-inline.top { align-items: flex-start; }
 .input-inline .field { flex: 0 1 14rem; }
 .card-foot > .input-inline { flex: 1 1 auto; justify-content: flex-end; }
 .input-row { display: flex; gap: .5rem; align-items: center; }
@@ -305,6 +307,11 @@ legend { font-weight: 500; margin-bottom: .5rem; padding: 0; }
 .ac-form > .actions { justify-content: flex-end; }
 @supports selector(:has(*)) {
   .ac-form:has(#scope-host:checked) [data-ac="mask"]:not(.has-err) { display: none; }
+}
+/* The Hub has no exit warning of the New WireGuard client form shows only with "All traffic" selected, with no script. It stays in the DOM (the radio points to it with aria-describedby); display: none also hides it from assistive technology. Where the browser has no :has() it always shows. The choice after it keeps the space a neighbouring .choice would give it. */
+@supports selector(:has(*)) {
+  fieldset:has(#traffic-full:not(:checked)) > #traffic-full-w { display: none; }
+  fieldset:has(#traffic-full:not(:checked)) > #traffic-full-w + .choice { margin-top: .5rem; }
 }
 .choice { display: flex; gap: .65rem; align-items: flex-start; padding: .7rem .85rem; border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; }
 .choice + .choice { margin-top: .5rem; }
@@ -429,6 +436,15 @@ pre.wg-conf { white-space: pre; overflow-wrap: normal; overflow-x: auto; margin:
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* ---------- Azione in corso (app.js) ---------- */
+/* While a form waits for the server, a veil covers the page with a spinner in the middle; the page under it is inert. The veil catches the pointer at once and darkens after a moment, so a quick action does not flash. With reduced motion the ring stands still and the veil shows at once. */
+.busy-veil { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; cursor: progress; background: var(--overlay); animation: busy-in .2s ease-out .15s both; }
+.busy-veil[hidden] { display: none; }
+.busy-box { display: flex; flex-direction: column; align-items: center; gap: .75rem; padding: 1.25rem 1.75rem; border-radius: var(--radius-lg); background: var(--surface); color: var(--text); box-shadow: var(--shadow-lg); font-weight: 500; }
+.spinner { width: 2.5rem; height: 2.5rem; box-sizing: border-box; border: 4px solid var(--accent-weak); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes busy-in { from { opacity: 0; } to { opacity: 1; } }
 
 /* ---------- Schede (link a pagine distinte, nessun JS) ---------- */
 /* The links overlap the 1px border below by margin-bottom: -1px; the padding takes that pixel so it is not scrollable overflow (a vertical scrollbar). */

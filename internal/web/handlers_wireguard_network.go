@@ -47,9 +47,11 @@ func wgNetworkVer(gw, mask uint32, p wireguard.Pool) string {
 // wgNetworkData is the model of the network page and what its save reads again
 // under the lock of the Hub. Hub is the Hub as EnumHub spells it; Read is what
 // GetHub gave; Gateway and Mask are Read's as addresses. Pool and PoolSet are
-// the registry's. SNAT is nil when SecureNAT is off. Values are the contents
-// of the fields (by wgNetFields), Errors the error of each field as text.
-// Conflict marks the form of a save that found the Hub changed.
+// the registry's. SNAT is nil when SecureNAT is off; Exit is the exit of the
+// Hub. Values are the contents of the fields (by wgNetFields), Errors the
+// error of each field as text. Warnings are the warnings as text, but for
+// NoExit, the Hub has no exit, which the page shows with its link. Conflict
+// marks the form of a save that found the Hub changed.
 type wgNetworkData struct {
 	Tabs           []Tab
 	Hub            string
@@ -61,10 +63,12 @@ type wgNetworkData struct {
 	Pool           wireguard.Pool
 	PoolSet        bool
 	SNAT           *wireguard.SecureNAT
+	Exit           wireguard.Exit
 	Ver            string
 	Values, Errors map[string]string
 	F              map[string]wgNetField
 	Warnings       []string
+	NoExit         bool
 	Conflict       bool
 	Notice         string
 }
@@ -135,8 +139,9 @@ func (d *wgNetworkData) show(n wireguard.Network) {
 
 // loadWGNetwork fills d for the Hub d.Hub names, which must be on the server
 // (errWGHubUnknown otherwise). It reads EnumHub, EnumWgk, the registry,
-// GetHub, GetHubStatus and, when SecureNAT is on, GetSecureNATOption. On a
-// failure it returns the method that failed. The caller holds an RPC gate mode.
+// GetHub, GetHubStatus, when SecureNAT is on GetSecureNATOption, and the exit
+// of the Hub (hubExit). On a failure it returns the method that failed. The
+// caller holds an RPC gate mode.
 func (s *Server) loadWGNetwork(ctx context.Context, cred rpc.Credential, d *wgNetworkData) (method string, err error) {
 	want := d.Hub
 	*d = wgNetworkData{Tabs: wireGuardTabs()}
@@ -167,6 +172,10 @@ func (s *Server) loadWGNetwork(ctx context.Context, cred rpc.Credential, d *wgNe
 		}
 		d.SNAT = wgSecureNAT(opt)
 	}
+	if d.Exit, method, err = s.hubExit(ctx, cred, d.Hub); err != nil {
+		return method, err
+	}
+	d.Exit.SecureNAT = d.SNAT != nil
 	method = "EnumWgk"
 	if d.Keys, err = s.loadWgk(ctx, cred); err != nil {
 		return method, err
@@ -191,13 +200,19 @@ func (s *Server) readWGNetwork(r *http.Request, sess *Session, d *wgNetworkData)
 	return method, gen, err
 }
 
-// wgNetWarn sets d.Warnings, the warnings that do not stop the save, for the
-// network n the form shows: the gateway or mask that is not SecureNAT's, the
-// keys with no registered address when the Hub has no pool yet, and the
-// clients registered outside the pool whose address is outside n.
+// wgNetWarn sets d.Warnings and d.NoExit, the warnings that do not stop the
+// save, for the network n the form shows: the Hub with no exit, the factory
+// gateway of a Hub that goes out through a bridge or a cascade, the gateway or
+// mask that is not SecureNAT's, the keys with no registered address when the
+// Hub has no pool yet, and the clients registered outside the pool whose
+// address is outside n.
 func (s *Server) wgNetWarn(r *http.Request, d *wgNetworkData, n wireguard.Network) {
-	d.Warnings = nil
-	for _, key := range wireguard.NetworkWarnings(n, d.SNAT) {
+	d.Warnings, d.NoExit = nil, false
+	for _, key := range wireguard.NetworkWarnings(n, d.SNAT, d.Exit) {
+		if key == wgNoExit {
+			d.NoExit = true
+			continue
+		}
 		d.Warnings = append(d.Warnings, s.text(r, key))
 	}
 	if c := d.unregistered(); !d.PoolSet && c > 0 {
@@ -262,7 +277,7 @@ func (s *Server) wireGuardNetwork(w http.ResponseWriter, r *http.Request) {
 	}
 	n := d.old()
 	if !d.PoolSet {
-		n = wireguard.ProposeNetwork(d.SNAT, d.Gateway, d.Mask)
+		n = wireguard.ProposeNetwork(d.SNAT, d.Exit.L3, d.Gateway, d.Mask)
 	}
 	d.show(n)
 	s.wgNetWarn(r, &d, n)

@@ -31,6 +31,7 @@ type wireGuardData struct {
 	PSKSet         bool
 	Enabled        bool // WireGuard is on
 	NoPorts        bool // the server listens on no UDP port
+	UDPShared      bool // OpenVPN is on too, on the same UDP ports (udpCard.Shared)
 	Host, Port     string
 	RegistryBroken bool
 	Notice         string
@@ -85,8 +86,9 @@ func (s *Server) readWireGuard(r *http.Request, sess *Session) (wireGuardData, s
 	return d, method, gen, err
 }
 
-// loadWireGuard fills d: the WireGuard options, the UDP ports and the public
-// address of the registry. The caller holds an RPC gate mode.
+// loadWireGuard fills d: the WireGuard options, the UDP ports, whether
+// OpenVPN shares them and the public address of the registry. The caller
+// holds an RPC gate mode.
 func (s *Server) loadWireGuard(ctx context.Context, cred rpc.Credential, d *wireGuardData) (string, error) {
 	*d = wireGuardData{Tabs: wireGuardTabs()}
 	method := "GetProtoOptions"
@@ -99,6 +101,20 @@ func (s *Server) loadWireGuard(ctx context.Context, cred rpc.Credential, d *wire
 		return method, err
 	}
 	d.NoPorts = len(ports.Ports) == 0
+	if d.Enabled && !d.NoPorts {
+		// The OpenVPN state only decides a warning: a refusal or a reply
+		// that does not decode drops the warning, not the tab (the rule of
+		// the UDP card of the Listeners page, udpCardFailure).
+		cfg, err := s.d.API.GetOpenVpnSstpConfig(ctx, cred)
+		switch {
+		case err == nil:
+			d.UDPShared = cfg.EnableOpenVPN
+		case udpCardFailure(err):
+			s.d.Audit.Slog().Warn("openvpn state unreadable", "method", "GetOpenVpnSstpConfig", "err", err.Error())
+		default:
+			return "GetOpenVpnSstpConfig", err
+		}
+	}
 	st, err := s.wgReg.Load()
 	switch {
 	case err != nil:

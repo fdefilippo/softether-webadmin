@@ -7,6 +7,7 @@ package integration
 
 import (
 	"context"
+	"html"
 	"net/http"
 	"strings"
 	"testing"
@@ -57,6 +58,18 @@ func TestRealStableEdition(t *testing.T) {
 			if strings.Contains(body, absent) {
 				t.Errorf("page has %q", absent)
 			}
+		}
+	})
+
+	t.Run("listeners page", func(t *testing.T) {
+		body := html.UnescapeString(get("/server/listeners", http.StatusOK))
+		for _, want := range []string{`action="/server/listeners/create"`, "<h2>UDP</h2>", tr("protocols.ports_unsupported")} {
+			if !strings.Contains(body, want) {
+				t.Errorf("page lacks %q", want)
+			}
+		}
+		if strings.Contains(body, `action="/server/listeners/udp"`) {
+			t.Error("the page has the UDP ports form")
 		}
 	})
 
