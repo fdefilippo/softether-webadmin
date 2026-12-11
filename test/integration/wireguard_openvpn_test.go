@@ -229,8 +229,16 @@ func TestRealWireGuardOpenVPNDetection(t *testing.T) {
 			protocols(false)
 			wantShared(false)
 		}
+		// A packet may be lost (seen once in CI on the first one, right
+		// after the UDP port was set): no session at all says nothing of
+		// the protocol, so the same packet goes again from the same port.
 		send(c.port, c.pkt)
-		got := sessionOf(c.port, 15*time.Second)
+		got := sessionOf(c.port, 10*time.Second)
+		for try := 2; got == "" && try <= 3; try++ {
+			t.Logf("no session from port %d: sending again (try %d)", c.port, try)
+			send(c.port, c.pkt)
+			got = sessionOf(c.port, 10*time.Second)
+		}
 		t.Logf("OpenVPN %v, %s from port %d: %q session", c.openvpn, c.what, c.port, got)
 		if got != c.want {
 			t.Errorf("OpenVPN %v, %s: %q session, want %q", c.openvpn, c.what, got, c.want)
