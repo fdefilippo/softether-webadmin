@@ -8,8 +8,10 @@
   <p>{{.T "wireguard.lead"}}</p>
 </div></div>
 <div class="stack">
+{{template "tabs" .}}
 {{with $d.Notice}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}
-{{with $d.Error}}<div class="alert danger" role="alert">{{icon "x"}}<div><p>{{.}}</p></div></div>{{end}}
+{{if not $d.Enabled}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.T "wireguard.warn_disabled"}}</p><div class="actions"><a class="btn" href="/server/protocols">{{.T "wireguard.open_protocols"}}</a></div></div></div>{{end}}
+{{if $d.NoPorts}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.T "wireguard.warn_no_ports"}}</p></div></div>{{end}}
 <section class="card">
 <div class="card-head"><div><h2>{{.T "wireguard.server_title"}}</h2></div></div>
 <div class="card-body form">
@@ -17,7 +19,7 @@
 </div>
 </section>
 <section class="card">
-<div class="card-head"><div><h2>{{.T "wireguard.psk_title"}}</h2></div></div>
+<div class="card-head"><div><h2>{{.T "wireguard.psk_title"}}</h2><p>{{.T "wireguard.psk_shared"}}</p></div></div>
 <form method="post" action="/server/protocols/wireguard/psk">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <div class="card-body"><div class="form">
@@ -29,24 +31,19 @@
 </form>
 </section>
 <section class="card">
-<div class="card-head"><div><h2>{{.T "wireguard.keys_title"}}</h2></div></div>
-<div class="card-body flush"><div class="table-wrap"><table class="data"><caption class="sr-only">{{.T "wireguard.keys_title"}}</caption><thead><tr><th scope="col" class="key">{{.T "wireguard.key"}}</th><th scope="col">{{.T "wireguard.hub"}}</th><th scope="col">{{.T "wireguard.user"}}</th><th scope="col">{{.T "wireguard.actions"}}</th></tr></thead><tbody>
-{{range $d.Keys}}<tr><td class="key"><code class="mono">{{.Key}}</code></td><td>{{.Hub}}</td><td>{{.User}}</td><td class="act"><div class="actions"><form method="post" action="/server/protocols/wireguard/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="key" value="{{.Key}}"><button class="btn link danger-text sm">{{$.T "wireguard.delete"}}</button></form></div></td></tr>{{else}}<tr><td colspan="4">{{.T "wireguard.empty"}}</td></tr>{{end}}</tbody></table></div></div>
-</section>
-<section class="card">
-<div class="card-head"><div><h2>{{.T "wireguard.add_title"}}</h2></div></div>
-{{if $d.Hubs}}<form method="post" action="/server/protocols/wireguard/add">
+<div class="card-head"><div><h2>{{.T "wireguard.endpoint_title"}}</h2><p>{{.T "wireguard.endpoint_lead"}}</p></div></div>
+<form method="post" action="/server/protocols/wireguard/endpoint">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <div class="card-body"><div class="form">
-<div class="field"><label for="key">{{.T "wireguard.key"}}</label><input class="input mono" id="key" name="key" value="{{index $d.Input "key"}}" required maxlength="255"{{with index $d.Errors "key"}} aria-invalid="true" aria-describedby="key-e" autofocus{{else}} aria-describedby="key-h"{{end}}><span class="hint" id="key-h">{{.T "wireguard.key_hint"}}</span>{{with index $d.Errors "key"}}<span class="err" id="key-e">{{.}}</span>{{end}}</div>
-<div class="field"><label for="hub">{{.T "wireguard.hub"}}</label><select class="input" id="hub" name="hub"{{with index $d.Errors "hub"}} aria-invalid="true" aria-describedby="hub-e" autofocus{{end}}>{{$sel := index $d.Input "hub"}}{{range $d.Hubs}}<option value="{{.}}"{{if eq . $sel}} selected{{end}}>{{.}}</option>{{end}}</select>{{with index $d.Errors "hub"}}<span class="err" id="hub-e">{{.}}</span>{{end}}</div>
-<div class="field"><label for="user">{{.T "wireguard.user"}}</label><input class="input" id="user" name="user" value="{{index $d.Input "user"}}" required maxlength="255"{{with index $d.Errors "user"}} aria-invalid="true" aria-describedby="user-e" autofocus{{end}}>{{with index $d.Errors "user"}}<span class="err" id="user-e">{{.}}</span>{{end}}</div>
+{{if $d.RegistryBroken}}<div class="alert warn" role="status">{{icon "warn"}}<div><p id="wg-registry">{{.T "wireguard.registry_broken"}}</p></div></div>{{end}}
+<div class="input-inline">
+<div class="field"><label for="endpoint_host">{{.T "wireguard.endpoint_host"}}</label><input class="input" id="endpoint_host" name="endpoint_host" value="{{$d.Host}}" maxlength="253" autocomplete="off" spellcheck="false" dir="ltr"{{with index $d.Errors "endpoint_host"}} aria-invalid="true" aria-describedby="endpoint_host-e" autofocus{{else}} aria-describedby="endpoint_host-h"{{end}}><span class="hint" id="endpoint_host-h">{{.T "wireguard.endpoint_host_hint"}}</span>{{with index $d.Errors "endpoint_host"}}<span class="err" id="endpoint_host-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="endpoint_port">{{.T "wireguard.endpoint_port"}}</label><input class="input" id="endpoint_port" name="endpoint_port" value="{{$d.Port}}" maxlength="5" inputmode="numeric" autocomplete="off"{{with index $d.Errors "endpoint_port"}} aria-invalid="true" aria-describedby="endpoint_port-e" autofocus{{else}} aria-describedby="endpoint_port-h"{{end}}><span class="hint" id="endpoint_port-h">{{.T "wireguard.endpoint_port_hint"}}</span>{{with index $d.Errors "endpoint_port"}}<span class="err" id="endpoint_port-e">{{.}}</span>{{end}}</div>
+</div>
+<p class="muted">{{.T "wireguard.endpoint_remove_hint"}}</p>
 </div></div>
-<div class="card-foot"><button class="btn primary">{{icon "plus"}}{{.T "wireguard.add"}}</button></div>
-</form>{{else}}
-<div class="card-body"><p>{{.T "wireguard.no_hubs"}}</p></div>
-<div class="card-foot"><a class="btn" href="/dashboard">{{.T "nav.overview"}}</a></div>
-{{end}}
+<div class="card-foot"><button class="btn primary"{{if $d.RegistryBroken}} disabled aria-describedby="wg-registry"{{end}}>{{.T "wireguard.endpoint_save"}}</button></div>
+</form>
 </section>
 </div>
 {{end}}

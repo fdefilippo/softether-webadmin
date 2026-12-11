@@ -903,7 +903,7 @@ func TestHubDeleteConfirmOrphans(t *testing.T) {
 	}
 	wantBody(t, r, `btn danger`, `name="hub" value="LAB"`, `action="/hubs/delete"`, `href="/hubs"`, e.tr("hubs.delete_head", "LAB"), e.tr("hubs.confirm_delete"),
 		e.tr("hubs.orphans_etherip", 1), e.tr("hubs.orphans_wgk", 1), e.tr("hubs.ipsec_default"),
-		`href="/server/protocols/etherip"`, `href="/server/protocols/wireguard"`, e.tr("hubs.open_etherip"), e.tr("hubs.open_wgk"))
+		`href="/server/protocols/etherip"`, `href="/server/protocols/wireguard/clients?hub=LAB"`, e.tr("hubs.open_etherip"), e.tr("hubs.open_wgk"))
 	if strings.Contains(r.Body.String(), e.tr("hubs.refs_unknown")) {
 		t.Error("references reported unknown")
 	}

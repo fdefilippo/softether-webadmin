@@ -1,0 +1,21 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  <p class="breadcrumb">{{.T "nav.group.server"}} / <a href="/server/protocols">{{.T "nav.protocols"}}</a> / WireGuard / <bdi>{{$d.Hub}}</bdi></p>
+  <h1>{{.T "wireguard.conf_title"}}</h1>
+</div></div>
+<div class="stack">
+{{template "tabs" .}}
+<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.T "wireguard.conf_once"}}</p></div></div>
+{{if $d.NotSaved}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.T "wireguard.conf_not_registered" $d.Address}}</p></div></div>{{end}}
+<section class="card">
+<div class="card-body"><div class="form">
+{{with $d.QR}}<img class="wg-qr" src="{{.}}" alt="{{$.T "wireguard.conf_qr"}}">{{end}}
+<pre class="wg-conf mono" tabindex="0" dir="ltr" aria-label="{{.T "wireguard.conf_text"}}">{{$d.Conf}}</pre>
+</div></div>
+<div class="card-foot wrap"><a class="btn primary" href="{{$d.Download}}" download="{{$d.FileName}}">{{icon "download"}}{{.T "wireguard.conf_download"}}</a><a class="btn" href="{{$d.ClientsURL}}">{{.T "wireguard.net_back"}}</a></div>
+</section>
+</div>
+{{end}}

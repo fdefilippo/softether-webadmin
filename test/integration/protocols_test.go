@@ -282,11 +282,15 @@ func TestRealProtocolPages(t *testing.T) {
 	// wantNotice checks the redirect of a successful (or benign) write.
 	wantNotice := func(rec *httptest.ResponseRecorder, path, notice string) {
 		t.Helper()
-		if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != path+"?notice="+notice {
-			t.Fatalf("POST: %s; want 303 %s?notice=%s", brief(rec), path, notice)
+		sep := "?"
+		if strings.Contains(path, "?") {
+			sep = "&"
+		}
+		if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != path+sep+"notice="+notice {
+			t.Fatalf("POST: %s; want 303 %s%snotice=%s", brief(rec), path, sep, notice)
 		}
 		// The page the redirect points to renders with that notice.
-		get(path + "?notice=" + notice)
+		get(path + sep + "notice=" + notice)
 	}
 	// options reads the protocol options by name.
 	options := func(protocol string) map[string]softether.ProtoOption {
@@ -614,20 +618,22 @@ func TestRealProtocolPages(t *testing.T) {
 	noSecret(t, "the WireGuard page", wgPage, privateBefore)
 	noSecret(t, "the protocols page", get(protocolsPath), privateBefore)
 
-	// A key for a client, added and listed.
+	// A key for a client, added from the Client tab of its Hub and listed there.
+	wgClients := wgPath + "/clients"
+	wgHubClients := wgClients + "?" + url.Values{"hub": {hub}}.Encode()
 	clientKey := newKey()
 	if !softether.ValidWireGuardKey(clientKey) {
 		t.Fatal("generated client key is not valid")
 	}
 	wgAdd := func(key string) *httptest.ResponseRecorder {
 		t.Helper()
-		form := formFromPage(t, get(wgPath), wgPath+"/add")
+		form := formFromPage(t, get(wgHubClients), wgPath+"/add")
 		form.Set("key", key)
 		form.Set("hub", hub)
 		form.Set("user", "bob")
 		return post(wgPath+"/add", form)
 	}
-	wantNotice(wgAdd(clientKey), wgPath, "wireguard.added")
+	wantNotice(wgAdd(clientKey), wgHubClients, "wireguard.added")
 	if k, ok := wgKeys()[clientKey]; !ok || k.Hub != hub || k.User != "bob" {
 		t.Fatalf("EnumWgk after the add: present %v, hub/user as sent %v", ok, ok && k.Hub == hub && k.User == "bob")
 	}
@@ -675,12 +681,14 @@ func TestRealProtocolPages(t *testing.T) {
 		t.Helper()
 		return post(wgPath+"/delete", url.Values{"csrf": {d.csrf(wgPath)}, "key": {clientKey}, "confirm": {"yes"}})
 	}
-	wantNotice(wgDel(), wgPath, "wireguard.deleted")
+	wantNotice(wgDel(), wgHubClients, "wireguard.deleted")
 	if n := len(wgKeys()); n != 0 {
 		t.Fatalf("EnumWgk has %d keys after the delete, want 0", n)
 	}
-	// A second delete reaches the real error 29 and takes the refused path.
-	wantNotice(wgDel(), wgPath, "wireguard.already_deleted")
+	// A second delete reaches the real error 29 and takes the refused path;
+	// the key is known neither to the server nor to the registry, so the
+	// way back is the tab of the first Hub.
+	wantNotice(wgDel(), wgClients, "wireguard.already_deleted")
 
 	// --- OpenVPN ---------------------------------------------------------
 	const ovpnPath = "/server/protocols/openvpn"

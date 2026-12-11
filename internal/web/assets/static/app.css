@@ -360,6 +360,9 @@ input.switch:checked::after { transform: translateX(1.1rem); }
 pre.fp { white-space: pre-wrap; margin: 0; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 code { overflow-wrap: anywhere; }
+/* The WireGuard client configuration: its lines are not wrapped (a key cut in two is copied wrong), the box scrolls instead of the page. */
+pre.wg-conf { white-space: pre; overflow-wrap: normal; overflow-x: auto; margin: 0; padding: .75rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
+.wg-qr { display: block; max-width: min(100%, 20rem); height: auto; image-rendering: pixelated; }
 
 /* Barre d'uso */
 .meter { height: .5rem; border-radius: 1rem; background: var(--off-bg); overflow: hidden; margin-top: .5rem; }

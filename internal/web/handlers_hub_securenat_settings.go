@@ -195,6 +195,12 @@ func (s *Server) fillSnatForm(r *http.Request, d *hubSnatSettingsData, values ma
 	if d.State.RoutesRestricted && strings.TrimSpace(old.DhcpPushRoutes) != "" {
 		d.Notes["snat-routes-restricted"] = s.text(r, "hubsnat.routes_restricted")
 	}
+	// The WireGuard pool of the Hub that the lease range of the form (the
+	// saved one, or what was sent) touches (spec 6.11). It warns, it does not
+	// stop the save.
+	if pool, ok := s.wgPoolOverlap(d.Hub, d.F["use_dhcp"].Checked(), d.F["dhcp_start"].Value, d.F["dhcp_end"].Value); ok {
+		d.Notes["snat-wg-pool"] = s.text(r, "hubsnat.wg_pool_overlap", pool.Start.String()+"–"+pool.End.String())
+	}
 }
 
 // readSnatOption reads the settings of SecureNAT of the Hub hub. It writes the

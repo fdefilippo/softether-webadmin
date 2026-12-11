@@ -7,41 +7,73 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/fdefilippo/softether-webadmin/internal/audit"
 	"github.com/fdefilippo/softether-webadmin/internal/rpc"
 	"github.com/fdefilippo/softether-webadmin/internal/rpcapi"
 	"github.com/fdefilippo/softether-webadmin/internal/softether"
+	"github.com/fdefilippo/softether-webadmin/internal/wireguard"
 )
 
-// wireGuardData is the model of the WireGuard page. It holds no secret: the
-// server's private key and pre-shared key are reduced to the public key and a
-// flag, and the keys of the table are the clients' public keys. Input holds
-// what the add form shows again: key, hub and user, never the pre-shared key.
+// wireGuardData is the model of the Server tab of the WireGuard page. It
+// holds no secret: the server's private key and pre-shared key are reduced to
+// the public key and a flag. Host and Port are the public address form: the
+// value saved, the value typed after an error, or the first UDP port of the
+// server as a proposal.
 type wireGuardData struct {
-	Public        string // base64 public key of the server, when PublicOK
-	PublicOK      bool
-	PSKSet        bool
-	Keys          []softether.WireGuardKey
-	Hubs          []string
-	Notice, Error string
-	Errors, Input map[string]string // by field name
+	Tabs           []Tab
+	Public         string // base64 public key of the server, when PublicOK
+	PublicOK       bool
+	PSKSet         bool
+	Enabled        bool // WireGuard is on
+	NoPorts        bool // the server listens on no UDP port
+	Host, Port     string
+	RegistryBroken bool
+	Notice         string
+	Errors         map[string]string // by field name
 }
 
+// wireGuardNotices are the notices of the Server tab, by catalog key.
 var wireGuardNotices = map[string]bool{
-	"wireguard.added": true, "wireguard.deleted": true, "wireguard.already_deleted": true,
 	"wireguard.psk_saved": true, "wireguard.psk_removed": true, "wireguard.psk_unchanged": true,
+	"wireguard.endpoint_saved": true, "wireguard.endpoint_removed": true,
 }
 
 const (
 	wireGuardPath    = "/server/protocols/wireguard"
 	maxWireGuardUser = 255 // bytes (spec §5.4)
+	// maxEndpointInput caps what the public address form shows again of a
+	// field: a DNS name is at most 253 bytes.
+	maxEndpointInput = 255
+	// wireGuardEndpointLock serializes the changes of the public address.
+	wireGuardEndpointLock = "wireguard:endpoint"
 )
 
-// readWireGuard reads what the page shows. On failure it returns the method
-// that failed; a reply that does not decode wraps softether.ErrMalformed.
+// wireGuardTabs are the tabs of the WireGuard page: Server and Client (keys
+// wireguard.tab_*).
+func wireGuardTabs() []Tab {
+	return []Tab{
+		{Path: wireGuardPath, Key: "wireguard.tab_server"},
+		{Path: wireGuardPath + "/clients", Key: "wireguard.tab_clients"},
+	}
+}
+
+// wgRegistryPath is the file of the WireGuard registry in the state directory
+// dir; "" (no registry) when there is no state directory.
+func wgRegistryPath(dir string) string {
+	if dir == "" {
+		return ""
+	}
+	return filepath.Join(dir, "wireguard.json")
+}
+
+// readWireGuard reads what the Server tab shows. On failure it returns the
+// method that failed; a reply that does not decode wraps
+// softether.ErrMalformed.
 func (s *Server) readWireGuard(r *http.Request, sess *Session) (wireGuardData, string, uint64, error) {
 	var d wireGuardData
 	var method string
@@ -53,26 +85,40 @@ func (s *Server) readWireGuard(r *http.Request, sess *Session) (wireGuardData, s
 	return d, method, gen, err
 }
 
-// loadWireGuard fills d; the caller holds an RPC gate mode.
+// loadWireGuard fills d: the WireGuard options, the UDP ports and the public
+// address of the registry. The caller holds an RPC gate mode.
 func (s *Server) loadWireGuard(ctx context.Context, cred rpc.Credential, d *wireGuardData) (string, error) {
-	*d = wireGuardData{}
+	*d = wireGuardData{Tabs: wireGuardTabs()}
 	method := "GetProtoOptions"
 	if err := s.loadWireGuardServer(ctx, cred, d); err != nil {
 		return method, err
 	}
-	method = "EnumWgk"
-	var err error
-	if d.Keys, err = s.loadWgk(ctx, cred); err != nil {
+	method = "GetPortsUDP"
+	ports, err := s.d.API.GetPortsUDP(ctx, cred)
+	if err != nil {
 		return method, err
 	}
-	method = "EnumHub"
-	d.Hubs, err = s.loadHubNames(ctx, cred)
-	return method, err
+	d.NoPorts = len(ports.Ports) == 0
+	st, err := s.wgReg.Load()
+	switch {
+	case err != nil:
+		d.RegistryBroken = true
+	case st.Endpoint != "":
+		// The panel writes host:port; a file edited by hand may not.
+		d.Host = st.Endpoint
+		if i := strings.LastIndexByte(st.Endpoint, ':'); i >= 0 {
+			d.Host, d.Port = st.Endpoint[:i], st.Endpoint[i+1:]
+		}
+	case !d.NoPorts:
+		d.Port = strconv.FormatUint(uint64(ports.Ports[0]), 10)
+	}
+	return "", nil
 }
 
 // loadWireGuardServer fills the server part of d (public key, whether a
-// pre-shared key is set) from the WireGuard options alone. A reply that does
-// not decode wraps softether.ErrMalformed. The caller holds an RPC gate mode.
+// pre-shared key is set, whether WireGuard is on) from the WireGuard options
+// alone. A reply that does not decode wraps softether.ErrMalformed. The caller
+// holds an RPC gate mode.
 func (s *Server) loadWireGuardServer(ctx context.Context, cred rpc.Credential, d *wireGuardData) error {
 	raw, err := s.d.API.GetProtoOptions(ctx, cred, rpcapi.ProtoOptions{Protocol: "WireGuard"})
 	if err != nil {
@@ -82,7 +128,7 @@ func (s *Server) loadWireGuardServer(ctx context.Context, cred rpc.Credential, d
 	if err := p.readWireGuard(raw); err != nil {
 		return err
 	}
-	d.Public, d.PublicOK, d.PSKSet = p.WGPublic, p.WGPublicOK, p.WGPSKSet
+	d.Public, d.PublicOK, d.PSKSet, d.Enabled = p.WGPublic, p.WGPublicOK, p.WGPSKSet, p.WireGuard
 	return nil
 }
 
@@ -95,14 +141,7 @@ func (s *Server) loadWgk(ctx context.Context, cred rpc.Credential) ([]softether.
 	return softether.DecodeWgk(list)
 }
 
-func (d wireGuardData) find(key string) (softether.WireGuardKey, bool) {
-	i := slices.IndexFunc(d.Keys, func(k softether.WireGuardKey) bool { return k.Key == key })
-	if i < 0 {
-		return softether.WireGuardKey{}, false
-	}
-	return d.Keys[i], true
-}
-
+// wireGuard is the Server tab.
 func (s *Server) wireGuard(w http.ResponseWriter, r *http.Request) {
 	sess, _ := SessionFrom(r.Context())
 	d, method, gen, err := s.readWireGuard(r, sess)
@@ -197,143 +236,99 @@ func (s *Server) wireGuardPSK(w http.ResponseWriter, r *http.Request) {
 	s.renderWriteResult(w, r, sess, "SetProtoOptions", outcome, err, display)
 }
 
+// wireGuardEndpoint saves the public address of the server in the registry
+// (spec 6.2); both fields empty remove it. Nothing is sent to SoftEther, and
+// the value is neither logged nor audited.
+func (s *Server) wireGuardEndpoint(w http.ResponseWriter, r *http.Request) {
+	sess, _ := SessionFrom(r.Context())
+	_, hostSent := r.PostForm["endpoint_host"]
+	_, portSent := r.PostForm["endpoint_port"]
+	host, okHost := formValue(r.PostForm, "endpoint_host")
+	port, okPort := formValue(r.PostForm, "endpoint_port")
+	if !hostSent || !portSent || !okHost || !okPort {
+		s.errorText(w, r, http.StatusBadRequest, "error.bad_request", wireGuardPath)
+		return
+	}
+	unlock := s.objects.Lock(wireGuardEndpointLock)
+	defer unlock()
+	endpoint, err := wireguard.ParseEndpoint(host, port)
+	if err != nil {
+		field, key := "endpoint_host", "wireguard.endpoint_host_bad"
+		if errors.Is(err, wireguard.ErrEndpointPort) {
+			field, key = "endpoint_port", "wireguard.endpoint_port_bad"
+		}
+		d, method, gen, rerr := s.readWireGuard(r, sess)
+		if rerr != nil {
+			s.readFailed(w, r, sess, method, gen, rerr)
+			return
+		}
+		d.Host, d.Port = clip(host, maxEndpointInput), clip(port, maxEndpointInput)
+		d.Errors = map[string]string{field: s.text(r, key)}
+		s.rnd.PageStatus(w, r, http.StatusBadRequest, "wireguard", d)
+		return
+	}
+	// The WireGuard options are read first, as the Server tab does: a server
+	// without WireGuard (the Stable Edition) answers here as there, and the
+	// registry is not touched.
+	var opts wireGuardData
+	if gen, err := s.withRPC(r.Context(), func(ctx context.Context) error {
+		return s.loadWireGuardServer(ctx, sess.Cred, &opts)
+	}); err != nil {
+		s.readFailed(w, r, sess, "GetProtoOptions", gen, err)
+		return
+	}
+	ev := audit.Event{Action: "wireguard_endpoint_saved", Role: roleServerAdmin, Result: "error"}
+	// A registry that does not load is not touched (spec 6.9).
+	if _, err := s.wgReg.Load(); err != nil {
+		s.audit(r, ev)
+		s.d.Audit.Slog().Info("wireguard registry unavailable", "err", err.Error())
+		s.errorText(w, r, http.StatusConflict, "wireguard.registry_broken", wireGuardPath)
+		return
+	}
+	err = s.wgReg.Update(func(st *wireguard.State) error {
+		st.Endpoint = endpoint
+		return nil
+	})
+	if err != nil {
+		s.audit(r, ev)
+		s.d.Audit.Slog().Warn("wireguard registry not saved", "err", err.Error())
+		s.errorText(w, r, http.StatusInternalServerError, "wireguard.registry_write_failed", wireGuardPath)
+		return
+	}
+	ev.Result = "ok"
+	s.audit(r, ev)
+	notice := "wireguard.endpoint_saved"
+	if endpoint == "" {
+		notice = "wireguard.endpoint_removed"
+	}
+	s.redirect(w, r, wireGuardPath+"?notice="+notice)
+}
+
+// clip is v, or "" when it is longer than n bytes: a field shown again is
+// either what was typed or nothing.
+func clip(v string, n int) string {
+	if len(v) > n {
+		return ""
+	}
+	return v
+}
+
 // wireGuardCurrent is the reconciliation text of an uncertain add or delete:
-// whether the key is now on the server.
-func (s *Server) wireGuardCurrent(r *http.Request, sess *Session, key string) *WriteDisplay {
+// whether the key is now on the server. display is nil, and present
+// meaningless, when the keys could not be read.
+func (s *Server) wireGuardCurrent(r *http.Request, sess *Session, key string) (display *WriteDisplay, present bool) {
 	var keys []softether.WireGuardKey
 	if !s.reconcile(r.Context(), func(ctx context.Context) error {
 		var err error
 		keys, err = s.loadWgk(ctx, sess.Cred)
 		return err
 	}) {
-		return nil
+		return nil, false
 	}
+	present = slices.ContainsFunc(keys, func(k softether.WireGuardKey) bool { return k.Key == key })
 	text := "wireguard.current_absent"
-	if slices.ContainsFunc(keys, func(k softether.WireGuardKey) bool { return k.Key == key }) {
+	if present {
 		text = "wireguard.current_present"
 	}
-	return &WriteDisplay{Text: s.text(r, text, key)}
-}
-
-func (s *Server) wireGuardAdd(w http.ResponseWriter, r *http.Request) {
-	sess, _ := SessionFrom(r.Context())
-	bad := func() { s.errorText(w, r, http.StatusBadRequest, "error.bad_request", wireGuardPath) }
-	if err := r.ParseForm(); err != nil {
-		bad()
-		return
-	}
-	var v [3]string
-	for i, name := range []string{"key", "hub", "user"} {
-		vals := r.PostForm[name]
-		if len(vals) != 1 {
-			bad()
-			return
-		}
-		v[i] = vals[0]
-	}
-	key, hub, user := strings.TrimSpace(v[0]), v[1], v[2]
-	keyOK := softether.ValidWireGuardKey(key)
-	if keyOK {
-		unlock := s.objects.Lock("wgk:" + key)
-		defer unlock()
-	}
-	d, method, gen, err := s.readWireGuard(r, sess)
-	if err != nil {
-		s.readFailed(w, r, sess, method, gen, err)
-		return
-	}
-	errs := map[string]string{}
-	if !keyOK {
-		errs["key"] = s.text(r, "wireguard.key_bad")
-	}
-	if !slices.Contains(d.Hubs, hub) {
-		errs["hub"] = s.text(r, "protocols.hub_unknown")
-	}
-	if user == "" || len(user) > maxWireGuardUser || hasControl(user) {
-		errs["user"] = s.text(r, "wireguard.user_bad")
-	}
-	status := http.StatusBadRequest
-	if _, found := d.find(key); keyOK && found {
-		// AddWgk answers an existing key with an error of its own, but the
-		// field error is clearer.
-		errs["key"] = s.text(r, "wireguard.exists")
-		status = http.StatusConflict
-	}
-	if len(errs) > 0 {
-		d.Errors = errs
-		d.Input = map[string]string{}
-		for name, val := range map[string]string{"key": key, "hub": hub, "user": user} {
-			if len(val) <= maxWireGuardUser {
-				d.Input[name] = val
-			}
-		}
-		s.rnd.PageStatus(w, r, status, "wireguard", d)
-		return
-	}
-	outcome, err := s.execWrite(r.Context(), writeReq{R: r, Cred: sess.Cred, Method: "AddWgk"}, func(ctx context.Context) error {
-		_, err := s.d.API.AddWgk(ctx, sess.Cred, softether.EncodeWgk(softether.WireGuardKey{Key: key, Hub: hub, User: user}))
-		return err
-	})
-	s.audit(r, audit.Event{Action: "wireguard_key_added", Role: roleServerAdmin, Hub: hub, Method: "AddWgk", Result: outcome.Result()})
-	if outcome == WriteOK {
-		s.redirect(w, r, wireGuardPath+"?notice=wireguard.added")
-		return
-	}
-	var display *WriteDisplay
-	if outcome == WriteUncertain {
-		display = s.wireGuardCurrent(r, sess, key)
-	}
-	s.renderWriteResult(w, r, sess, "AddWgk", outcome, err, display)
-}
-
-func (s *Server) wireGuardDelete(w http.ResponseWriter, r *http.Request) {
-	sess, _ := SessionFrom(r.Context())
-	if err := r.ParseForm(); err != nil || len(r.PostForm["key"]) != 1 {
-		s.errorText(w, r, http.StatusBadRequest, "error.bad_request", wireGuardPath)
-		return
-	}
-	key := strings.TrimSpace(r.PostForm.Get("key"))
-	if !softether.ValidWireGuardKey(key) {
-		s.errorText(w, r, http.StatusBadRequest, "error.bad_request", wireGuardPath)
-		return
-	}
-	if r.PostForm.Get("confirm") != "yes" {
-		s.confirm(w, r, ConfirmData{TitleKey: "wireguard.confirm_delete", Args: []any{key}, Action: wireGuardPath + "/delete", Fields: map[string]string{"key": key}, Back: wireGuardPath, Danger: true})
-		return
-	}
-	unlock := s.objects.Lock("wgk:" + key)
-	defer unlock()
-	// The Hub and user of the key, for the request and the audit, are the
-	// ones on the server now. Only the client keys are read.
-	var d wireGuardData
-	gen, err := s.withRPC(r.Context(), func(ctx context.Context) error {
-		var err error
-		d.Keys, err = s.loadWgk(ctx, sess.Cred)
-		return err
-	})
-	if err != nil {
-		s.readFailed(w, r, sess, "EnumWgk", gen, err)
-		return
-	}
-	entry, _ := d.find(key)
-	entry.Key = key
-	outcome, err := s.execWrite(r.Context(), writeReq{R: r, Cred: sess.Cred, Method: "DeleteWgk"}, func(ctx context.Context) error {
-		_, err := s.d.API.DeleteWgk(ctx, sess.Cred, softether.EncodeWgk(entry))
-		return err
-	})
-	s.audit(r, audit.Event{Action: "wireguard_key_deleted", Role: roleServerAdmin, Hub: entry.Hub, Method: "DeleteWgk", Result: outcome.Result()})
-	if outcome == WriteOK {
-		s.redirect(w, r, wireGuardPath+"?notice=wireguard.deleted")
-		return
-	}
-	var api *rpc.APIError
-	if outcome == WriteRefused && errors.As(err, &api) && api.Code == errNotFound {
-		s.redirect(w, r, wireGuardPath+"?notice=wireguard.already_deleted")
-		return
-	}
-	var display *WriteDisplay
-	if outcome == WriteUncertain {
-		display = s.wireGuardCurrent(r, sess, key)
-	}
-	s.renderWriteResult(w, r, sess, "DeleteWgk", outcome, err, display)
+	return &WriteDisplay{Text: s.text(r, text, key)}, present
 }

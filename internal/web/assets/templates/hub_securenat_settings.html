@@ -39,6 +39,7 @@
 {{template "snat-check" index $f "save_log"}}
 </div></div>
 </section>
+{{with index $d.Notes "snat-wg-pool"}}<div class="alert warn" role="status" id="snat-wg-pool">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{end}}
 <section class="card" id="snat-dhcp">
 <div class="card-head"><div><h2>{{.T "hubsnat.group_dhcp"}}</h2></div></div>
 <div class="card-body"><div class="form">

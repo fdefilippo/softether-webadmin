@@ -1,0 +1,25 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  <p class="breadcrumb">{{.T "nav.group.server"}} / <a href="/server/protocols">{{.T "nav.protocols"}}</a> / WireGuard / <bdi>{{$d.Hub}}</bdi></p>
+  <h1>{{.T "wireguard.reg_title"}}</h1>
+  <p>{{.T "wireguard.reg_lead"}}</p>
+</div></div>
+<div class="stack">
+{{template "tabs" .}}
+<section class="card">
+<form method="post" action="/server/protocols/wireguard/register">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="key" value="{{$d.Key}}">
+<div class="card-body"><div class="form">
+<dl class="kv"><dt>{{.T "wireguard.key"}}</dt><dd><code class="mono" title="{{$d.Key}}" aria-hidden="true">{{$d.Short}}</code><span class="sr-only">{{$d.Key}}</span></dd><dt>{{.T "wireguard.hub"}}</dt><dd><bdi>{{$d.Hub}}</bdi></dd>{{with $d.Network}}<dt>{{$.T "wireguard.reg_network"}}</dt><dd class="mono" dir="ltr">{{.}}</dd>{{end}}</dl>
+<div class="field"><label for="address">{{.T "wireguard.address"}}</label><input class="input mono" id="address" name="address" value="{{index $d.Input "address"}}" maxlength="64" required inputmode="decimal" autocomplete="off" spellcheck="false" dir="ltr"{{with index $d.Errors "address"}} aria-invalid="true" aria-describedby="address-e" autofocus{{else}} aria-describedby="address-h"{{end}}><span class="hint" id="address-h">{{.T "wireguard.reg_address_hint"}}</span>{{with index $d.Errors "address"}}<span class="err" id="address-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="name">{{.T "wireguard.name"}}</label><input class="input" id="name" name="name" value="{{index $d.Input "name"}}" maxlength="64" autocomplete="off" dir="auto"{{with index $d.Errors "name"}} aria-invalid="true" aria-describedby="name-e" autofocus{{else}} aria-describedby="name-h"{{end}}><span class="hint" id="name-h">{{.T "wireguard.name_hint"}}</span>{{with index $d.Errors "name"}}<span class="err" id="name-e">{{.}}</span>{{end}}</div>
+</div></div>
+<div class="card-foot"><button class="btn primary">{{icon "check"}}{{.T "wireguard.reg_save"}}</button><a class="btn" href="{{$d.ClientsURL}}">{{.T "wireguard.net_back"}}</a></div>
+</form>
+</section>
+</div>
+{{end}}

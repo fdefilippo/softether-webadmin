@@ -772,7 +772,7 @@ func (s *Server) deleteNotes(r *http.Request, sess *Session, hub string, hasDefa
 		notes = append(notes, ConfirmNote{Text: s.text(r, "hubs.orphans_etherip", refs.EtherIP), Href: "/server/protocols/etherip", LinkKey: "hubs.open_etherip"})
 	}
 	if refs.WireGuard > 0 {
-		notes = append(notes, ConfirmNote{Text: s.text(r, "hubs.orphans_wgk", refs.WireGuard), Href: "/server/protocols/wireguard", LinkKey: "hubs.open_wgk"})
+		notes = append(notes, ConfirmNote{Text: s.text(r, "hubs.orphans_wgk", refs.WireGuard), Href: clientsURL(hub), LinkKey: "hubs.open_wgk"})
 	}
 	if len(refs.Bridges) > 0 {
 		names := make([]string, len(refs.Bridges))

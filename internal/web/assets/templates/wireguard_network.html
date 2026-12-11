@@ -1,0 +1,37 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "wg-net-field"}}<div class="field"><label for="{{.Name}}">{{.Label}}</label><input class="input mono" id="{{.Name}}" name="{{.Name}}" value="{{.Value}}" maxlength="64" inputmode="decimal" autocomplete="off" spellcheck="false" dir="ltr"{{if .Err}} aria-invalid="true" aria-describedby="{{.Name}}-e"{{end}}{{if .Focus}} autofocus{{end}}{{if .ReadOnly}} readonly{{end}}>{{with .Err}}<span class="err" id="{{$.Name}}-e">{{.}}</span>{{end}}</div>{{end}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  <p class="breadcrumb">{{.T "nav.group.server"}} / <a href="/server/protocols">{{.T "nav.protocols"}}</a> / WireGuard / <bdi>{{$d.Hub}}</bdi></p>
+  <h1>{{.T "wireguard.net_title"}}</h1>
+  <p>{{.T "wireguard.net_lead"}}</p>
+</div></div>
+<div class="stack">
+{{template "tabs" .}}
+{{if $d.Conflict}}<div class="alert warn" role="status">{{icon "warn"}}<div><p id="wg-net-conflict">{{$d.Notice}}</p><div class="actions"><a class="btn" href="{{$d.NetworkURL}}">{{.T "wireguard.net_current_link"}}</a></div></div></div>{{end}}
+{{if $d.RegistryBroken}}<div class="alert warn" role="status">{{icon "warn"}}<div><p id="wg-registry">{{.T "wireguard.registry_broken"}}</p></div></div>{{end}}
+{{range $d.Warnings}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{end}}
+<section class="card">
+<form method="post" action="/server/protocols/wireguard/network">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="hub" value="{{$d.Hub}}">
+<input type="hidden" name="ver" value="{{$d.Ver}}">
+<div class="card-body"><div class="form">
+<div class="input-inline">
+{{template "wg-net-field" index $d.F "gateway"}}
+{{template "wg-net-field" index $d.F "mask"}}
+</div>
+<p class="hint">{{.T "wireguard.net_next_session"}}</p>
+<div class="input-inline">
+{{template "wg-net-field" index $d.F "pool_start"}}
+{{template "wg-net-field" index $d.F "pool_end"}}
+</div>
+<p class="hint">{{.T "wireguard.pool_hint"}}</p>
+</div></div>
+<div class="card-foot"><button class="btn primary"{{if or $d.Conflict $d.RegistryBroken}} disabled{{if $d.Conflict}} aria-describedby="wg-net-conflict"{{else}} aria-describedby="wg-registry"{{end}}{{end}}>{{icon "check"}}{{.T "hub.save"}}</button><a class="btn" href="{{$d.ClientsURL}}">{{.T "wireguard.net_back"}}</a></div>
+</form>
+</section>
+</div>
+{{end}}

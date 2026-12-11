@@ -3,7 +3,36 @@
 Notable changes of each release. The section of a version is copied into its GitHub release,
 so every tag `vX.Y.Z` needs a `## [X.Y.Z]` section here before it is pushed.
 
-## [Unreleased]
+## [0.1.6] - 2026-12-11
+
+### Added
+
+- **WireGuard** page with two tabs. The **Server** tab keeps the server public key, the pre-shared key
+  and a new **public address for the clients** (`host:port`, which SoftEther does not know; the port
+  proposed is the first UDP port of the server). The **Client** tab works on one Virtual Hub at a
+  time, with a "Missing Hubs" entry for the keys whose Hub does not exist (they can only be deleted).
+- **New client**: the panel generates the key pair of the client, adds its public key to the server
+  with an address from the pool of the Hub, and shows once the `.conf`, its QR code and a download
+  link. The pre-shared key of the server, when there is one, goes into the file; the traffic is all
+  of it or only the Hub's network (split tunnel, with a warning), with an optional DNS. The private
+  key is never saved (registry, log, audit, URL or browser cache) and a second submit of the form
+  creates nothing.
+- **Network of the Hub for WireGuard**: the pool of addresses and the gateway and mask the server
+  gives to the sessions of the Hub (`DefaultGateway` and `DefaultSubnet`, one `SetHub`), with
+  proposed values, validation, and warnings when the range of the SecureNAT Virtual DHCP Server
+  touches the pool (also on the SecureNAT Settings tab), when the gateway or mask are not those of
+  the SecureNAT virtual host, and when keys have no registered address. The gateway and mask reach
+  a session only when it opens.
+- **Register address**: for a key without an entry in the panel registry (added with vpncmd), the
+  address the device already uses and a name, so that the panel does not give it to another client.
+- The panel registry `wireguard.json` in the state directory (mode 0600, never a private key). The
+  audit records `wireguard_endpoint_saved`, `wireguard_network_saved`, `wireguard_client_created` and
+  `wireguard_address_registered`.
+
+### Changed
+
+- **Import key** chooses the user among the users of the Hub (it was typed by hand) and, when the Hub
+  has a pool, assigns, registers and shows an address for the key.
 
 ## [0.1.5] - 2026-12-10
 

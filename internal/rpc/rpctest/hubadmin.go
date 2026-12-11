@@ -129,8 +129,9 @@ func (f *FakeServer) SetHubPassword(hub, password string) {
 	}
 }
 
-// SetHubDefaults sets the leftover DefaultGateway and DefaultSubnet of the
-// Hub, whichever way its name is spelled.
+// SetHubDefaults sets the DefaultGateway and DefaultSubnet of the Hub (the
+// gateway and mask of its sessions, which the WireGuard pages edit),
+// whichever way its name is spelled.
 func (f *FakeServer) SetHubDefaults(hub string, gateway, subnet uint32) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

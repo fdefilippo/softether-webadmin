@@ -340,9 +340,9 @@ type CreateHub struct {
 	NoEnum bool `json:"NoEnum_bool"`
 	// Type of the Virtual Hub (Valid only for Clustered VPN Servers)
 	HubType HubType `json:"HubType_u32"`
-	// RPC_HUB_OPTION.DefaultGateway, a leftover IPv4 address as a UINT. GetHub returns it and SetHub replaces it with what it receives, so it is carried through a read-modify-write.
+	// RPC_HUB_OPTION.DefaultGateway, the IPv4 address (bytes in network order read as little-endian) that the server gives to the sessions as their default gateway, from their next connection. The WireGuard pages set it; GetHub returns it and SetHub replaces it with what it receives, so any other SetHub carries it through a read-modify-write.
 	DefaultGateway uint32 `json:"DefaultGateway_u32"`
-	// RPC_HUB_OPTION.DefaultSubnet, a leftover IPv4 mask as a UINT. GetHub returns it and SetHub replaces it with what it receives, so it is carried through a read-modify-write.
+	// RPC_HUB_OPTION.DefaultSubnet, the IPv4 mask (bytes in network order read as little-endian) that the server gives to the sessions with the gateway, from their next connection. The WireGuard pages set it; GetHub returns it and SetHub replaces it with what it receives, so any other SetHub carries it through a read-modify-write.
 	DefaultSubnet uint32 `json:"DefaultSubnet_u32"`
 }
 type ClientAuthType uint32

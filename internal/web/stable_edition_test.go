@@ -64,7 +64,7 @@ func TestStableEditionCompatSave(t *testing.T) {
 }
 
 func TestStableEditionDeveloperOnlyPages(t *testing.T) {
-	for _, page := range []string{"/server/protocols/wireguard", "/server/protocols/openvpn", "/server/cipher"} {
+	for _, page := range []string{"/server/protocols/wireguard", "/server/protocols/wireguard/clients", "/server/protocols/wireguard/new?hub=DEFAULT", "/server/protocols/openvpn", "/server/cipher"} {
 		t.Run(page, func(t *testing.T) {
 			e, b := listenerBrowser(t)
 			e.fake.AsStableEdition()

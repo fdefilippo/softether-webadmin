@@ -1,0 +1,36 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  <p class="breadcrumb">{{.T "nav.group.server"}} / <a href="/server/protocols">{{.T "nav.protocols"}}</a> / WireGuard / <bdi>{{$d.Hub}}</bdi></p>
+  <h1>{{.T "wireguard.new"}}</h1>
+  <p>{{.T "wireguard.new_lead"}}</p>
+</div></div>
+<div class="stack">
+{{template "tabs" .}}
+{{if not $d.Enabled}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.T "wireguard.warn_disabled"}}</p><div class="actions"><a class="btn" href="/server/protocols">{{.T "wireguard.open_protocols"}}</a></div></div></div>{{end}}
+{{if $d.NoPorts}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.T "wireguard.warn_no_ports"}}</p></div></div>{{end}}
+{{if $d.NewBlocked}}
+<div class="alert warn" role="alert">{{icon "warn"}}<div><p>{{.T $d.NewBlocked}}</p><div class="actions">{{with $d.BlockedLink}}{{if .Href}}<a class="btn" href="{{.Href}}">{{$.T .Key}}</a>{{end}}{{end}}<a class="btn" href="{{$d.ClientsURL}}">{{.T "wireguard.net_back"}}</a></div></div></div>
+{{else}}
+<section class="card">
+<form method="post" action="/server/protocols/wireguard/new">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="once" value="{{$d.Once}}">
+<input type="hidden" name="hub" value="{{$d.Hub}}">
+<div class="card-body"><div class="form">
+<div class="field"><label for="user">{{.T "wireguard.user"}}</label><select class="input" id="user" name="user"{{with index $d.Errors "user"}} aria-invalid="true" aria-describedby="user-e" autofocus{{end}}>{{range $d.Users}}<option value="{{.Name}}" dir="auto"{{if $d.UserIs .Name}} selected{{end}}>{{.Name}}</option>{{end}}</select>{{with index $d.Errors "user"}}<span class="err" id="user-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="name">{{.T "wireguard.name"}}</label><input class="input" id="name" name="name" value="{{index $d.Input "name"}}" maxlength="64" autocomplete="off" dir="auto"{{with index $d.Errors "name"}} aria-invalid="true" aria-describedby="name-h name-e" autofocus{{else}} aria-describedby="name-h"{{end}}><span class="hint" id="name-h">{{.T "wireguard.name_hint"}}</span>{{with index $d.Errors "name"}}<span class="err" id="name-e">{{.}}</span>{{end}}</div>
+{{$traffic := index $d.Input "traffic"}}<fieldset class="field"><legend>{{.T "wireguard.traffic"}}</legend>
+<label class="choice"><input type="radio" id="traffic-full" name="traffic" value="full"{{if eq $traffic "full"}} checked{{end}}{{with index $d.Errors "traffic"}} aria-invalid="true" aria-describedby="traffic-e" autofocus{{end}}><span><strong>{{.T "wireguard.traffic_full"}}</strong><br><span class="desc">{{.T "wireguard.traffic_full_desc"}}</span></span></label>
+<label class="choice"><input type="radio" id="traffic-split" name="traffic" value="split"{{if eq $traffic "split"}} checked{{end}}{{with index $d.Errors "traffic"}} aria-invalid="true" aria-describedby="traffic-e"{{end}}><span><strong>{{.T "wireguard.traffic_split"}}{{with $d.SplitPrefix}} <span class="mono" dir="ltr">{{.}}</span>{{end}}</strong><br><span class="desc">{{.T "wireguard.split_warn"}}</span></span></label>
+{{with index $d.Errors "traffic"}}<span class="err" id="traffic-e">{{.}}</span>{{end}}</fieldset>
+<div class="field"><label for="dns">{{.T "wireguard.dns"}}</label><input class="input mono" id="dns" name="dns" value="{{index $d.Input "dns"}}" maxlength="64" inputmode="decimal" autocomplete="off" spellcheck="false" dir="ltr"{{with index $d.Errors "dns"}} aria-invalid="true" aria-describedby="dns-h dns-e" autofocus{{else}} aria-describedby="dns-h"{{end}}><span class="hint" id="dns-h">{{.T "wireguard.dns_hint"}}</span>{{with index $d.Errors "dns"}}<span class="err" id="dns-e">{{.}}</span>{{end}}</div>
+</div></div>
+<div class="card-foot"><button class="btn primary">{{icon "plus"}}{{.T "wireguard.new_create"}}</button><a class="btn" href="{{$d.ClientsURL}}">{{.T "wireguard.net_back"}}</a></div>
+</form>
+</section>
+{{end}}
+</div>
+{{end}}

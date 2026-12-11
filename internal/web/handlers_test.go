@@ -90,6 +90,11 @@ func newEnvLevel(t *testing.T, fake *rpctest.FakeServer, pins rpc.PinStore, dir 
 	cfg.StateDir = filepath.Join(dir, "state")
 	cfg.AdminIPPath = filepath.Join(dir, "adminip.txt")
 	cfg.SoftEtherURL = fake.URL()
+	// serve creates the state directory at startup; the WireGuard registry
+	// lives there and does not create it.
+	if err := os.MkdirAll(cfg.StateDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
 
 	clock := newClock()
 	buf := &lockedBuffer{}

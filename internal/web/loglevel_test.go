@@ -154,6 +154,7 @@ func TestProtocolsDebugLogNoSecrets(t *testing.T) {
 		etherPwd = "etherip-pwd-Secret+9"
 		etherUsr = "etherip-user-Secret"
 	)
+	addHubUsers(e, "alice")
 	privateKey := fakeSecret(t, e, "PrivateKey")
 	secrets := []string{ipsecPSK, wgPSK, clientKey, etherID, etherPwd, etherUsr, privateKey, adminPassword}
 	for _, s := range []string{wgPSK, clientKey} {
@@ -170,19 +171,19 @@ func TestProtocolsDebugLogNoSecrets(t *testing.T) {
 	}
 	secrets = append(secrets, ipsecPSK+"2")
 	wantRedirect(t, b.post("/server/protocols/wireguard/psk", wgPSKForm(b, wgPSK, false)), "/server/protocols/wireguard?notice=wireguard.psk_saved")
-	wantRedirect(t, b.post("/server/protocols/wireguard/add", wgAddForm(b, clientKey, "DEFAULT", "alice")), "/server/protocols/wireguard?notice=wireguard.added")
+	wantRedirect(t, b.post("/server/protocols/wireguard/add", wgAddForm(b, clientKey, "DEFAULT", "alice")), wgClients("DEFAULT", "wireguard.added"))
 	wantRedirect(t, b.post("/server/protocols/etherip/add", etherIPForm(b, etherID, "DEFAULT", etherUsr, etherPwd)), "/server/protocols/etherip?notice=etherip.added")
 	// The same ID again is refused by the page (409), the password with it.
 	if r := b.post("/server/protocols/etherip/add", etherIPForm(b, etherID, "DEFAULT", etherUsr, etherPwd+"2")); r.Code != 409 {
 		t.Fatalf("etherip add of an existing ID = %d", r.Code)
 	}
 	secrets = append(secrets, etherPwd+"2")
-	for _, page := range []string{"/server/protocols", "/server/protocols/etherip", "/server/protocols/wireguard"} {
+	for _, page := range []string{"/server/protocols", "/server/protocols/etherip", "/server/protocols/wireguard", "/server/protocols/wireguard/clients"} {
 		if r := b.get(page); r.Code != 200 {
 			t.Fatalf("GET %s = %d", page, r.Code)
 		}
 	}
-	wantRedirect(t, b.post("/server/protocols/wireguard/delete", url.Values{"csrf": {b.sessionCSRF()}, "key": {clientKey}, "confirm": {"yes"}}), "/server/protocols/wireguard?notice=wireguard.deleted")
+	wantRedirect(t, b.post("/server/protocols/wireguard/delete", url.Values{"csrf": {b.sessionCSRF()}, "key": {clientKey}, "confirm": {"yes"}}), wgClients("DEFAULT", "wireguard.deleted"))
 	wantRedirect(t, b.post("/server/protocols/etherip/delete", url.Values{"csrf": {b.sessionCSRF()}, "id": {etherID}, "confirm": {"yes"}}), "/server/protocols/etherip?notice=etherip.deleted")
 
 	out := e.audit.String()

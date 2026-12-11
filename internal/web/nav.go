@@ -4,6 +4,7 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"slices"
 	"strings"
@@ -130,7 +131,7 @@ func menuPath(p string) (string, bool) {
 }
 
 // subPages are the pages under a menu item that have forms of their own.
-var subPages = []string{"/server/protocols/etherip", "/server/protocols/wireguard", "/server/protocols/openvpn", "/hubs/new", "/hub/users/new", "/hub/groups/new", "/cascades/new", "/bridges/new", "/l3switches/new", "/hub/properties/admin", "/hub/properties/ext", "/hub/properties/message", "/hub/sessions/mac", "/hub/sessions/ip", "/hub/access/rule", "/hub/access/ip", "/hub/access/ip/rule", "/hub/securenat/settings", "/hub/securenat/nat", "/hub/securenat/dhcp"}
+var subPages = []string{"/server/protocols/etherip", "/server/protocols/wireguard", "/server/protocols/wireguard/clients", "/server/protocols/openvpn", "/hubs/new", "/hub/users/new", "/hub/groups/new", "/cascades/new", "/bridges/new", "/l3switches/new", "/hub/properties/admin", "/hub/properties/ext", "/hub/properties/message", "/hub/sessions/mac", "/hub/sessions/ip", "/hub/access/rule", "/hub/access/ip", "/hub/access/ip/rule", "/hub/securenat/settings", "/hub/securenat/nat", "/hub/securenat/dhcp"}
 
 // backPath is the page that request path p belongs to (the page whose form
 // sent a POST to p, or the page a GET shows or serves a download of): the
@@ -152,10 +153,25 @@ func backPath(p string) string {
 	return "/dashboard"
 }
 
+// backKey is the context key of the page a request leads back to (withBack).
+type backKey struct{}
+
+// withBack returns r leading back to target: its error pages and its "Save
+// now" form return there instead of to backPath of its path. It is for the
+// routes whose page is known only once the request is read: the WireGuard
+// Client tab of the Virtual Hub of a key, whose forms post to paths that do
+// not name the Hub.
+func withBack(r *http.Request, target string) *http.Request {
+	return r.WithContext(context.WithValue(r.Context(), backKey{}, target))
+}
+
 // backURL is backPath of the request with, on the pages of a Hub's section,
 // the Hub they are about: without it the page would answer 400 to the server
-// administrator.
+// administrator. A request given its page by withBack leads there.
 func backURL(r *http.Request) string {
+	if target, ok := r.Context().Value(backKey{}).(string); ok {
+		return target
+	}
 	p := backPath(r.URL.Path)
 	if hub := hubFrom(r.Context()).Name; hub != "" && strings.HasPrefix(p, "/hub/") {
 		return hubURL(p, hub)

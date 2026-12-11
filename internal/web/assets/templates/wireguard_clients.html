@@ -1,0 +1,56 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "wg-key"}}<code class="mono" title="{{.Key}}" aria-hidden="true">{{.Short}}</code><span class="sr-only">{{.Key}}</span>{{end}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  <p class="breadcrumb">{{.T "nav.group.server"}} / <a href="/server/protocols">{{.T "nav.protocols"}}</a> / WireGuard</p>
+  <h1>{{.T "wireguard.title"}}</h1>
+  <p>{{.T "wireguard.lead"}}</p>
+</div></div>
+<div class="stack">
+{{template "tabs" .}}
+{{with $d.Notice}}{{if $d.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
+{{with $d.Error}}<div class="alert danger" role="alert">{{icon "x"}}<div><p>{{.}}</p></div></div>{{end}}
+{{if $d.RegistryBroken}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.T "wireguard.registry_broken"}}</p></div></div>{{end}}
+{{if not $d.Hubs}}<div class="alert info" role="status">{{icon "info"}}<div><p>{{.T "wireguard.no_hubs"}}</p><div class="actions"><a class="btn" href="/hubs">{{.T "wireguard.open_hubs"}}</a></div></div></div>{{end}}
+{{if or $d.Hubs $d.OrphanCount}}<nav class="tabs" aria-label="{{.T "wireguard.hub_select"}}">{{range $d.Hubs}}<a href="{{$d.HubURL .}}"{{if $d.HubCurrent .}} aria-current="page"{{end}}><bdi>{{.}}</bdi></a>{{end}}{{if $d.OrphanCount}}<a href="{{$d.OrphansURL}}"{{if $d.Orphans}} aria-current="page"{{end}}>{{.T "wireguard.orphans" $d.OrphanCount}}</a>{{end}}</nav>{{end}}
+{{if $d.Orphans}}{{if or $d.Hubs $d.Rows}}
+<section class="card">
+<div class="card-head"><div><h2>{{.T "wireguard.orphans_title"}}</h2><p>{{.T "wireguard.orphans_lead"}}</p></div></div>
+<div class="card-body flush"><div class="table-wrap"><table class="data"><caption class="sr-only">{{.T "wireguard.orphans_title"}}</caption><thead><tr><th scope="col" class="key">{{.T "wireguard.key"}}</th><th scope="col">{{.T "wireguard.hub"}}</th><th scope="col">{{.T "wireguard.user"}}</th><th scope="col">{{.T "wireguard.actions"}}</th></tr></thead><tbody>
+{{range $d.Rows}}<tr><td class="key">{{template "wg-key" .}}</td><td><bdi>{{.Hub}}</bdi></td><td><bdi>{{.User}}</bdi></td><td class="act"><div class="actions"><form method="post" action="/server/protocols/wireguard/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="key" value="{{.Key}}"><button class="btn link danger-text sm">{{$.T "wireguard.delete"}}</button></form></div></td></tr>{{else}}<tr><td colspan="4">{{.T "wireguard.orphans_empty"}}</td></tr>{{end}}</tbody></table></div></div>
+</section>
+{{end}}{{else}}
+{{if $d.DHCPOverlap}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.T "wireguard.dhcp_overlap" $d.SNAT.Start $d.SNAT.End}}</p></div></div>{{end}}
+{{range $d.NetWarnings}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{$.T .}}</p></div></div>{{end}}
+{{with $d.Outside}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{$.T "wireguard.net_warn_outside" .}}</p></div></div>{{end}}
+<section class="card">
+<div class="card-head"><div><h2>{{.T "wireguard.net_title"}}</h2></div></div>
+<div class="card-body"><div class="form">
+{{if $d.RegistryBroken}}<p class="muted">{{.T "wireguard.net_unknown"}}</p>{{else if not $d.PoolSet}}<p>{{.T "wireguard.net_unset"}}</p>{{end}}
+<dl class="kv">{{if $d.PoolSet}}<dt>{{.T "wireguard.pool"}}</dt><dd>{{$d.Pool.Start}} – {{$d.Pool.End}}</dd>{{end}}<dt>{{.T "wireguard.gateway"}}</dt><dd>{{$d.Gateway}}</dd><dt>{{.T "wireguard.mask"}}</dt><dd>{{$d.Mask}}</dd></dl>
+</div></div>
+{{if not $d.RegistryBroken}}<div class="card-foot"><a class="btn" href="{{$d.NetworkURL}}">{{if $d.PoolSet}}{{.T "wireguard.net_edit"}}{{else}}{{.T "wireguard.net_set"}}{{end}}</a></div>{{end}}
+</section>
+<section class="card">
+<div class="card-head"><div><h2>{{.T "wireguard.clients_title"}}</h2></div></div>
+<div class="card-body flush"><div class="table-wrap"><table class="data"><caption class="sr-only">{{.T "wireguard.clients_title"}}</caption><thead><tr><th scope="col" class="key">{{.T "wireguard.key"}}</th><th scope="col">{{.T "wireguard.name"}}</th><th scope="col">{{.T "wireguard.user"}}</th><th scope="col">{{.T "wireguard.address"}}</th><th scope="col">{{.T "wireguard.actions"}}</th></tr></thead><tbody>
+{{range $d.Rows}}<tr><td class="key">{{template "wg-key" .}}</td><td>{{if .Name}}<bdi>{{.Name}}</bdi>{{else}}—{{end}}</td><td><bdi>{{.User}}</bdi></td><td>{{if .Address.IsValid}}{{.Address}}{{else}}{{$.T "wireguard.no_address"}}{{end}}</td><td class="act"><div class="actions">{{if not (or .Registered $d.RegistryBroken)}}<a class="btn link sm" href="{{.RegisterURL}}">{{$.T "wireguard.register"}}</a>{{end}}<form method="post" action="/server/protocols/wireguard/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="key" value="{{.Key}}"><button class="btn link danger-text sm">{{$.T "wireguard.delete"}}</button></form></div></td></tr>{{else}}<tr><td colspan="5">{{.T "wireguard.clients_empty"}}</td></tr>{{end}}</tbody></table></div></div>
+<div class="card-foot wrap">{{if $d.NewBlocked}}<button class="btn primary" type="button" disabled aria-describedby="wg-new-why">{{icon "plus"}}{{.T "wireguard.new"}}</button><p class="muted" id="wg-new-why">{{.T $d.NewBlocked}}{{with $d.BlockedLink}}{{if .Href}} <a href="{{.Href}}">{{$.T .Key}}</a>{{end}}{{end}}</p>{{else}}<a class="btn primary" href="{{$d.NewURL}}">{{icon "plus"}}{{.T "wireguard.new"}}</a>{{end}}</div>
+</section>
+{{end}}
+{{if not $d.Orphans}}<section class="card">
+<div class="card-head"><div><h2>{{.T "wireguard.import_title"}}</h2>{{if $d.PoolSet}}<p>{{.T "wireguard.import_pool"}}</p>{{end}}</div></div>
+{{if $d.RegistryBroken}}<div class="card-body"><p class="muted">{{.T "wireguard.registry_broken"}}</p></div>{{else if $d.Users}}<form method="post" action="/server/protocols/wireguard/add">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="hub" value="{{$d.Hub}}">
+<div class="card-body"><div class="form">
+<div class="field"><label for="key">{{.T "wireguard.key"}}</label><input class="input mono" id="key" name="key" value="{{index $d.Input "key"}}" required maxlength="255"{{with index $d.Errors "key"}} aria-invalid="true" aria-describedby="key-e" autofocus{{else}} aria-describedby="key-h"{{end}}><span class="hint" id="key-h">{{.T "wireguard.key_hint"}}</span>{{with index $d.Errors "key"}}<span class="err" id="key-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="user">{{.T "wireguard.user"}}</label><select class="input" id="user" name="user"{{with index $d.Errors "user"}} aria-invalid="true" aria-describedby="user-e" autofocus{{end}}>{{$sel := index $d.Input "user"}}{{range $d.Users}}<option value="{{.Name}}" dir="auto"{{if eq .Name $sel}} selected{{end}}>{{.Name}}</option>{{end}}</select>{{with index $d.Errors "user"}}<span class="err" id="user-e">{{.}}</span>{{end}}</div>
+</div></div>
+<div class="card-foot"><button class="btn primary">{{icon "plus"}}{{.T "wireguard.add"}}</button></div>
+</form>{{else}}<div class="card-body"><p class="muted">{{.T "wireguard.need_users"}}</p></div>{{end}}
+</section>{{end}}
+</div>
+{{end}}

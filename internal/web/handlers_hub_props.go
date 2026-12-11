@@ -197,11 +197,12 @@ func (s *Server) hubOnline(w http.ResponseWriter, r *http.Request) {
 }
 
 // hubSettings saves the session limit and NoEnum (spec 5.4.2): SetHub with
-// the rest as GetHub has just read it (the state, the type and the leftover
-// DefaultGateway and DefaultSubnet, which StSetHub copies from the request)
-// and no password, then a read back. A Virtual Hub Administrator's SetHub
-// whose state the Admin Options forbid to change is left alone by the server
-// in silence: the state sent is the one read, so it changes nothing.
+// the rest as GetHub has just read it (the state, the type and the
+// DefaultGateway and DefaultSubnet, which the WireGuard network page sets and
+// which StSetHub copies from the request) and no password, then a read back.
+// A Virtual Hub Administrator's SetHub whose state the Admin Options forbid
+// to change is left alone by the server in silence: the state sent is the one
+// read, so it changes nothing.
 func (s *Server) hubSettings(w http.ResponseWriter, r *http.Request) {
 	sess, _ := SessionFrom(r.Context())
 	raw, ok1 := formValue(r.PostForm, "max_sessions")

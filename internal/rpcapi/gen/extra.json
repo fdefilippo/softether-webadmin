@@ -35,8 +35,8 @@
       {"json": "Chain_bin", "cstype": "byte[][]", "summary": "Certificate chain, encoded as an ungrouped array of base64 certificate bodies."}
     ],
     "VpnRpcCreateHub": [
-      {"json": "DefaultGateway_u32", "cstype": "uint", "summary": "RPC_HUB_OPTION.DefaultGateway, a leftover IPv4 address as a UINT. GetHub returns it and SetHub replaces it with what it receives, so it is carried through a read-modify-write."},
-      {"json": "DefaultSubnet_u32", "cstype": "uint", "summary": "RPC_HUB_OPTION.DefaultSubnet, a leftover IPv4 mask as a UINT. GetHub returns it and SetHub replaces it with what it receives, so it is carried through a read-modify-write."}
+      {"json": "DefaultGateway_u32", "cstype": "uint", "summary": "RPC_HUB_OPTION.DefaultGateway, the IPv4 address (bytes in network order read as little-endian) that the server gives to the sessions as their default gateway, from their next connection. The WireGuard pages set it; GetHub returns it and SetHub replaces it with what it receives, so any other SetHub carries it through a read-modify-write."},
+      {"json": "DefaultSubnet_u32", "cstype": "uint", "summary": "RPC_HUB_OPTION.DefaultSubnet, the IPv4 mask (bytes in network order read as little-endian) that the server gives to the sessions with the gateway, from their next connection. The WireGuard pages set it; GetHub returns it and SetHub replaces it with what it receives, so any other SetHub carries it through a read-modify-write."}
     ],
     "VpnRpcCreateLink": [
       {"json": "AddDefaultCA_bool", "cstype": "bool", "summary": "Verify the server certificate also against the default CA list. Read by InRpcCreateLink and written by OutRpcCreateLink; SetLink replaces it, so it is carried through a read-modify-write."},

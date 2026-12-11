@@ -98,8 +98,9 @@ type FakeHub struct {
 	// MaxSession is the session limit, 0 for none; Msg the message of the Hub.
 	MaxSession uint32
 	Msg        string
-	// DefaultGateway and DefaultSubnet are the leftover RPC_HUB_OPTION
-	// fields GetHub reports and SetHub replaces with what it receives.
+	// DefaultGateway and DefaultSubnet are the RPC_HUB_OPTION fields that
+	// GetHub reports and SetHub replaces with what it receives: the gateway
+	// and mask the WireGuard pages give to the sessions of the Hub.
 	DefaultGateway, DefaultSubnet uint32
 	// AdminOpts and ExtOpts are the Admin Options (in the order the server
 	// lists them) and the Extended Options of the Hub, see hubadmin.go.

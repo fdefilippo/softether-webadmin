@@ -18,6 +18,7 @@ import (
 	"github.com/fdefilippo/softether-webadmin/internal/rpcapi"
 	"github.com/fdefilippo/softether-webadmin/internal/setup"
 	"github.com/fdefilippo/softether-webadmin/internal/softether"
+	"github.com/fdefilippo/softether-webadmin/internal/wireguard"
 )
 
 const (
@@ -112,6 +113,12 @@ type Server struct {
 
 	saved saveState // the global "not saved" warning: see flushConfig
 
+	// wgReg is the panel's WireGuard registry, wireguard.json in the state
+	// directory; without a state directory it is absent (every Load fails).
+	wgReg *wireguard.Registry
+	// once are the one-time tokens of the forms that must not act twice.
+	once *onceTokens
+
 	routes []string // every pattern registered on the mux, in order (routeMux)
 }
 
@@ -157,6 +164,8 @@ func NewServer(d Deps) *Server {
 		cat:           cat,
 		limiter:       NewLoginLimiter(d.Cfg.LoginMaxFailures, d.Cfg.LoginWindow, d.Now),
 		pre:           newPreCSRF(d.Now),
+		wgReg:         wireguard.OpenRegistry(wgRegistryPath(d.Cfg.StateDir)),
+		once:          newOnceTokens(d.Now),
 	}
 	// Read through s so that the path is the one configured now. A read
 	// error is logged when it first appears or changes, not on every page.
@@ -296,7 +305,15 @@ func NewServer(d Deps) *Server {
 	mux.Handle("POST /server/protocols/etherip/delete", admin(s.etherIPDelete))
 	mux.Handle("GET /server/protocols/wireguard", admin(s.wireGuard))
 	mux.Handle("POST /server/protocols/wireguard/psk", admin(s.wireGuardPSK))
+	mux.Handle("POST /server/protocols/wireguard/endpoint", admin(s.wireGuardEndpoint))
+	mux.Handle("GET /server/protocols/wireguard/clients", admin(s.wireGuardClients))
+	mux.Handle("GET /server/protocols/wireguard/network", admin(s.wireGuardNetwork))
+	mux.Handle("POST /server/protocols/wireguard/network", admin(s.wireGuardNetworkSave))
+	mux.Handle("GET /server/protocols/wireguard/new", admin(s.wireGuardNew))
+	mux.Handle("POST /server/protocols/wireguard/new", admin(s.wireGuardNewSave))
 	mux.Handle("POST /server/protocols/wireguard/add", admin(s.wireGuardAdd))
+	mux.Handle("GET /server/protocols/wireguard/register", admin(s.wireGuardRegister))
+	mux.Handle("POST /server/protocols/wireguard/register", admin(s.wireGuardRegisterSave))
 	mux.Handle("POST /server/protocols/wireguard/delete", admin(s.wireGuardDelete))
 	mux.Handle("GET /server/protocols/openvpn", admin(s.openVPN))
 	mux.Handle("POST /server/protocols/openvpn", admin(s.openVPNSave))

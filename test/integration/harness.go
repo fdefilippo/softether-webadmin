@@ -14,6 +14,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -274,20 +275,7 @@ func uniqueName(t *testing.T) string {
 func StartVPNServerPair(t *testing.T) (a, b *VPNServer, bHost string) {
 	t.Helper()
 	eng := engine(t)
-	net := uniqueName(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	if _, err := run(ctx, eng, "network", "create", net); err != nil {
-		t.Fatalf("create network: %v", err)
-	}
-	// Registered first, so it runs last: a network in use cannot be removed.
-	t.Cleanup(func() {
-		rctx, rcancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer rcancel()
-		if _, err := run(rctx, eng, "network", "rm", "-f", net); err != nil {
-			t.Logf("remove network %s: %v", net, err)
-		}
-	})
+	net := createNetwork(t, eng)
 	start := func(suffix string) *VPNServer {
 		name := net + "-" + suffix
 		srv, _ := startContainer(t, eng, "--network", net, "--name", name)
@@ -296,6 +284,73 @@ func StartVPNServerPair(t *testing.T) (a, b *VPNServer, bHost string) {
 	}
 	a, b = start("a"), start("b")
 	return a, b, b.Name
+}
+
+// createNetwork creates a container network for the test and returns its
+// name. The network is removed by t.Cleanup, which runs after the cleanups of
+// the containers started later on it: a network in use cannot be removed.
+func createNetwork(t *testing.T, eng string) string {
+	t.Helper()
+	net := uniqueName(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	if _, err := run(ctx, eng, "network", "create", net); err != nil {
+		t.Fatalf("create network: %v", err)
+	}
+	t.Cleanup(func() {
+		rctx, rcancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer rcancel()
+		if _, err := run(rctx, eng, "network", "rm", "-f", net); err != nil {
+			t.Logf("remove network %s: %v", net, err)
+		}
+	})
+	return net
+}
+
+// startSideContainer starts a container of image that is not a vpnserver
+// (a client, a host to reach) with the name name, the extra arguments of
+// "run" and the command cmd. It is removed by t.Cleanup, by name, registered
+// before "run": a run that fails after creating the container leaves
+// nothing behind either. "rm -f" without "-t", which docker lacks.
+func startSideContainer(t *testing.T, eng, image, name string, extra []string, cmd ...string) {
+	t.Helper()
+	started := false
+	t.Cleanup(func() {
+		rctx, rcancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer rcancel()
+		// After a failed run there may be no container: no error to report.
+		if _, err := run(rctx, eng, "rm", "-f", name); err != nil && started {
+			t.Logf("remove container %s: %v", name, err)
+		}
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	// SIGKILL to stop: a shell or sleep as PID 1 ignores SIGTERM, and
+	// "rm -f" would wait for the timeout of the engine.
+	args := append(append([]string{"run", "-d", "--rm", "--stop-signal", "KILL", "--name", name}, extra...), image)
+	if _, err := run(ctx, eng, append(args, cmd...)...); err != nil {
+		t.Fatalf("start container %s: %v", name, err)
+	}
+	started = true
+}
+
+// containerIPv4 is the IPv4 address of the container name on the network
+// net, with the prefix of the network (docker and podman both answer this
+// template).
+func containerIPv4(t *testing.T, eng, name, net string) netip.Prefix {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	tmpl := fmt.Sprintf(`{{with index .NetworkSettings.Networks %q}}{{.IPAddress}}/{{.IPPrefixLen}}{{end}}`, net)
+	out, err := run(ctx, eng, "inspect", "-f", tmpl, name)
+	if err != nil {
+		t.Fatalf("inspect %s: %v", name, err)
+	}
+	p, err := netip.ParsePrefix(out)
+	if err != nil || !p.Addr().Is4() {
+		t.Fatalf("the address of %s on %s is %q: %v", name, net, out, err)
+	}
+	return p
 }
 
 // waitEmptyPassword polls until a probe reports StateEmptyPassword. It uses
