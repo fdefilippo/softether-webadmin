@@ -520,12 +520,31 @@ func runHubSessions(t *testing.T, apiURL string, developer bool) {
 		if f.Get("key") != strconv.FormatUint(uint64(gone.Key), 10) || f.Get("session") != gone.SessionName {
 			t.Fatalf("first row of the page is %v, the server's first entry is %d of %s", f, gone.Key, gone.SessionName)
 		}
+		// The session keeps sending, so its MAC address may be learnt again
+		// at once, before the panel reads the table ("learnt again") or after
+		// (the test reads it later). The new entry may even have the same key:
+		// the key is the address of the entry in the server's memory. It is
+		// told apart by a creation time after the one of the deleted entry.
 		rec := d.do("POST", "/hub/sessions/mac/delete", f)
-		d.wantRedirect(rec, macPath+"&notice=hubtable.deleted")
-		mustContain(t, "the page after the deletion", getOK(d, rec.Header().Get("Location")), tr("hubtable.deleted"))
+		loc := rec.Header().Get("Location")
+		notice := "hubtable.deleted"
+		if loc == macPath+"&notice=hubtable.relearnt" {
+			notice = "hubtable.relearnt"
+		}
+		d.wantRedirect(rec, macPath+"&notice="+notice)
+		mustContain(t, "the page after the deletion", getOK(d, loc), tr(notice))
 		after := macTable()
-		if slices.ContainsFunc(after, func(e rpcapi.EnumMacTableItem) bool { return e.Key == gone.Key }) {
-			t.Errorf("the MAC entry %d is still in the table", gone.Key)
+		isGone := func(e rpcapi.EnumMacTableItem) bool {
+			return slices.Equal(e.MacAddress, gone.MacAddress) && e.SessionName == gone.SessionName
+		}
+		if i := slices.IndexFunc(after, isGone); i >= 0 {
+			if !after[i].CreatedTime.After(gone.CreatedTime.Time) {
+				t.Errorf("the MAC entry %d is still in the table, created %v", gone.Key, gone.CreatedTime.Time)
+			} else {
+				t.Logf("the MAC entry was learnt again: created %v, before %v", after[i].CreatedTime.Time, gone.CreatedTime.Time)
+			}
+		} else if notice == "hubtable.relearnt" {
+			t.Errorf("the panel said learnt again, but the MAC entry of %s is not in the table", gone.SessionName)
 		}
 		for _, e := range entries[1:] {
 			if !slices.ContainsFunc(after, func(a rpcapi.EnumMacTableItem) bool { return a.Key == e.Key }) {

@@ -10,6 +10,7 @@ import (
 	"html"
 	"io"
 	"log/slog"
+	"mime"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -804,8 +805,9 @@ func TestStaticAndLangRoutes(t *testing.T) {
 		t.Fatalf("/static/app.css = %d", rec.Code)
 	}
 	// app.js must come as JavaScript: with nosniff a browser runs no
-	// script served as anything else.
-	if rec := b.get("/static/app.js"); rec.Code != 200 || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/javascript") {
+	// script served as anything else. The type comes from the system:
+	// text/javascript, or application/javascript from the Windows registry.
+	if rec := b.get("/static/app.js"); rec.Code != 200 || !isJavaScriptType(rec.Header().Get("Content-Type")) {
 		t.Fatalf("/static/app.js = %d %q", rec.Code, rec.Header().Get("Content-Type"))
 	}
 	rec := b.get("/lang?l=it&next=/setup")
@@ -1290,4 +1292,11 @@ func TestUnreachablePageRecovers(t *testing.T) {
 		t.Fatalf("back up: HX-Redirect %q, want /", rec.Header().Get("HX-Redirect"))
 	}
 	wantRedirect(t, b.get("/"), "/dashboard")
+}
+
+// isJavaScriptType reports whether a Content-Type is one a browser runs as a
+// script under nosniff.
+func isJavaScriptType(ct string) bool {
+	mt, _, err := mime.ParseMediaType(ct)
+	return err == nil && (mt == "text/javascript" || mt == "application/javascript")
 }
