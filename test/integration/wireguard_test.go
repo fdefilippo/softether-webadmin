@@ -469,7 +469,22 @@ func runRealWireGuard(t *testing.T) {
 	}
 
 	// --- the link: ping the virtual host of SecureNAT -----------------------
+	// SoftEther picks the protocol of a UDP client from its first packets,
+	// and now and then (seen once in CI on 5.2.5189) it takes a new WireGuard
+	// client for OpenVPN: the server log says "[OpenVPN] <client> -> ...:
+	// Session created" and no handshake ever completes from that address.
+	// The client then starts again from a new listen port.
 	ok, out := ping(3)
+	for try := 1; !ok && try < 3; try++ {
+		t.Logf("no answer through the tunnel (try %d): new listen port for the client", try)
+		sh("wg0 down", "ip", "link", "set", "wg0", "down")
+		sh("remove the peer", "wg", "set", "wg0", "peer", conf.PeerKey, "remove")
+		port++
+		setconf("")
+		sh("wg0 up", "ip", "link", "set", "wg0", "up")
+		routes()
+		ok, out = ping(3)
+	}
 	if !ok {
 		wg, _ := cexec(ctx, eng, cli, "", "wg", "show", "wg0", "latest-handshakes")
 		t.Fatalf("ping %s through the tunnel failed: %s (latest handshake: %s)", wgVirtual, out, wg)
