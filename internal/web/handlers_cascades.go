@@ -132,6 +132,10 @@ func (d cascadesData) Selected(hub string) bool {
 	return len(d.Hubs) > 0 && d.Hubs[0] == hub
 }
 
+// HubValue is the Hub the create form shows in its search field: as sent, the
+// first one otherwise.
+func (d cascadesData) HubValue() string { return inputOrFirst(d.Input, "hub", d.Hubs) }
+
 // errCascadeHubGone is a list filtered on a Hub that the server does not
 // list.
 var errCascadeHubGone = errors.New("web: Virtual Hub of the list not found")

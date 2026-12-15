@@ -12,6 +12,7 @@ import (
 	"html/template"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"path"
@@ -231,7 +232,9 @@ func NewRenderer(cat Catalog, templates fs.FS) (Renderer, error) {
 	r := Renderer{cat: cat, pages: map[string]*template.Template{}}
 	for _, f := range pages {
 		name := strings.TrimSuffix(path.Base(f), ".html")
-		t, err := template.New(name).Funcs(template.FuncMap{"icon": iconHTML}).Parse(string(layout))
+		funcs := template.FuncMap{"icon": iconHTML}
+		maps.Copy(funcs, pickFuncs)
+		t, err := template.New(name).Funcs(funcs).Parse(string(layout))
 		if err != nil {
 			return Renderer{}, fmt.Errorf("render: layout: %w", err)
 		}

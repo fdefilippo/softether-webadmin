@@ -211,6 +211,10 @@ func (d l3Data) HubSelected(hub string) bool {
 	return len(d.Hubs) > 0 && d.Hubs[0] == hub
 }
 
+// HubValue is the Hub the form of a new interface shows in its search field:
+// as sent, the first one otherwise.
+func (d l3Data) HubValue() string { return inputOrFirst(d.Input, "hub", d.Hubs) }
+
 // l3IfAgain shows the Interfaces tab again with the form as sent, the
 // problems, the warnings with the key of their values, and whether the
 // switch, started, needs the confirmation of the restart.

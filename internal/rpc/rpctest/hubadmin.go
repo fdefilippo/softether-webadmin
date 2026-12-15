@@ -16,7 +16,7 @@ import (
 
 // The Virtual Hub Administrator and the properties of a Virtual Hub, as
 // vpnserver 5.2.5189 behaves (Cedar/Admin.c: CHECK_RIGHT, SERVER_ADMIN_ONLY,
-// StSetHub, StGetHubStatus, St{Get,Set}Hub{Admin,Ext}Options, St{Get,Set}HubMsg).
+// StSetHub, StGetHubStatus, St{Get,Set}Hub{Admin,Ext}Options, St{Get,Set}HubMsg, St{Get,Set}HubRadius, St{Get,Set}HubLog).
 
 // FakeOpt is one Admin Option or Extended Option of a Hub.
 type FakeOpt struct {
@@ -29,6 +29,8 @@ const (
 	maxHubOptions  = 4096  // MAX_HUB_ADMIN_OPTIONS
 	descrRunes     = 511   // ADMIN_OPTION.Descrption is wchar_t[MAX_SIZE]
 	optNotSet      = 0xFFFFFFFF
+	radiusTimeout  = 15000 // RADIUS_RETRY_TIMEOUT, which the JSON-RPC cannot send
+	packetLogTypes = 16    // NUM_PACKET_LOG, the size of the packet log contents array
 )
 
 // hubErr is the SoftEther error a Hub method answers with.
@@ -46,6 +48,7 @@ var (
 	errTooManyItems    = &hubErr{110, "too many items"}
 	errNoMemory        = &hubErr{111, "out of memory"}
 	errRight           = &hubErr{52, "right is insufficient"}
+	errRadiusLimited   = &hubErr{147, "this function is not supported on the open source edition in this region"}
 )
 
 // newFakeHub is a Hub as the real server creates it: no session limit, no
@@ -61,6 +64,15 @@ func newFakeHub(index int, name string, online bool, typ rpcapi.HubType, noEnum 
 	for _, o := range hubExtOptionSpecs {
 		h.ExtOpts = append(h.ExtOpts, FakeOpt{o.name, o.def})
 	}
+	// A new Hub (NewHub, Cedar/Hub.c): both logs on, one file a day, TCP
+	// connections and DHCP saved as headers only, the other types not saved.
+	h.log = rpcapi.HubLog{
+		SaveSecurityLog: true, SecurityLogSwitchType: rpcapi.LogSwitchTypeDay,
+		SavePacketLog: true, PacketLogSwitchType: rpcapi.LogSwitchTypeDay,
+		PacketLogConfig: make([]rpcapi.PacketLogSetting, packetLogTypes),
+	}
+	h.log.PacketLogConfig[rpcapi.PacketLogSettingIndexTcpConnection] = rpcapi.PacketLogSettingHeader
+	h.log.PacketLogConfig[rpcapi.PacketLogSettingIndexDhcp] = rpcapi.PacketLogSettingHeader
 	return h
 }
 
@@ -267,6 +279,16 @@ func (f *FakeServer) hubAdminGate(req request) *hubErr {
 			return errRight
 		}
 	}
+	if caWrites[req.Method] {
+		if i := f.hubIndex(req.adminHub); i >= 0 && f.hubAdminOption(i, "no_change_cert_list") != 0 {
+			return errRight
+		}
+	}
+	if crlWrites[req.Method] {
+		if i := f.hubIndex(req.adminHub); i >= 0 && f.hubAdminOption(i, "no_change_crl_list") != 0 {
+			return errRight
+		}
+	}
 	return nil
 }
 
@@ -449,7 +471,7 @@ func (f *FakeServer) hubCall(req request) (any, *hubErr) {
 		// The real server zeroes the reply and fills the message only, no Hub name.
 		return rpcapi.Msg{Msg: []byte(f.hubs[i].Msg)}, nil
 
-	default: // SetHubMsg
+	case "SetHubMsg":
 		var p rpcapi.Msg
 		if json.Unmarshal(req.Params, &p) != nil {
 			return nil, errHubParams
@@ -478,7 +500,109 @@ func (f *FakeServer) hubCall(req request) (any, *hubErr) {
 		}
 		f.hubs[i].Msg = string(msg)
 		return p, nil
+
+	case "GetHubRadius":
+		var p rpcapi.Radius
+		if json.Unmarshal(req.Params, &p) != nil {
+			return nil, errHubParams
+		}
+		// CHECK_RIGHT comes first here, then the server type.
+		if p.HubName == "" {
+			return nil, errHubInvalid
+		}
+		if member {
+			return nil, errHubNotSupported
+		}
+		i := f.hubIndex(p.HubName)
+		if i < 0 {
+			return nil, errHubNotFound
+		}
+		// The real server zeroes the reply: no Hub name, and no RADIUS server
+		// is all zeroes. The secret is in clear.
+		return f.hubs[i].radius, nil
+
+	case "SetHubRadius":
+		var p rpcapi.Radius
+		if json.Unmarshal(req.Params, &p) != nil {
+			return nil, errHubParams
+		}
+		if member {
+			return nil, errHubNotSupported
+		}
+		if f.radiusLimit && p.RadiusServerName != "" {
+			return nil, errRadiusLimited
+		}
+		if p.HubName == "" { // CHECK_RIGHT
+			return nil, errHubInvalid
+		}
+		i := f.hubIndex(p.HubName)
+		if i < 0 {
+			return nil, errHubNotFound
+		}
+		// SetRadiusServerEx2 with the timeout 0 of the request, so 15000: an
+		// interval above it is cut to it, any other (0 too) is kept. An empty
+		// name is not NULL, so the same applies to it, and what was sent stays.
+		interval := min(p.RadiusRetryInterval, radiusTimeout)
+		f.hubs[i].radius = rpcapi.Radius{
+			RadiusServerName: p.RadiusServerName, RadiusPort: p.RadiusPort,
+			RadiusSecret: p.RadiusSecret, RadiusRetryInterval: interval,
+		}
+		return p, nil
+
+	case "GetHubLog":
+		var p rpcapi.HubLog
+		if json.Unmarshal(req.Params, &p) != nil {
+			return nil, errHubParams
+		}
+		// CHECK_RIGHT, then the Hub; no check on the server type.
+		if p.HubName == "" {
+			return nil, errHubInvalid
+		}
+		i := f.hubIndex(p.HubName)
+		if i < 0 {
+			return nil, errHubNotFound
+		}
+		// StGetHubLog does not zero the reply (StGetHubMsg does): the Hub name
+		// is echoed as the request sent it, whatever its case.
+		out := f.hubs[i].log
+		out.HubName = p.HubName
+		out.PacketLogConfig = slices.Clone(out.PacketLogConfig)
+		return out, nil
+
+	case "SetHubLog":
+		var p rpcapi.HubLog
+		if json.Unmarshal(req.Params, &p) != nil {
+			return nil, errHubParams
+		}
+		if p.HubName == "" { // CHECK_RIGHT
+			return nil, errHubInvalid
+		}
+		i := f.hubIndex(p.HubName)
+		if i < 0 {
+			return nil, errHubNotFound
+		}
+		if admin && f.hubAdminOption(i, "no_change_log_config") != 0 {
+			return nil, errRight
+		}
+		// SetHubLogSettingEx copies the setting as it is, ranges unchecked, into
+		// an array of 16 contents. For a Hub Administrator under
+		// no_change_log_switch_type the two cycles stay those stored (the real
+		// server still applies the new ones to the open log files, which the
+		// fake does not model).
+		next := rpcapi.HubLog{
+			SaveSecurityLog: p.SaveSecurityLog, SecurityLogSwitchType: p.SecurityLogSwitchType,
+			SavePacketLog: p.SavePacketLog, PacketLogSwitchType: p.PacketLogSwitchType,
+			PacketLogConfig: make([]rpcapi.PacketLogSetting, packetLogTypes),
+		}
+		copy(next.PacketLogConfig, p.PacketLogConfig)
+		if admin && f.hubAdminOption(i, "no_change_log_switch_type") != 0 {
+			next.SecurityLogSwitchType = f.hubs[i].log.SecurityLogSwitchType
+			next.PacketLogSwitchType = f.hubs[i].log.PacketLogSwitchType
+		}
+		f.hubs[i].log = next
+		return p, nil
 	}
+	return nil, errHubParams // unreachable: the dispatcher sends this function its own methods
 }
 
 // cutNUL is what StrLen sees of the message: the bytes up to the first NUL.
@@ -538,4 +662,61 @@ func optDescription(name string) string {
 		d = string(r[:descrRunes])
 	}
 	return d
+}
+
+// HubRadius returns the RADIUS server of the Hub as the fake holds it, the
+// shared secret in clear and HubName empty, whichever way the name is spelled;
+// all zeroes for an unknown Hub.
+func (f *FakeServer) HubRadius(hub string) rpcapi.Radius {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if i := f.hubIndex(hub); i >= 0 {
+		return f.hubs[i].radius
+	}
+	return rpcapi.Radius{}
+}
+
+// SetHubRadiusState sets the RADIUS server of the Hub as it is, without the
+// normalization SetHubRadius applies; HubName is not kept.
+func (f *FakeServer) SetHubRadiusState(hub string, r rpcapi.Radius) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if i := f.hubIndex(hub); i >= 0 {
+		r.HubName = ""
+		f.hubs[i].radius = r
+	}
+}
+
+// SetRadiusRestricted makes the server behave as in the regions where
+// GSF_DISABLE_RADIUS_AUTH is set: SetHubRadius with a name answers 147;
+// turning RADIUS off stays allowed. The default is off.
+func (f *FakeServer) SetRadiusRestricted(on bool) {
+	f.mu.Lock()
+	f.radiusLimit = on
+	f.mu.Unlock()
+}
+
+// HubLog returns the log settings of the Hub as the fake holds them, HubName
+// empty (the state has no Hub name), whichever way the name is spelled; all zeroes for an unknown Hub.
+func (f *FakeServer) HubLog(hub string) rpcapi.HubLog {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if i := f.hubIndex(hub); i >= 0 {
+		out := f.hubs[i].log
+		out.PacketLogConfig = slices.Clone(out.PacketLogConfig)
+		return out
+	}
+	return rpcapi.HubLog{}
+}
+
+// SetHubLogState sets the log settings of the Hub as they are, out of range
+// values and any length of contents included; HubName is not kept.
+func (f *FakeServer) SetHubLogState(hub string, l rpcapi.HubLog) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if i := f.hubIndex(hub); i >= 0 {
+		l.HubName = ""
+		l.PacketLogConfig = slices.Clone(l.PacketLogConfig)
+		f.hubs[i].log = l
+	}
 }

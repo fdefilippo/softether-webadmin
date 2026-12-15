@@ -1,0 +1,32 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  {{template "hub-crumb" .}}
+  <h1>{{if $d.Key}}{{.T "hubcrl.edit_title"}}{{else}}{{.T "hubcrl.new_title"}}{{end}}</h1>
+  <p><a href="{{$d.ListURL}}">{{.T "hubcrl.back"}}</a></p>
+</div></div>
+<div class="stack">
+<p class="muted">{{.T "hubcrl.form_lead"}}</p>
+<section class="card">
+<form class="auth-form" method="post" action="/hub/certs/crl/save" enctype="multipart/form-data">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="hub" value="{{$d.Hub}}">
+{{if $d.Key}}<input type="hidden" name="key" value="{{$d.Key}}"><input type="hidden" name="fp" value="{{$d.FP}}">{{end}}
+{{/* Enter in a field sends the first button of the form: this one, not Load. */ -}}
+<button class="sr-only" type="submit" name="action" value="save" tabindex="-1" aria-hidden="true">{{.T "hubcrl.save"}}</button>
+<div class="card-head"><div><h2>{{.T "hubcrl.load_head"}}</h2></div></div>
+<div class="card-body"><div class="form">
+<div class="field"><label for="cert">{{.T "hubcrl.load_file"}}</label><div class="input-row"><input class="input" id="cert" type="file" name="cert" accept=".pem,.crt,.cer,.der"{{with index $d.Errors "cert"}} aria-invalid="true" aria-describedby="cert-e" autofocus{{else}} aria-describedby="cert-h"{{end}}><button class="btn" type="submit" name="action" value="load">{{.T "hubcrl.load"}}</button></div><span class="hint" id="cert-h">{{.T "hubcrl.load_hint"}}</span>{{with index $d.Errors "cert"}}<span class="err" id="cert-e">{{.}}</span>{{end}}</div>
+</div></div>
+<div class="card-head"><div><h2>{{.T "hubcrl.fields_head"}}</h2></div></div>
+<div class="card-body"><div class="form">
+{{range $d.Fields}}{{$f := .}}<div class="field"><label class="check" for="use_{{.Name}}"><input type="checkbox" id="use_{{.Name}}" name="use_{{.Name}}" value="1"{{if .Use}} checked{{end}}><span id="{{.Name}}-l">{{.Label}}</span></label><input class="input{{if .Hex}} mono{{end}}" id="{{.Name}}" name="{{.Name}}" value="{{.Value}}"{{if not .Hex}} maxlength="255"{{end}} aria-labelledby="{{.Name}}-l" autocomplete="off" spellcheck="false"{{if .Error}} aria-invalid="true" aria-describedby="{{.Name}}-e{{if .Hint}} {{.Name}}-h{{end}}" autofocus{{else if .Hint}} aria-describedby="{{.Name}}-h"{{end}}>{{with .Hint}}<span class="hint" id="{{$f.Name}}-h">{{.}}</span>{{end}}{{with .Error}}<span class="err" id="{{$f.Name}}-e">{{.}}</span>{{end}}</div>
+{{end}}
+</div></div>
+<div class="card-foot"><a class="btn" href="{{$d.ListURL}}">{{.T "hubcrl.cancel"}}</a><button class="btn primary" type="submit" name="action" value="save">{{.T "hubcrl.save"}}</button></div>
+</form>
+</section>
+</div>
+{{end}}

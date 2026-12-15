@@ -213,6 +213,7 @@ table.data td.opt-desc { min-width: 16rem; }
 .toolbar .search { flex: 1 1 14rem; max-width: 22rem; }
 /* A select in a toolbar is as wide as its options, not the whole row. */
 .toolbar select.input { width: auto; flex: 0 1 14rem; min-width: 10rem; }
+.toolbar .pick { flex: 0 1 14rem; min-width: 10rem; }
 /* A note under a table, inside its card. */
 .card-note { margin: 0; padding: .75rem 1.25rem; border-top: 1px solid var(--border); font-size: .875rem; }
 
@@ -261,6 +262,11 @@ textarea.input { min-height: 7rem; font-family: var(--mono); font-size: .875rem;
 .input-row { display: flex; gap: .5rem; align-items: center; }
 .input-row > .input { flex: 0 1 14rem; min-width: 0; }
 input[type=file].input { padding: .35rem; }
+/* A field with a box of its own, as in the entry of the revoked certificates: the box, the name of the field, then the field under them. */
+.check { display: flex; gap: .5rem; align-items: center; cursor: pointer; }
+.check input { width: 1rem; height: 1rem; accent-color: var(--accent); }
+/* The choices of a row of radios side by side, wrapping onto the next line where the width is short (the log settings of a Hub). */
+.radios { display: flex; flex-wrap: wrap; gap: .4rem 1.5rem; }
 fieldset { border: 0; margin: 0; padding: 0; }
 legend { font-weight: 500; margin-bottom: .5rem; padding: 0; }
 /* The fields of an authentication type: the form shows the ones of the type selected, with no script. Where the browser has no :has() all of them show, and the server ignores those of the other types. */
@@ -445,6 +451,18 @@ pre.wg-conf { white-space: pre; overflow-wrap: normal; overflow-x: auto; margin:
 .spinner { width: 2.5rem; height: 2.5rem; box-sizing: border-box; border: 4px solid var(--accent-weak); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes busy-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---------- Scelta con ricerca (pick.go, app.js) ---------- */
+/* A choice among many names: a text field; the script shows the matching names in a list under it. */
+.pick { position: relative; }
+.pick-list { position: absolute; z-index: 20; top: 100%; left: 0; right: 0; margin: .25rem 0 0; padding: .25rem 0; list-style: none; max-height: 16rem; overflow-y: auto; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-lg); }
+.pick-list[hidden] { display: none; }
+.pick-list li { padding: .4rem .7rem; cursor: pointer; overflow-wrap: anywhere; }
+.pick-list li[data-fixed] { color: var(--muted); font-style: italic; }
+.pick-list li:hover { background: var(--surface-2); }
+.pick-list li[aria-selected="true"] { background: var(--accent-weak); color: var(--text); }
+.pick-note { margin: .25rem 0 0; font-size: .8125rem; color: var(--muted); }
+.pick-note[hidden] { display: none; }
 
 /* ---------- Schede (link a pagine distinte, nessun JS) ---------- */
 /* The links overlap the 1px border below by margin-bottom: -1px; the padding takes that pixel so it is not scrollable overflow (a vertical scrollbar). */

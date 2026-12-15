@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/sha1"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -39,7 +40,12 @@ type Summary struct {
 	NotBefore, NotAfter time.Time
 	DNSNames, IPs       []string
 	SHA256              string
-	SelfSigned          bool
+	// SHA1 is the SHA-1 of the DER, lower-case hexadecimal without separators.
+	SHA1 string
+	// IsCA is true when the certificate declares itself a CA (valid basic
+	// constraints with the CA flag).
+	IsCA       bool
+	SelfSigned bool
 	// Serial is the serial number in upper-case hexadecimal, bytes separated by ":".
 	Serial string
 }
@@ -53,12 +59,17 @@ func Summarize(der []byte) (Summary, error) {
 	if err != nil {
 		return Summary{}, err
 	}
-	s := Summary{Subject: c.Subject.String(), Issuer: c.Issuer.String(), NotBefore: c.NotBefore, NotAfter: c.NotAfter, DNSNames: append([]string(nil), c.DNSNames...), SHA256: rpc.Fingerprint(der), SelfSigned: bytes.Equal(c.RawSubject, c.RawIssuer) && c.CheckSignature(c.SignatureAlgorithm, c.RawTBSCertificate, c.Signature) == nil}
+	s := Summary{Subject: c.Subject.String(), Issuer: c.Issuer.String(), NotBefore: c.NotBefore, NotAfter: c.NotAfter, DNSNames: append([]string(nil), c.DNSNames...), SHA256: rpc.Fingerprint(der), SHA1: sha1Hex(der), IsCA: c.BasicConstraintsValid && c.IsCA, SelfSigned: bytes.Equal(c.RawSubject, c.RawIssuer) && c.CheckSignature(c.SignatureAlgorithm, c.RawTBSCertificate, c.Signature) == nil}
 	s.Serial = SerialText(c.SerialNumber.Bytes())
 	for _, ip := range c.IPAddresses {
 		s.IPs = append(s.IPs, ip.String())
 	}
 	return s, nil
+}
+
+func sha1Hex(der []byte) string {
+	sum := sha1.Sum(der)
+	return hex.EncodeToString(sum[:])
 }
 
 // SerialText writes a serial number in upper-case hexadecimal, bytes separated
@@ -127,27 +138,51 @@ func ParsePair(certPEM, keyPEM []byte) (certDER []byte, hadChain bool, err error
 // not certificates, and ErrNotPEM when it is neither PEM nor DER, or the
 // certificate does not parse. Errors name a class, never the input.
 func FirstCertificate(data []byte) ([]byte, error) {
+	certs, err := certificates(data, 1)
+	if err != nil {
+		return nil, err
+	}
+	return certs[0], nil
+}
+
+// AllCertificates returns the DER of every certificate of data, in file order:
+// every CERTIFICATE block of a PEM (any other block is skipped), or one DER
+// certificate. Errors are those of FirstCertificate, and a certificate that
+// does not parse is ErrNotPEM wherever it stands in the file.
+func AllCertificates(data []byte) ([][]byte, error) {
+	return certificates(data, 0)
+}
+
+// certificates reads the certificates of data; limit > 0 stops after that many
+// without looking at the rest.
+func certificates(data []byte, limit int) ([][]byte, error) {
 	if len(bytes.TrimSpace(data)) == 0 {
 		return nil, ErrNoCert
 	}
-	if b, _ := pem.Decode(data); b != nil {
-		for rest := data; ; {
-			var b *pem.Block
-			if b, rest = pem.Decode(rest); b == nil {
-				return nil, ErrNoCert
-			}
-			if b.Type == "CERTIFICATE" {
-				if _, err := x509.ParseCertificate(b.Bytes); err != nil {
-					return nil, ErrNotPEM
-				}
-				return b.Bytes, nil
-			}
+	if b, _ := pem.Decode(data); b == nil {
+		if _, err := x509.ParseCertificate(data); err != nil {
+			return nil, ErrNotPEM
 		}
+		return [][]byte{bytes.Clone(data)}, nil
 	}
-	if _, err := x509.ParseCertificate(data); err != nil {
-		return nil, ErrNotPEM
+	var certs [][]byte
+	for rest := data; limit == 0 || len(certs) < limit; {
+		var b *pem.Block
+		if b, rest = pem.Decode(rest); b == nil {
+			break
+		}
+		if b.Type != "CERTIFICATE" {
+			continue
+		}
+		if _, err := x509.ParseCertificate(b.Bytes); err != nil {
+			return nil, ErrNotPEM
+		}
+		certs = append(certs, b.Bytes)
 	}
-	return bytes.Clone(data), nil
+	if len(certs) == 0 {
+		return nil, ErrNoCert
+	}
+	return certs, nil
 }
 
 // findKeyBlock returns the first private key block of the key material

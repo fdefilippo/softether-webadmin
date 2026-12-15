@@ -6,7 +6,7 @@
   <h1>{{.ConfirmTitle}}</h1>
 </div></div>
 <section class="card">
-<form method="post" action="{{.Data.Action}}">
+<form method="post" action="{{.Data.Action}}"{{if .Data.Multipart}} enctype="multipart/form-data"{{end}}>
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <input type="hidden" name="confirm" value="yes">
 {{range $key,$value := .Data.Fields}}<input type="hidden" name="{{$key}}" value="{{$value}}">{{end}}

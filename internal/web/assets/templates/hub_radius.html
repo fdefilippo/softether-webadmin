@@ -1,0 +1,31 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  {{template "hub-crumb" .}}
+  <h1><bdi>{{$d.Hub}}</bdi></h1>
+</div></div>
+<div class="stack">
+{{template "tabs" .}}
+{{with $d.Notice}}{{if $d.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
+<section class="card">
+<div class="card-head"><div><h2>{{.T "hubradius.title"}}</h2><p>{{.T "hubradius.lead"}}</p><p><strong>{{if $d.InUse}}{{.T "hubradius.state_on"}}{{else}}{{.T "hubradius.state_off"}}{{end}}</strong></p></div></div>
+<form method="post" action="/hub/properties/radius">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="hub" value="{{$d.Hub}}">
+<div class="card-body"><div class="form">
+<div class="field"><label><input type="checkbox" name="use" value="1"{{if $d.Use}} checked{{end}}{{with index $d.Errors "use"}} aria-invalid="true" aria-describedby="use-e" autofocus{{end}}> {{.T "hubradius.use"}}</label>{{with index $d.Errors "use"}}<span class="err" id="use-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="host">{{.T "hubradius.host"}}</label><input class="input" id="host" name="host" type="text" value="{{$d.Host}}" maxlength="255" autocomplete="off"{{with index $d.Errors "host"}} aria-invalid="true" aria-describedby="host-e" autofocus{{else}} aria-describedby="host-h"{{end}}><span class="hint" id="host-h">{{.T "hubradius.host_hint"}}</span>{{with index $d.Errors "host"}}<span class="err" id="host-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="port">{{.T "hubradius.port"}}</label><input class="input" id="port" name="port" type="number" min="1" max="65535" value="{{$d.Port}}" autocomplete="off"{{with index $d.Errors "port"}} aria-invalid="true" aria-describedby="port-e" autofocus{{end}}>{{with index $d.Errors "port"}}<span class="err" id="port-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="secret">{{.T "hubradius.secret"}}</label><input class="input" id="secret" name="secret" type="password" maxlength="255" autocomplete="new-password" data-1p-ignore data-lpignore="true" data-bwignore{{with index $d.Errors "secret"}} aria-invalid="true" aria-describedby="secret-e" autofocus{{else}} aria-describedby="secret-h"{{end}}><span class="hint" id="secret-h">{{if $d.InUse}}{{.T "hubradius.secret_keep"}}{{else}}{{.T "hubradius.secret_hint"}}{{end}}</span>{{with index $d.Errors "secret"}}<span class="err" id="secret-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="secret2">{{.T "hubradius.secret_repeat"}}</label><input class="input" id="secret2" name="secret2" type="password" maxlength="255" autocomplete="new-password" data-1p-ignore data-lpignore="true" data-bwignore{{with index $d.Errors "secret2"}} aria-invalid="true" aria-describedby="secret2-e" autofocus{{end}}>{{with index $d.Errors "secret2"}}<span class="err" id="secret2-e">{{.}}</span>{{end}}</div>
+<div class="field"><label><input type="checkbox" name="empty_secret" value="1"{{if $d.EmptySecret}} checked{{end}} aria-describedby="empty_secret-h"> {{.T "hubradius.secret_empty"}}</label><span class="hint" id="empty_secret-h">{{.T "hubradius.secret_empty_hint"}}</span></div>
+<div class="field"><label for="interval">{{.T "hubradius.interval"}}</label><input class="input" id="interval" name="interval" type="number" min="{{$d.IntervalMin}}" max="{{$d.IntervalMax}}" value="{{$d.Interval}}" autocomplete="off"{{with index $d.Errors "interval"}} aria-invalid="true" aria-describedby="interval-e" autofocus{{else}} aria-describedby="interval-h"{{end}}><span class="hint" id="interval-h">{{.T "hubradius.interval_hint" $d.IntervalMin $d.IntervalMax}}</span>{{with index $d.Errors "interval"}}<span class="err" id="interval-e">{{.}}</span>{{end}}</div>
+<p class="muted">{{.T "hubradius.pap"}}</p>
+</div></div>
+<div class="card-foot"><button class="btn primary">{{icon "check"}}{{.T "hub.save"}}</button></div>
+</form>
+</section>
+</div>
+{{end}}

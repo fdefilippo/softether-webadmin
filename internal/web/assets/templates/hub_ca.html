@@ -1,0 +1,27 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  {{template "hub-crumb" .}}
+  <h1>{{.T "hubca.title"}}</h1>
+  <p><a href="{{$d.ListURL}}">{{.T "hubca.back"}}</a></p>
+</div><div class="actions"><a class="btn" id="ca-download" href="{{$d.PEMURL}}">{{icon "download"}}{{.T "hubca.download"}}</a><form method="post" action="/hub/certs/delete"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="hub" value="{{$d.Hub}}"><input type="hidden" name="key" value="{{$d.Key}}"><input type="hidden" name="sha256" value="{{$d.SHA256}}"><button class="btn danger" id="ca-delete"{{if $d.Block}} disabled aria-describedby="ca-why"{{end}}>{{.T "hubcerts.delete"}}</button></form></div></div>
+<div class="stack">
+{{with $d.Block}}<p class="muted" id="ca-why">{{$.T "hub.blocked_by" .}}</p>{{end}}
+<section class="card">
+<div class="card-body">
+{{with $d.Sum}}<dl class="kv">
+<dt>{{$.T "cert.subject"}}</dt><dd><bdi>{{.Subject}}</bdi></dd>
+<dt>{{$.T "cert.issuer"}}</dt><dd><bdi>{{.Issuer}}</bdi></dd>
+<dt>{{$.T "hubuser.serial"}}</dt><dd class="mono">{{.Serial}}</dd>
+<dt>{{$.T "cert.validity"}}</dt><dd>{{.NotBeforeText}} – {{.NotAfterText}}</dd>
+<dt>{{$.T "cert.fingerprint"}}</dt><dd class="fp">{{.SHA256}}</dd>
+<dt>{{$.T "hubca.fingerprint_sha1"}}</dt><dd class="fp">{{.SHA1}}</dd>
+<dt>{{$.T "hubca.is_ca_label"}}</dt><dd>{{if .IsCA}}{{$.T "hubca.is_ca"}}{{else}}{{$.T "hubca.not_ca"}}{{end}}</dd>
+<dt>{{$.T "cert.self_signed"}}</dt><dd>{{if .SelfSigned}}{{$.T "cert.yes"}}{{else}}{{$.T "cert.no"}}{{end}}</dd>
+</dl>{{if not .IsCA}}<p class="hint">{{$.T "hubca.not_ca_note"}}</p>{{end}}{{else}}<p>{{.T "hubca.unreadable"}}</p>{{end}}
+</div>
+</section>
+</div>
+{{end}}

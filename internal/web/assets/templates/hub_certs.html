@@ -1,0 +1,33 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  {{template "hub-crumb" .}}
+  <h1>{{.T "hubcerts.title"}}</h1>
+  <p>{{.T "hubcerts.lead"}}</p>
+</div></div>
+<div class="stack">
+{{template "tabs" .}}
+{{with $d.Notice}}{{if $d.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
+{{range $d.Results}}{{if .Warn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.Text}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.Text}}</p></div></div>{{end}}{{end}}
+{{with $d.Block}}<p class="muted" id="certs-why">{{$.T "hub.blocked_by" .}}</p>{{end}}
+<section class="card">
+<div class="card-body flush"><div class="table-wrap"><table class="data"><caption class="sr-only">{{.T "hubcerts.tab_ca"}}</caption><thead><tr><th scope="col">{{.T "cert.subject"}}</th><th scope="col">{{.T "cert.issuer"}}</th><th scope="col">{{.T "hubcerts.col_expires"}}</th><th scope="col" class="act-end">{{.T "hubcerts.col_actions"}}</th></tr></thead><tbody>
+{{range $d.Rows}}<tr><td><a href="{{$d.CAURL .Key}}"><strong><bdi>{{.Subject}}</bdi></strong></a></td><td><bdi>{{.Issuer}}</bdi></td><td class="nowrap">{{if .Expires.IsZero}}&ndash;{{else}}{{.Expires.UTC.Format "2006-01-02 15:04"}} UTC{{end}}{{if .Expired}} <span class="pill off">{{$.T "hubcerts.expired"}}</span>{{end}}</td><td class="act act-end"><div class="actions"><a class="btn link sm" href="{{$d.CAURL .Key}}">{{$.T "hubcerts.details"}}</a>{{if .SHA256}}<form method="post" action="/hub/certs/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="hub" value="{{$d.Hub}}"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="sha256" value="{{.SHA256}}"><button class="btn link danger-text sm"{{if $d.Block}} disabled aria-describedby="certs-why"{{end}}>{{$.T "hubcerts.delete"}}</button></form>{{end}}</div></td></tr>{{else}}<tr><td colspan="4">{{.T "hubcerts.empty"}}</td></tr>{{end}}</tbody></table></div></div>
+</section>
+<section class="card">
+<form class="auth-form" method="post" action="/hub/certs/add" enctype="multipart/form-data">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="hub" value="{{$d.Hub}}">
+<div class="card-head"><div><h2>{{.T "hubcerts.add_head"}}</h2></div></div>
+<fieldset{{if $d.Block}} disabled{{end}}>
+<div class="card-body"><div class="form">
+<div class="field"><label for="cert">{{.T "hubcerts.add_file"}}</label><input class="input" id="cert" type="file" name="cert" accept=".pem,.crt,.cer,.der"{{with index $d.Errors "cert"}} aria-invalid="true" aria-describedby="cert-e" autofocus{{else}} aria-describedby="cert-h"{{end}}><span class="hint" id="cert-h">{{.T "hubcerts.add_hint"}}</span>{{with index $d.Errors "cert"}}<span class="err" id="cert-e">{{.}}</span>{{end}}</div>
+</div></div>
+</fieldset>
+<div class="card-foot"><button class="btn primary"{{if $d.Block}} disabled{{end}}>{{icon "plus"}}{{.T "hubcerts.add"}}</button></div>
+</form>
+</section>
+</div>
+{{end}}

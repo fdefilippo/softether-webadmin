@@ -1,0 +1,51 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  {{template "hub-crumb" .}}
+  <h1><bdi>{{$d.Hub}}</bdi></h1>
+</div></div>
+<div class="stack">
+{{template "tabs" .}}
+{{with $d.Notice}}{{if $d.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
+<section class="card">
+<div class="card-head"><div><h2>{{.T "hublog.title"}}</h2><p>{{.T "hublog.lead" $d.Hub}}</p></div></div>
+{{if $d.Editable}}<form method="post" action="/hub/properties/log">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="hub" value="{{$d.Hub}}">
+<div class="card-body"><div class="form">
+{{with $d.SwitchBlock}}<p class="muted">{{$.T "hublog.switch_readonly" .}}</p>{{end}}
+<fieldset class="field"><legend>{{.T "hublog.sec_title"}}</legend>
+<label class="check"><input type="checkbox" name="sec" value="1"{{if $d.Log.SaveSecurityLog}} checked{{end}}> {{.T "hublog.sec"}}</label>
+{{if $d.SwitchBlock}}<div class="field"><span class="label">{{.T "hublog.sec_cycle"}}</span><span><strong>{{if $d.Sec.Known}}{{.T (printf "hublog.switch_%d" $d.Sec.Value)}}{{else}}{{.T "hublog.unknown_ro" $d.Sec.Value}}{{end}}</strong></span></div>{{else}}<div class="field"><label for="sec_switch">{{.T "hublog.sec_cycle"}}</label><select class="input" id="sec_switch" name="sec_switch"{{with index $d.Errors "sec_switch"}} aria-invalid="true" aria-describedby="sec_switch-e"{{end}}>{{if not $d.Sec.Known}}<option value="" selected>{{if not $d.Sec.Unset}}{{.T "hublog.unknown" $d.Sec.Value}}{{end}}</option>{{end}}{{range $i := $d.Cycles}}<option value="{{$i}}"{{if $d.Sec.Selected $i}} selected{{end}}>{{$.T (printf "hublog.switch_%d" $i)}}</option>{{end}}</select>{{with index $d.Errors "sec_switch"}}<span class="err" id="sec_switch-e">{{.}}</span>{{end}}</div>{{end}}
+</fieldset>
+<fieldset class="field"><legend>{{.T "hublog.pkt_title"}}</legend>
+<label class="check"><input type="checkbox" name="pkt" value="1"{{if $d.Log.SavePacketLog}} checked{{end}}> {{.T "hublog.pkt"}}</label>
+{{if $d.SwitchBlock}}<div class="field"><span class="label">{{.T "hublog.pkt_cycle"}}</span><span><strong>{{if $d.Pkt.Known}}{{.T (printf "hublog.switch_%d" $d.Pkt.Value)}}{{else}}{{.T "hublog.unknown_ro" $d.Pkt.Value}}{{end}}</strong></span></div>{{else}}<div class="field"><label for="pkt_switch">{{.T "hublog.pkt_cycle"}}</label><select class="input" id="pkt_switch" name="pkt_switch"{{with index $d.Errors "pkt_switch"}} aria-invalid="true" aria-describedby="pkt_switch-e"{{end}}>{{if not $d.Pkt.Known}}<option value="" selected>{{if not $d.Pkt.Unset}}{{.T "hublog.unknown" $d.Pkt.Value}}{{end}}</option>{{end}}{{range $i := $d.Cycles}}<option value="{{$i}}"{{if $d.Pkt.Selected $i}} selected{{end}}>{{$.T (printf "hublog.switch_%d" $i)}}</option>{{end}}</select>{{with index $d.Errors "pkt_switch"}}<span class="err" id="pkt_switch-e">{{.}}</span>{{end}}</div>{{end}}
+</fieldset>
+{{range $row := $d.Rows}}{{$err := index $d.Errors (printf "pkt_%d" $row.N)}}<fieldset class="field"><legend>{{$.T (printf "hublog.type_%d" $row.N)}}</legend>
+<div class="radios">{{range $c := $d.Contents}}<label class="check"><input type="radio" name="pkt_{{$row.N}}" value="{{$c}}"{{if $row.Checked $c}} checked{{end}}{{if $err}} aria-invalid="true" aria-describedby="pkt_{{$row.N}}-e"{{else if not $row.Known}} aria-describedby="pkt_{{$row.N}}-h"{{end}}> {{$.T (printf "hublog.content_%d" $c)}}</label>{{end}}</div>
+{{if $err}}<span class="err" id="pkt_{{$row.N}}-e">{{$err}}</span>{{else if not $row.Known}}<span class="hint" id="pkt_{{$row.N}}-h">{{if $row.Present}}{{$.T "hublog.unknown" $row.Value}}{{else}}{{$.T "hublog.missing"}}{{end}}</span>{{end}}
+</fieldset>
+{{end}}
+<p class="muted">{{.T "hublog.warn_payload"}}</p>
+<div class="alert warn">{{icon "warn"}}<div><p>{{.T "hublog.warn_load"}}</p></div></div>
+</div></div>
+<div class="card-foot"><button class="btn primary">{{icon "check"}}{{.T "hub.save"}}</button></div>
+</form>
+{{else}}<div class="card-body">
+<p class="muted">{{.T "hublog.readonly" $d.ConfigBlock}}</p>
+<h3>{{.T "hublog.sec_title"}}</h3>
+<p>{{.T "hublog.sec"}}: <strong>{{if $d.Log.SaveSecurityLog}}{{.T "hublog.yes"}}{{else}}{{.T "hublog.no"}}{{end}}</strong><br>
+{{.T "hublog.sec_cycle"}}: <strong>{{if $d.Sec.Known}}{{.T (printf "hublog.switch_%d" $d.Sec.Value)}}{{else}}{{.T "hublog.unknown_ro" $d.Sec.Value}}{{end}}</strong></p>
+<h3>{{.T "hublog.pkt_title"}}</h3>
+<p>{{.T "hublog.pkt"}}: <strong>{{if $d.Log.SavePacketLog}}{{.T "hublog.yes"}}{{else}}{{.T "hublog.no"}}{{end}}</strong><br>
+{{.T "hublog.pkt_cycle"}}: <strong>{{if $d.Pkt.Known}}{{.T (printf "hublog.switch_%d" $d.Pkt.Value)}}{{else}}{{.T "hublog.unknown_ro" $d.Pkt.Value}}{{end}}</strong></p>
+</div>
+<div class="table-wrap"><table class="data"><tbody>
+{{range $row := $d.Rows}}<tr><th scope="row">{{$.T (printf "hublog.type_%d" $row.N)}}</th><td>{{if $row.Known}}{{$.T (printf "hublog.content_%d" $row.Value)}}{{else if $row.Present}}{{$.T "hublog.unknown_ro" $row.Value}}{{else}}{{$.T "hublog.missing_ro"}}{{end}}</td></tr>
+{{end}}</tbody></table></div>
+{{end}}</section>
+</div>
+{{end}}

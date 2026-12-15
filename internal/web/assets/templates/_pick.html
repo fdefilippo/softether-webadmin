@@ -1,0 +1,5 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{/* The search field of a choice with many names (pick.go): plain text
+     without the script; app.js makes it a combobox. */ -}}
+{{define "pick"}}<div class="pick" data-none="{{.MsgNone}}" data-some="{{.MsgSome}}" data-more="{{.MsgMore}}" data-fail="{{.MsgFail}}"><input class="input" type="text" id="{{.Name}}" name="{{.Name}}" value="{{.Value}}" dir="auto" autocomplete="off" spellcheck="false" data-pick-url="{{.Source}}"{{with .Empty}} placeholder="{{.}}"{{end}}{{if .Err}} aria-invalid="true"{{end}} aria-describedby="{{.DescribedBy}}"{{if .Err}} autofocus{{end}}{{if .Required}} required{{end}}><ul class="pick-list" id="{{.Name}}-list" role="listbox" hidden>{{range .Also}}<li role="option" data-value="{{.Value}}" data-fixed>{{.Label}}</li>{{end}}</ul><p class="pick-note" id="{{.Name}}-note" hidden></p><span class="sr-only" id="{{.Name}}-status" aria-live="polite"></span></div><span class="{{if .Compact}}sr-only{{else}}hint{{end}}" id="{{.Name}}-pick">{{.Help}}</span>{{end}}

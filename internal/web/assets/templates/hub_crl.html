@@ -1,0 +1,22 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  {{template "hub-crumb" .}}
+  <h1>{{.T "hubcerts.title"}}</h1>
+  <p>{{.T "hubcrl.lead"}}</p>
+</div><div class="actions">{{if $d.Block}}<button class="btn primary" id="crl-new" disabled aria-describedby="certs-why">{{icon "plus"}}{{.T "hubcrl.add"}}</button>{{else}}<a class="btn primary" id="crl-new" href="{{$d.NewURL}}">{{icon "plus"}}{{.T "hubcrl.add"}}</a>{{end}}</div></div>
+<div class="stack">
+{{template "tabs" .}}
+{{with $d.Notice}}{{if $d.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
+{{range $d.Lines}}{{if .Warn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.Text}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.Text}}</p></div></div>{{end}}{{end}}
+{{with $d.Block}}<p class="muted" id="certs-why">{{$.T "hub.blocked_by" .}}</p>{{end}}
+<section class="card">
+<div class="card-head"><div><h2>{{.T "hubcrl.count" (len $d.Rows)}}</h2></div></div>
+<div class="card-body flush"><div class="table-wrap"><table class="data"><caption class="sr-only">{{.T "hubcerts.tab_crl"}}</caption><thead><tr><th scope="col">{{.T "hubcrl.col_summary"}}</th><th scope="col" class="act-end">{{.T "hubcerts.col_actions"}}</th></tr></thead><tbody>
+{{range $d.Rows}}<tr><td><bdi>{{.Info}}</bdi></td><td class="act act-end"><div class="actions">{{if $d.Block}}<button class="btn link sm" type="button" disabled aria-describedby="certs-why">{{$.T "hubcrl.edit"}}</button><button class="btn link danger-text sm" type="button" disabled aria-describedby="certs-why">{{$.T "hubcrl.delete"}}</button>{{else if not .First}}<button class="btn link sm" type="button" disabled aria-describedby="crl-ambiguous-note">{{$.T "hubcrl.edit"}}</button><button class="btn link danger-text sm" type="button" disabled aria-describedby="crl-ambiguous-note">{{$.T "hubcrl.delete"}}</button>{{else}}<a class="btn link sm" href="{{$d.EditURL .}}">{{$.T "hubcrl.edit"}}</a><form method="post" action="/hub/certs/crl/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="hub" value="{{$d.Hub}}"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="token" value="{{.Token}}"><button class="btn link danger-text sm">{{$.T "hubcrl.delete"}}</button></form>{{end}}</div></td></tr>{{else}}<tr><td colspan="2">{{.T "hubcrl.empty"}}</td></tr>{{end}}</tbody></table></div>
+{{if $d.AnyAmbiguous}}<p class="muted card-note" id="crl-ambiguous-note">{{.T "hubcrl.ambiguous_note"}}</p>{{end}}</div>
+</section>
+</div>
+{{end}}

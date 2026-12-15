@@ -24,17 +24,18 @@ Today the panel covers:
   code once; a key made elsewhere can be imported. The panel warns when the Hub has no way out
   of the VPN (no Local Bridge, Cascade Connection, Layer 3 Switch or SecureNAT).
 - **Virtual Hubs**: create, put online or offline, delete; for each Hub its status, properties
-  (general settings, Admin Options, Extended Options, message to the clients), users, groups,
-  Security Policies, sessions with the MAC and IP tables, Access List, Source IP Address Limit
-  List and SecureNAT (Virtual NAT, Virtual DHCP Server, NAT and DHCP tables).
+  (general settings, Admin Options, Extended Options, message to the clients, RADIUS server, log settings),
+  users, groups, Security Policies, sessions with the MAC and IP tables, Access List, Source IP
+  Address Limit List, trusted CAs (list, view, download, add from a PEM or DER file, delete), revoked
+  certificates (list, add, edit, delete, load the fields from a certificate) and SecureNAT
+  (Virtual NAT, Virtual DHCP Server, NAT and DHCP tables).
 - **Users and groups**: the six authentication types (anonymous, password, user certificate,
   signed certificate, RADIUS, NT domain), expiry, group membership, statistics.
 - **Cascade Connections**, **Local Bridges** and **Virtual Layer 3 Switches**.
 - **Virtual Hub Administrator** role: sign in with a Hub's password and manage only that Hub,
   within the limits its Admin Options set.
 
-Still to come: trusted CAs, CRLs, RADIUS settings and logs, then clustering, DDNS and
-configuration backup.
+Still to come: the log files (list and download), then clustering, DDNS and configuration backup.
 
 SoftEther VPN Developer Edition 5.x is the edition the panel is built and tested against.
 With the Stable Edition 4.x everything works except what that edition lacks (WireGuard, the

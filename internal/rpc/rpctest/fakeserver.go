@@ -68,8 +68,11 @@ type FakeServer struct {
 	ignoreDel    bool            // see IgnoreDeletes
 	delAllOfKey  bool            // see DeleteAllOfKey
 	relearnDel   bool            // see RelearnDeletes
+	caLimit      int             // see SetCALimit
+	crlLimit     int             // see SetCRLLimit
 	ignoreAccess bool            // see IgnoreAccessWrites
 	acRestricted bool            // see SetACRestricted
+	radiusLimit  bool            // see SetRadiusRestricted
 
 	lastParams map[string]json.RawMessage // raw params of the latest call, by method
 	udpPorts   []uint32
@@ -132,6 +135,20 @@ type FakeHub struct {
 	// SecureNAT: whether it is on, its options and the tables and counters it
 	// shows while it runs; see securenat.go.
 	snatState
+
+	// The trusted CAs, in the order they were added; see ca.go.
+	cas []fakeCA
+
+	// The revoked certificates, in the order they were added; see crl.go.
+	crls []fakeCRL
+
+	// The RADIUS server of the Hub as the server holds it: RadiusServerName,
+	// RadiusPort, RadiusSecret and RadiusRetryInterval; HubName is not used.
+	radius rpcapi.Radius
+
+	// The log settings of the Hub as the server holds them: the two boxes, the
+	// two rotation cycles and the 16 packet log contents; HubName is not used.
+	log rpcapi.HubLog
 }
 
 // protoOpt is one protocol option as the real server stores it: a type and the
@@ -472,6 +489,7 @@ func (f *FakeServer) Hubs() []FakeHub {
 	out := slices.Clone(f.hubs)
 	for i := range out {
 		out[i].AdminOpts, out[i].ExtOpts = slices.Clone(out[i].AdminOpts), slices.Clone(out[i].ExtOpts)
+		out[i].log.PacketLogConfig = slices.Clone(out[i].log.PacketLogConfig)
 		cloneHubLists(&out[i])
 	}
 	return out
@@ -1046,7 +1064,7 @@ func (f *FakeServer) dispatch(w http.ResponseWriter, req request) {
 			return
 		}
 		out = rpcapi.ReadLogFile{FilePath: "openvpn_sample.zip", Buffer: sampleOpenVpnZip()}
-	case "SetHub", "GetHubStatus", "GetHubAdminOptions", "SetHubAdminOptions", "GetHubExtOptions", "SetHubExtOptions", "GetHubMsg", "SetHubMsg":
+	case "SetHub", "GetHubStatus", "GetHubAdminOptions", "SetHubAdminOptions", "GetHubExtOptions", "SetHubExtOptions", "GetHubMsg", "SetHubMsg", "GetHubRadius", "SetHubRadius", "GetHubLog", "SetHubLog":
 		result, e := f.hubCall(req)
 		if e != nil {
 			reply(w, req.ID, nil, e.code, e.msg)
@@ -1097,6 +1115,20 @@ func (f *FakeServer) dispatch(w http.ResponseWriter, req request) {
 		out = result
 	case "EnumAccess", "SetAccessList", "GetAcList", "SetAcList":
 		result, e := f.accessCall(req)
+		if e != nil {
+			reply(w, req.ID, nil, e.code, e.msg)
+			return
+		}
+		out = result
+	case "EnumCa", "GetCa", "AddCa", "DeleteCa":
+		result, e := f.caCall(req)
+		if e != nil {
+			reply(w, req.ID, nil, e.code, e.msg)
+			return
+		}
+		out = result
+	case "EnumCrl", "GetCrl", "AddCrl", "SetCrl", "DelCrl":
+		result, e := f.crlCall(req)
 		if e != nil {
 			reply(w, req.ID, nil, e.code, e.msg)
 			return

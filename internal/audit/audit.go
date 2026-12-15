@@ -19,7 +19,7 @@ type Event struct {
 	Role     string // e.g. server_admin
 	Hub      string // virtual Hub concerned, if any
 	Object   string // name of the object acted on (a cascade connection; the new name for cascade_renamed), if any
-	Detail   string // qualifier from a closed set (the tab saved), never a value
+	Detail   string // qualifier from a closed set (the tab saved) or a public identifier (a certificate fingerprint), never a value
 	Address  string // canonical network address of the object (ip/n; net/n via gateway metric m), rebuilt from parsed values, never raw input
 	RemoteIP string // client address
 	Method   string // JSON-RPC method involved, if any

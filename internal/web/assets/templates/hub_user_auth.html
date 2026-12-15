@@ -36,15 +36,17 @@
 <dt>{{$.T "cert.fingerprint"}}</dt><dd class="fp">{{.SHA256}}</dd>
 </dl><p><a class="btn" href="{{$d.CertURL}}">{{icon "download"}}{{$.T "hubuser.cert_download"}}</a></p></div>{{else}}{{if $d.HasCert}}<div class="field"><span class="label">{{$.T "hubuser.cert_current"}}</span><p><a class="btn" href="{{$d.CertURL}}">{{icon "download"}}{{$.T "hubuser.cert_download"}}</a></p></div>{{end}}{{end}}
 <div class="field"><label for="cert">{{.T "hubuser.cert"}}</label><input class="input" id="cert" type="file" name="cert" accept=".pem,.crt,.cer,.der"{{with index $d.Errors "cert"}} aria-invalid="true" aria-describedby="cert-e" autofocus{{else}} aria-describedby="cert-h"{{end}}><span class="hint" id="cert-h">{{.T "hubuser.cert_hint"}}{{if $d.HasCert}} {{.T "hubuser.cert_keep"}}{{end}}</span>{{with index $d.Errors "cert"}}<span class="err" id="cert-e">{{.}}</span>{{end}}</div>
+<p class="hint">{{.T "hubuser.note_crl"}} <a href="/hub/certs/crl?hub={{$d.Hub}}">{{.T "hubuser.note_crl_link"}}</a></p>
 </div>
 <div class="auth-fields" data-auth="rootcert">
 <div class="field"><label for="cn">{{.T "hubuser.cn"}}</label><input class="input" id="cn" name="cn" value="{{$d.Value "cn"}}" maxlength="255" autocomplete="off" spellcheck="false"{{with index $d.Errors "cn"}} aria-invalid="true" aria-describedby="cn-e" autofocus{{else}} aria-describedby="cn-h"{{end}}><span class="hint" id="cn-h">{{.T "hubuser.cn_hint"}}</span>{{with index $d.Errors "cn"}}<span class="err" id="cn-e">{{.}}</span>{{end}}</div>
 <div class="field"><label for="serial">{{.T "hubuser.serial"}}</label><input class="input" id="serial" name="serial" value="{{$d.Value "serial"}}" maxlength="255" autocomplete="off" spellcheck="false"{{with index $d.Errors "serial"}} aria-invalid="true" aria-describedby="serial-e" autofocus{{else}} aria-describedby="serial-h"{{end}}><span class="hint" id="serial-h">{{.T "hubuser.serial_hint"}}</span>{{with index $d.Errors "serial"}}<span class="err" id="serial-e">{{.}}</span>{{end}}</div>
-<p class="hint">{{.T "hubuser.note_rootcert"}}</p>
+<p class="hint">{{.T "hubuser.note_rootcert"}} <a href="/hub/certs?hub={{$d.Hub}}">{{.T "hubuser.note_rootcert_link"}}</a></p>
+<p class="hint">{{.T "hubuser.note_crl"}} <a href="/hub/certs/crl?hub={{$d.Hub}}">{{.T "hubuser.note_crl_link"}}</a></p>
 </div>
 <div class="auth-fields" data-auth="radius">
 <div class="field"><label for="radius_user">{{.T "hubuser.radius_user"}}</label><input class="input" id="radius_user" name="radius_user" value="{{$d.Value "radius_user"}}" maxlength="255" autocomplete="off" spellcheck="false"{{with index $d.Errors "radius_user"}} aria-invalid="true" aria-describedby="radius_user-e" autofocus{{else}} aria-describedby="radius_user-h"{{end}}><span class="hint" id="radius_user-h">{{.T "hubuser.radius_user_hint"}}</span>{{with index $d.Errors "radius_user"}}<span class="err" id="radius_user-e">{{.}}</span>{{end}}</div>
-<p class="hint">{{.T "hubuser.note_radius"}}</p>
+<p class="hint">{{.T "hubuser.note_radius"}} <a href="/hub/properties/radius?hub={{$d.Hub}}">{{.T "hubuser.note_radius_link"}}</a></p>
 </div>
 <div class="auth-fields" data-auth="nt">
 <div class="field"><label for="nt_user">{{.T "hubuser.nt_user"}}</label><input class="input" id="nt_user" name="nt_user" value="{{$d.Value "nt_user"}}" maxlength="255" autocomplete="off" spellcheck="false"{{with index $d.Errors "nt_user"}} aria-invalid="true" aria-describedby="nt_user-e" autofocus{{else}} aria-describedby="nt_user-h"{{end}}><span class="hint" id="nt_user-h">{{.T "hubuser.nt_user_hint"}}</span>{{with index $d.Errors "nt_user"}}<span class="err" id="nt_user-e">{{.}}</span>{{end}}</div>

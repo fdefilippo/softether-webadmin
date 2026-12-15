@@ -117,23 +117,23 @@ type Crl struct {
 	// Key ID
 	Key uint32 `json:"Key_u32"`
 	// CN, optional
-	CommonName string `json:"CommonName_utf"`
+	CommonName string `json:"CommonName_utf,omitempty"`
 	// O, optional
-	Organization string `json:"Organization_utf"`
+	Organization string `json:"Organization_utf,omitempty"`
 	// OU, optional
-	Unit string `json:"Unit_utf"`
+	Unit string `json:"Unit_utf,omitempty"`
 	// C, optional
-	Country string `json:"Country_utf"`
+	Country string `json:"Country_utf,omitempty"`
 	// ST, optional
-	State string `json:"State_utf"`
+	State string `json:"State_utf,omitempty"`
 	// L, optional
-	Local string `json:"Local_utf"`
+	Local string `json:"Local_utf,omitempty"`
 	// Serial, optional
-	Serial []byte `json:"Serial_bin"`
+	Serial []byte `json:"Serial_bin,omitempty"`
 	// MD5 Digest, optional
-	DigestMD5 []byte `json:"DigestMD5_bin"`
+	DigestMD5 []byte `json:"DigestMD5_bin,omitempty"`
 	// SHA1 Digest, optional
-	DigestSHA1 []byte `json:"DigestSHA1_bin"`
+	DigestSHA1 []byte `json:"DigestSHA1_bin,omitempty"`
 }
 
 // EtherIP key list entry

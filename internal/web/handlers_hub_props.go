@@ -50,6 +50,8 @@ func hubPropsTabs(hub string) []Tab {
 		{Path: "/hub/properties/admin", Key: "hubprops.tab_admin"},
 		{Path: "/hub/properties/ext", Key: "hubprops.tab_ext"},
 		{Path: "/hub/properties/message", Key: "hubprops.tab_message"},
+		{Path: "/hub/properties/radius", Key: "hubprops.tab_radius"},
+		{Path: "/hub/properties/log", Key: "hubprops.tab_log"},
 	}
 	for i := range tabs {
 		tabs[i].Href = hubURL(tabs[i].Path, hub)
@@ -149,8 +151,13 @@ func propsURL(hub, notice string) string {
 // hubNotice puts into d the notice the query names, when it is one of
 // hubPropsNotices: the key is never taken as text from outside the list.
 func (s *Server) hubNotice(r *http.Request, d *hubPage) {
+	s.hubNoticeIn(r, d, hubPropsNotices)
+}
+
+// hubNoticeIn is hubNotice for a tab that has notices of its own.
+func (s *Server) hubNoticeIn(r *http.Request, d *hubPage, notices map[string]bool) {
 	if key := r.URL.Query().Get("notice"); key != "" {
-		if warn, ok := hubPropsNotices[key]; ok {
+		if warn, ok := notices[key]; ok {
 			d.Notice, d.NoticeWarn = s.text(r, key), warn
 		}
 	}

@@ -10,14 +10,17 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/sha1"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/hex"
 	"encoding/pem"
 	"errors"
 	"fmt"
 	"math/big"
 	"net"
+	"strings"
 	"testing"
 	"time"
 )
@@ -337,5 +340,92 @@ func TestSelfSignedRequest(t *testing.T) {
 	}
 	if _, _, err := SelfSignedRequest(Request{CommonName: "x", Days: -1}, now); err == nil {
 		t.Fatal("negative days accepted")
+	}
+}
+
+func TestAllCertificates(t *testing.T) {
+	first, key, err := SelfSigned("first.example", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, _, _ := SelfSigned("second.example", time.Now())
+	der := func(p []byte) []byte { b, _ := pem.Decode(p); return b.Bytes }
+	firstDER, secondDER := der(first), der(second)
+	params := pem.EncodeToMemory(&pem.Block{Type: "EC PARAMETERS", Bytes: []byte{6, 5, 0x2b, 0x81, 4, 0, 0x22}})
+
+	var mixed []byte
+	for _, part := range [][]byte{first, key, params, second} {
+		mixed = append(mixed, part...)
+	}
+	got, err := AllCertificates(mixed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || !bytes.Equal(got[0], firstDER) || !bytes.Equal(got[1], secondDER) {
+		t.Errorf("got %d certificates, want the two of the file in order", len(got))
+	}
+	if got, err := AllCertificates(firstDER); err != nil || len(got) != 1 || !bytes.Equal(got[0], firstDER) {
+		t.Errorf("a DER: %d certificates, error %v", len(got), err)
+	}
+
+	secret := "SECRETKEYTEXT"
+	for _, tc := range []struct {
+		name string
+		in   []byte
+		want error
+	}{
+		{"empty", nil, ErrNoCert},
+		{"only a key", key, ErrNoCert},
+		{"garbage", []byte("garbage"), ErrNotPEM},
+		{"certificate block with invalid bytes", pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: []byte(secret)}), ErrNotPEM},
+		{"second certificate invalid", append(append([]byte{}, first...), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: []byte(secret)})...), ErrNotPEM},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := AllCertificates(tc.in)
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("error %v, want %v", err, tc.want)
+			}
+			if got != nil {
+				t.Error("certificates with an error")
+			}
+			if strings.Contains(err.Error(), secret) || strings.Contains(err.Error(), "PRIVATE KEY") {
+				t.Errorf("error %q names the input", err)
+			}
+		})
+	}
+}
+
+func TestSummaryCAAndSHA1(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	certOf := func(isCA, valid bool) []byte {
+		tmpl := &x509.Certificate{SerialNumber: big.NewInt(7), Subject: pkix.Name{CommonName: "x"}, NotBefore: time.Now(), NotAfter: time.Now().Add(time.Hour), IsCA: isCA, BasicConstraintsValid: valid}
+		der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return der
+	}
+	for _, tc := range []struct {
+		name        string
+		isCA, valid bool
+		want        bool
+	}{{"CA", true, true, true}, {"leaf", false, true, false}, {"CA flag without valid constraints", true, false, false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			der := certOf(tc.isCA, tc.valid)
+			s, err := Summarize(der)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if s.IsCA != tc.want {
+				t.Errorf("IsCA %v, want %v", s.IsCA, tc.want)
+			}
+			sum := sha1.Sum(der)
+			if want := hex.EncodeToString(sum[:]); s.SHA1 != want {
+				t.Errorf("SHA1 %q, want %q", s.SHA1, want)
+			}
+		})
 	}
 }

@@ -83,7 +83,7 @@ func TestCascadeServerCertPage(t *testing.T) {
 			t.Fatal(err)
 		}
 		page := b.get(scURL(""))
-		wantBody(t, page, e.tr("cascades.sc_title"), sum.SHA256, sum.Subject, `action="/cascades/servercert/remove"`, `action="/cascades/servercert/upload"`, `name="check" value="1" checked`)
+		wantBody(t, page, `href="/hub/certs?hub=DEFAULT"`, e.tr("cascades.sc_certs_link"), e.tr("cascades.sc_title"), sum.SHA256, sum.Subject, `action="/cascades/servercert/remove"`, `action="/cascades/servercert/upload"`, `name="check" value="1" checked`)
 		if strings.Contains(page.Body.String(), e.tr("cascades.check_without_cert")) {
 			t.Error("the warning is shown with a certificate pinned")
 		}
@@ -98,7 +98,7 @@ func TestCascadeServerCertPage(t *testing.T) {
 		e, b := listenerBrowser(t)
 		seedConn(t, e, func(l *rpcapi.CreateLink) { l.ServerCert = nil })
 		page := b.get(scURL(""))
-		wantBody(t, page, e.tr("cascades.check_without_cert"), e.tr("cascades.sc_none"))
+		wantBody(t, page, e.tr("cascades.check_without_cert"), e.tr("cascades.sc_none"), `href="/hub/certs?hub=DEFAULT"`)
 		if strings.Contains(page.Body.String(), `action="/cascades/servercert/remove"`) {
 			t.Error("there is nothing to remove")
 		}

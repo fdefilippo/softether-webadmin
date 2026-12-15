@@ -199,6 +199,8 @@ func cloneHubLists(h *FakeHub) {
 	cloneSessionLists(h)
 	cloneAccessLists(h)
 	cloneSNAT(h)
+	h.cas = cloneCAs(h.cas)
+	h.crls = cloneCRLs(h.crls)
 }
 
 // userCall answers the methods of the users and the groups, in the order

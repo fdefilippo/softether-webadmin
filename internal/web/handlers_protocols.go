@@ -121,6 +121,15 @@ func (d protocolsData) HubOptions() []hubOption {
 	return opts
 }
 
+// DefaultHubValue is the default Hub the search field shows: as sent when the
+// card is shown again after a field error, the value just read otherwise.
+func (d protocolsData) DefaultHubValue() string {
+	if v, ok := d.Input["default_hub"]; ok {
+		return v
+	}
+	return d.IPsec.L2TP_DefaultHub
+}
+
 // canonicalPorts is the form of a UDP port list shown in, and compared
 // against, the "ports" field: sorted, joined by "," with no spaces.
 func canonicalPorts(p []uint32) string {

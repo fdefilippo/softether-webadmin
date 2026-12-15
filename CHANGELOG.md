@@ -3,6 +3,87 @@
 Notable changes of each release. The section of a version is copied into its GitHub release,
 so every tag `vX.Y.Z` needs a `## [X.Y.Z]` section here before it is pushed.
 
+## [0.1.8] - 2026-12-15
+
+### Added
+
+- **Search field for a choice among many names.** Where a form chooses a user, a group or a Virtual
+  Hub (New client of WireGuard and its import, Members of a group, the group of a user, the group
+  filter of the users, the Hub of a Local Bridge, a Cascade Connection, EtherIP, an interface of a
+  Virtual Layer 3 Switch, the default Hub of L2TP), up to 20 names stay a menu; with more, the menu
+  becomes a text field: after 3 characters it shows the names that hold them (up to 20, those that
+  begin with them first) and the arrows, Enter and Escape choose from the list. The search runs in
+  the panel on the lists SoftEther gives; a Virtual Hub Administrator searches only their own Hub.
+  Without JavaScript the field is plain text, checked by the server as the menu was.
+- **Trusted CAs of a Virtual Hub.** A new Certificates page in the Virtual Hub menu (for the server
+  administrator and the Virtual Hub Administrator) lists the CAs the Hub trusts, with subject,
+  issuer and expiry, and shows each one with its serial number, validity and SHA-256 and SHA-1
+  fingerprints, and a PEM download. **Add** takes a PEM file (a chain, or several certificates) or
+  a DER file; private keys in the file are ignored, never shown or logged; a certificate already in
+  the list is reported as already present, one that is not a CA is added with a warning (it is
+  trusted only for itself), and one that the Hub did not take (the limit is 4096) is reported as not
+  added. **Delete** asks for confirmation and checks the fingerprint shown: if the list changed in
+  the meantime nothing is deleted. With the Admin Option `no_change_cert_list` the Virtual Hub
+  Administrator sees the list but cannot add or delete. The Signed Certificate user and the
+  server-certificate check of a Cascade Connection now link to the page instead of pointing to
+  another tool.
+- **Revoked certificate list of a Virtual Hub.** A second tab, Revoked certificates, on the
+  Certificates page (for the server administrator and the Virtual Hub Administrator) lists the
+  entries of the Hub's list as the server describes them. An entry has up to nine optional fields
+  (CN, O, OU, C, ST, L, serial number, MD5 and SHA-1); a certificate that matches every field of an
+  entry is refused when a user signs in with a certificate. **Add** and **Edit** take the fields as
+  Server Manager does, with a box for each, and check them before writing (a checked field cannot
+  be empty, hexadecimal values must be whole bytes, MD5 is 16 bytes and SHA-1 20). **Load from
+  certificate** fills the fields from the first certificate of a PEM or DER file and writes
+  nothing; private keys in the file are ignored, never shown or logged. An entry with no field
+  refuses every certificate, so it is saved only after a confirmation. **Delete** asks for
+  confirmation. SoftEther knows an entry by a key that is the same for all entries without a serial
+  number (Server Manager has the same limit and acts on the first of them), so only the first row
+  of a key has Edit and Delete, with a note for the others. Every write checks that the key still
+  has the entry shown, and its outcome is read by counting the rows of the list equal to the entry
+  before and after, so that a list at its limit of 4096 entries (where the server adds nothing and
+  reports no error) is told as not added. With the Admin Option `no_change_crl_list` the Virtual Hub
+  Administrator sees the list but cannot add, edit or delete. Each write leaves an audit event
+  (`crl_added`, `crl_changed`, `crl_deleted`). The User Certificate and Signed Certificate user
+  pages link to the tab.
+- **RADIUS server of a Virtual Hub.** A fifth tab, RADIUS server, in the Properties of a Hub (for
+  the server administrator and the Virtual Hub Administrator) sets the server the Hub asks to check
+  the users with RADIUS authentication, as the "Authentication Server Setting" window of Server
+  Manager does: a box to use it, the host (one or more names separated by `,` or `;`, kept as
+  typed), the port (1812 is proposed), the shared secret with its confirmation, and the interval of
+  the retries (1000 to 15000 ms). The fields are checked before writing, with the limits of the
+  server. The secret is write-only: it is never shown, logged or audited; with its fields left
+  empty the current secret is sent again, and an empty secret needs an explicit "Empty secret" box.
+  Removing the server asks for confirmation, because it stops the RADIUS users at once. After a save
+  the settings are read back, and the page says when the server did not apply them or when they
+  could not be verified. An uncertain outcome is never repeated and reports the host and port the
+  Hub has now. No Admin Option guards the setting, so the Virtual Hub Administrator reads and
+  writes it too. On a Cluster Member the tab shows the same page as the rest of the Hub section,
+  because the server refuses the Hub first (error 46); an installation with the enterprise functions
+  limited (error 147) gets a page that says so. Each write leaves an audit event (`hub_radius_set`,
+  with the host and port, or `off`, never the secret). The RADIUS user pages link to the tab
+  instead of pointing to another tool.
+- **Log settings of a Virtual Hub.** A sixth tab, Log, in the Properties of a Hub (for the server
+  administrator and the Virtual Hub Administrator) sets what the Hub saves in its security log and
+  its packet log, as the "Log Save Settings" window of Server Manager does: a box and a rotation
+  cycle (none, second, minute, hour, day, month) for each log, and for each of the 8 packet types
+  (TCP connection, TCP packet, DHCP, UDP, ICMP, IP, ARP, Ethernet) whether to save nothing, the
+  header only, or headers and payloads. A new Hub has both logs on, daily rotation, and only the
+  headers of TCP connections and DHCP packets. The fields of a log that is switched off stay
+  editable and are saved anyway, as in Server Manager. The tab shows Server Manager's warning about
+  the load of the packet log, and a note that "headers and payloads" saves the whole content of the
+  packets, passwords sent in clear included. A value the server sends outside the expected ones is
+  shown as such, and a save asks to choose one: nothing is changed silently. With the Admin Option
+  `no_change_log_config` the Virtual Hub Administrator sees the settings read-only, with the reason,
+  and a save is refused; with `no_change_log_switch_type` the rotation menus are read-only and the
+  panel sends the current cycles, because the server would otherwise apply the cycles sent to the
+  open log files while keeping the old ones in its configuration. After a save the settings are read
+  back, and the page says when the server did not apply them or when they could not be verified; an
+  uncertain outcome is never repeated and reports the settings the Hub has now. On a Cluster Member
+  the tab shows the same page as the rest of the Hub section. Each write leaves an audit event
+  (`hub_log_set`, with each log on or off and its cycle, like `sec=on/day pkt=off/day`). The list
+  and the download of the log files are still to come.
+
 ## [0.1.7] - 2026-12-11
 
 ### Added

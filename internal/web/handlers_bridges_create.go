@@ -77,6 +77,10 @@ func (d bridgesData) HubSelected(hub string) bool {
 	return len(d.Hubs) > 0 && d.Hubs[0] == hub
 }
 
+// HubValue is the Hub the creation form shows in its search field: as sent,
+// the first one otherwise.
+func (d bridgesData) HubValue() string { return inputOrFirst(d.Input, "hub", d.Hubs) }
+
 // DeviceSelected reports whether the adapter is the one the menu of the
 // creation form shows; the first one is the default.
 func (d bridgesData) DeviceSelected(dev string) bool {

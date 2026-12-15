@@ -142,6 +142,9 @@ type ConfirmData struct {
 	// Notes are listed under the body: what else the action leaves behind or
 	// changes. Their text is already translated and is escaped on output.
 	Notes []ConfirmNote
+	// Multipart makes the confirmation post its fields as multipart/form-data,
+	// for an action whose route reads that and nothing else (pemMultipart).
+	Multipart bool
 	// SubmitKey labels the confirm button when the action is more than the
 	// question says (stop, apply and restart); empty means confirm.submit.
 	SubmitKey string

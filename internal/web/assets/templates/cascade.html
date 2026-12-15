@@ -52,9 +52,9 @@
 </form>
 </section>
 {{else if .TabCurrent "/cascades/servercert"}}
-{{if and $v.CheckServerCert (not $v.ServerCert)}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.T "cascades.check_without_cert"}}</p></div></div>{{end}}
+{{if and $v.CheckServerCert (not $v.ServerCert)}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.T "cascades.check_without_cert"}} <a href="/hub/certs?hub={{$v.Hub}}">{{.T "cascades.sc_certs_link"}}</a></p></div></div>{{end}}
 <section class="card">
-<div class="card-head"><div><h2>{{.T "cascades.sc_title"}}</h2><p>{{.T "cascades.sc_help"}}</p></div></div>
+<div class="card-head"><div><h2>{{.T "cascades.sc_title"}}</h2><p>{{.T "cascades.sc_help"}} <a href="/hub/certs?hub={{$v.Hub}}">{{.T "cascades.sc_certs_link"}}</a></p></div></div>
 <form method="post" action="/cascades/servercert">
 <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="hub" value="{{$v.Hub}}"><input type="hidden" name="name" value="{{$v.Name}}">
 <div class="card-body"><div class="toggle-row"><div><label for="check"><strong>{{.T "cascades.sc_check"}}</strong></label></div><input class="switch" type="checkbox" role="switch" id="check" name="check" value="1"{{if eq (index $d.Input "check") "1"}} checked{{end}}></div></div>

@@ -706,6 +706,10 @@ func TestHubNavUsersGroups(t *testing.T) {
 		{"/hub/group/members", "/hub/users", ""},
 		{"/hub/user/auth", "/hub/groups", ""},
 		{"/hub/status", "/hub/users", ""},
+		{"/hub/certs", "/hub/certs", "page"},
+		{"/hub/certs/ca", "/hub/certs", "true"},
+		{"/hub/certs/ca.pem", "/hub/certs", "true"},
+		{"/hub/certs/crl", "/hub/certs", "true"},
 	} {
 		v := View{Session: server, Path: tc.path, Hub: "HQ"}
 		if got := v.NavCurrent(hubG, tc.item); got != tc.want {
@@ -716,7 +720,7 @@ func TestHubNavUsersGroups(t *testing.T) {
 	for _, it := range hubNavItems {
 		items = append(items, it.Path+" "+it.Key+" "+it.Icon)
 	}
-	want := "/hub/status nav.hub_status info,/hub/properties nav.hub_properties sliders,/hub/users nav.hub_users user,/hub/groups nav.hub_groups users,/hub/sessions nav.hub_sessions activity,/hub/access nav.hub_access shield,/hub/securenat nav.hub_securenat nat,/cascades nav.cascades link"
+	want := "/hub/status nav.hub_status info,/hub/properties nav.hub_properties sliders,/hub/users nav.hub_users user,/hub/groups nav.hub_groups users,/hub/sessions nav.hub_sessions activity,/hub/access nav.hub_access shield,/hub/certs nav.hub_certs cert,/hub/securenat nav.hub_securenat nat,/cascades nav.cascades link"
 	if got := strings.Join(items, ","); got != want {
 		t.Errorf("hubNavItems = %s", got)
 	}

@@ -26,7 +26,7 @@
 <input type="hidden" name="action" value="add">
 <fieldset{{if $d.MembersReadOnly}} disabled{{end}}>
 <div class="card-body"><div class="form">
-{{if $d.Others}}<div class="field"><label for="member">{{.T "hubgroup.add_user"}}</label><select class="input" id="member" name="member" required aria-describedby="member-h"><option value="">{{.T "hubgroup.add_choose"}}</option>{{range $d.Others}}<option value="{{.Name}}">{{.Name}}{{with .GroupName}} ({{$.T "hubgroup.add_in_group"}} {{.}}){{end}}</option>{{end}}</select><span class="hint" id="member-h">{{.T "hubgroup.add_hint"}}</span></div>{{else}}<p class="muted">{{.T "hubgroup.add_none"}}</p>{{end}}
+{{if $d.Others}}<div class="field"><label for="member">{{.T "hubgroup.add_user"}}</label>{{if pickSearch (len $d.Others)}}{{template "pick" (pick $ "member" "" (pickMembersURL $d.Hub $d.Group.Name) "empty" (.T "hubgroup.add_choose") "hint" "member-h" "required" true)}}{{else}}<select class="input" id="member" name="member" required aria-describedby="member-h"><option value="">{{.T "hubgroup.add_choose"}}</option>{{range $d.Others}}<option value="{{.Name}}">{{.Name}}{{with .GroupName}} ({{$.T "hubgroup.add_in_group"}} {{.}}){{end}}</option>{{end}}</select>{{end}}<span class="hint" id="member-h">{{.T "hubgroup.add_hint"}}</span></div>{{else}}<p class="muted">{{.T "hubgroup.add_none"}}</p>{{end}}
 </div></div>
 </fieldset>
 <div class="card-foot"><button class="btn primary"{{if or $d.MembersReadOnly (not $d.Others)}} disabled{{if $d.MembersReadOnly}} aria-describedby="group-block"{{end}}{{end}}>{{icon "plus"}}{{.T "hubgroup.add"}}</button></div>

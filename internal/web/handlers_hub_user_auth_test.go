@@ -377,6 +377,56 @@ func TestHubUserAuthOtherFieldsKept(t *testing.T) {
 	}
 }
 
+// The Signed Certificate note points to the trusted CAs of the Hub, not to
+// another tool.
+func TestHubUserAuthRootCertLink(t *testing.T) {
+	e, server, _ := richEnv(t)
+	for _, path := range []string{"/hub/user/auth?hub=HQ&user=rich", "/hub/users/new?hub=HQ"} {
+		r := server.get(path)
+		wantBody(t, r, `href="/hub/certs?hub=HQ"`, e.tr("hubuser.note_rootcert"), e.tr("hubuser.note_rootcert_link"))
+	}
+	if strings.Contains(e.tr("hubuser.note_rootcert"), "VPN Server Manager") {
+		t.Error("the note names VPN Server Manager")
+	}
+}
+
+// The User Certificate and Signed Certificate notes say that the revoked
+// certificates of the Hub can refuse the sign-in, with a link to that tab.
+func TestHubUserAuthCRLLink(t *testing.T) {
+	e, server, _ := richEnv(t)
+	for _, path := range []string{"/hub/user/auth?hub=HQ&user=rich", "/hub/users/new?hub=HQ"} {
+		r := server.get(path)
+		wantBody(t, r, `href="/hub/certs/crl?hub=HQ"`, e.tr("hubuser.note_crl"), e.tr("hubuser.note_crl_link"))
+		// One note in the User Certificate fields and one in the Signed Certificate fields.
+		if n := strings.Count(r.Body.String(), `href="/hub/certs/crl?hub=HQ"`); n != 2 {
+			t.Errorf("%s: %d links to the revoked certificates, want 2", path, n)
+		}
+	}
+}
+
+// The RADIUS note says that the type works only with a RADIUS server of the
+// Hub, with a link to that tab, and no longer says the panel cannot set it.
+func TestHubUserAuthRadiusLink(t *testing.T) {
+	e, server, _ := richEnv(t)
+	for _, path := range []string{"/hub/user/auth?hub=HQ&user=rich", "/hub/users/new?hub=HQ"} {
+		r := server.get(path)
+		wantBody(t, r, `href="/hub/properties/radius?hub=HQ"`, e.tr("hubuser.note_radius"), e.tr("hubuser.note_radius_link"))
+		if n := strings.Count(r.Body.String(), `href="/hub/properties/radius?hub=HQ"`); n != 1 {
+			t.Errorf("%s: %d links to the RADIUS server, want 1", path, n)
+		}
+	}
+	for _, lang := range []string{"it", "en"} {
+		for _, key := range []string{"hubuser.note_radius", "hubuser.note_radius_link"} {
+			text := e.trLang(lang, key)
+			for _, old := range []string{"non lo imposta ancora", "does not set it yet", "VPN Server Manager"} {
+				if strings.Contains(text, old) {
+					t.Errorf("%s (%s) still says %q", key, lang, old)
+				}
+			}
+		}
+	}
+}
+
 func TestHubUserAuthPage(t *testing.T) {
 	e, server, _ := richEnv(t)
 	r := server.get("/hub/user/auth?hub=HQ&user=RICH")
