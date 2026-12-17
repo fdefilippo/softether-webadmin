@@ -22,10 +22,10 @@ jobs:
         run: go generate ./... && git diff --exit-code
       - name: Vet (integration tests)
         run: go vet -tags integration ./...
-      # Go stops a package at 10 minutes by default; internal/web takes about 9
-      # with -race.
+      # Go stops a package at 10 minutes by default; internal/web takes about 17
+      # with -race (1000 s on a developer machine, 0.9.0).
       - name: Unit tests
-        run: go test -race -timeout 14m ./...
+        run: go test -race -timeout 30m ./...
       - name: Release notes in CHANGELOG.md
         if: startsWith(github.ref, 'refs/tags/v')
         run: .github/release-notes.sh "${GITHUB_REF_NAME#v}"
