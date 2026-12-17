@@ -17,17 +17,22 @@ Today the panel covers:
 
 - **Server**: overview, TCP listeners and UDP ports, SSL certificate (upload, self-signed,
   download), encryption algorithm, protocols: OpenVPN (options and the configuration for the
-  clients), MS-SSTP, L2TP/IPsec, EtherIP/L2TPv3 and WireGuard.
+  clients), MS-SSTP, L2TP/IPsec, EtherIP/L2TPv3 and WireGuard; the log files of the server and of
+  every Virtual Hub (list, search, download) and sending the logs to a syslog server; backup and
+  restore of the server configuration: download with a fingerprint, and a restore from a file in two
+  steps (the file is checked and its effects shown, the current configuration must be downloaded
+  first, the server restarts and the result is verified).
 - **WireGuard**: the server's public key, pre-shared key and public address; for each Virtual Hub
   the network of its clients and the list of their keys. **New client** makes the key pair,
   gives the client a free address of the pool and shows its configuration file and QR
   code once; a key made elsewhere can be imported. The panel warns when the Hub has no way out
   of the VPN (no Local Bridge, Cascade Connection, Layer 3 Switch or SecureNAT).
 - **Virtual Hubs**: create, put online or offline, delete; for each Hub its status, properties
-  (general settings, Admin Options, Extended Options, message to the clients, RADIUS server, log settings),
-  users, groups, Security Policies, sessions with the MAC and IP tables, Access List, Source IP
-  Address Limit List, trusted CAs (list, view, download, add from a PEM or DER file, delete), revoked
-  certificates (list, add, edit, delete, load the fields from a certificate) and SecureNAT
+  (general settings, Admin Options, Extended Options, message to the clients, RADIUS server, log
+  settings), its log files (list, search, download), users, groups, Security Policies, sessions with
+  the MAC and IP tables, Access List, Source IP Address Limit List, trusted CAs (list, view,
+  download, add from a PEM or DER file, delete), revoked certificates (list, add, edit, delete,
+  load the fields from a certificate) and SecureNAT
   (Virtual NAT, Virtual DHCP Server, NAT and DHCP tables).
 - **Users and groups**: the six authentication types (anonymous, password, user certificate,
   signed certificate, RADIUS, NT domain), expiry, group membership, statistics.
@@ -35,7 +40,7 @@ Today the panel covers:
 - **Virtual Hub Administrator** role: sign in with a Hub's password and manage only that Hub,
   within the limits its Admin Options set.
 
-Still to come: the log files (list and download), then clustering, DDNS and configuration backup.
+Still to come: the keep-alive of the Internet connection, clustering, DDNS, encrypting the backup file and scheduled backups.
 
 SoftEther VPN Developer Edition 5.x is the edition the panel is built and tested against.
 With the Stable Edition 4.x everything works except what that edition lacks (WireGuard, the

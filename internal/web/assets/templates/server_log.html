@@ -1,0 +1,13 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+<div class="page-head"><div>
+  <p class="breadcrumb">{{.T "nav.group.server"}} / {{.T "nav.log"}}</p>
+  <h1>{{.T "nav.log"}}</h1>
+  <p>{{.T "logfiles.intro"}}</p>
+</div></div>
+<div class="stack">
+{{template "tabs" .}}
+{{template "logfiles" .}}
+</div>
+{{end}}

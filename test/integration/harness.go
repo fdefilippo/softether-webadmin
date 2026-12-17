@@ -167,6 +167,16 @@ func StartStableVPNServer(t *testing.T) (apiURL string, stop func()) {
 	return srv.APIURL, stop
 }
 
+// StartStableVPNServerNamed is StartVPNServerNamed with SoftEther VPN Stable
+// Edition (stableVPNServerImage), whatever $VPNSERVER_IMAGE says.
+func StartStableVPNServerNamed(t *testing.T, args ...string) (VPNServer, func()) {
+	t.Helper()
+	name := uniqueName(t)
+	srv, stop := startImage(t, engine(t), stableVPNServerImage, append([]string{"--name", name}, args...)...)
+	srv.Name = name
+	return srv, stop
+}
+
 // StartVPNServerArgs is StartVPNServer with extra arguments of "run", for a
 // test that needs permissions the default container lacks (the Local Bridge:
 // --cap-add NET_RAW --cap-add NET_ADMIN --device /dev/net/tun; one capability per

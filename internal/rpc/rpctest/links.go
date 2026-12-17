@@ -166,7 +166,7 @@ func (f *FakeServer) linkCall(req request) (any, *linkErr) {
 		}
 		items := []rpcapi.EnumLinkItem{}
 		for _, l := range f.links {
-			if !strings.EqualFold(l.Hub, f.hubs[hi].Name) {
+			if !asciiEq(l.Hub, f.hubs[hi].Name) {
 				continue
 			}
 			item := rpcapi.EnumLinkItem{AccountName: l.Config.AccountName, Online: l.Online, Hostname: l.Config.Hostname, TargetHubName: l.Config.HubName}
@@ -316,7 +316,7 @@ func (f *FakeServer) linkHub(name string) (int, *linkErr) {
 func (f *FakeServer) linkIndex(hub, name string) int {
 	name = linkName(name)
 	return slices.IndexFunc(f.links, func(l FakeLink) bool {
-		return strings.EqualFold(l.Hub, hub) && linkNameEqual(l.Config.AccountName, name)
+		return asciiEq(l.Hub, hub) && linkNameEqual(l.Config.AccountName, name)
 	})
 }
 

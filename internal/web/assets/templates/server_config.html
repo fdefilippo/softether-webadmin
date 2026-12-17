@@ -1,0 +1,69 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  <p class="breadcrumb">{{.T "nav.group.server"}} / {{.T "nav.config"}}</p>
+  <h1>{{.T "config.title"}}</h1>
+  <p>{{.T "config.intro"}}</p>
+</div></div>
+<div class="stack">
+{{with $d.Result}}<div class="alert {{.Alert}}" role="{{if eq .Alert "ok"}}status{{else}}alert{{end}}" id="config-result">{{if eq .Alert "ok"}}{{icon "check"}}{{else if eq .Alert "warn"}}{{icon "warn"}}{{else}}{{icon "x"}}{{end}}<div>
+<p><strong>{{$.T "config.result_title"}}</strong></p>
+<p>{{$.T .Key}}</p>{{with .Detail}}<p>{{.}}</p>{{end}}
+{{with .HubsMissing}}<p>{{$.T "config.diff_hubs_missing"}} {{range $i, $h := .}}{{if $i}}, {{end}}<bdi>{{$h}}</bdi>{{end}}</p>{{end}}
+{{with .HubsExtra}}<p>{{$.T "config.diff_hubs_extra"}} {{range $i, $h := .}}{{if $i}}, {{end}}<bdi>{{$h}}</bdi>{{end}}</p>{{end}}
+{{with .CertPresented}}<p>{{$.T "config.diff_cert" .}}</p>{{end}}
+{{with .CheckKey}}<p>{{$.T .}}</p>{{end}}{{if .Closed}}<p>{{$.T "config.sessions_closed" .Closed}}</p>{{end}}
+</div></div>{{end}}
+{{if not $d.Pending}}{{with $d.ApplyAlert}}<div class="alert danger" role="alert">{{icon "x"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
+<section class="card">
+<div class="card-head"><div><h2>{{.T "config.download_title"}}</h2><p>{{.T "config.download_help"}}</p></div></div>
+<div class="card-foot"><a class="btn primary" href="/server/config/download">{{icon "download"}}{{.T "config.download"}}</a></div>
+</section>
+{{with $d.Pending}}
+<section class="card" aria-labelledby="pending-title">
+<div class="card-head"><div><h2 id="pending-title">{{$.T "config.pending_title"}}</h2><p>{{$.T "config.pending_help"}}</p></div></div>
+<div class="card-body"><dl class="kv">
+<dt>{{$.T "config.file_name"}}</dt><dd><bdi>{{.Name}}</bdi> ({{.SizeText}})</dd>
+<dt>{{$.T "config.integrity"}}</dt><dd>{{if .Unverified}}<span class="pill warn">{{$.T .IntegrityKey}}</span>{{else}}<span class="pill ok">{{$.T .IntegrityKey}}</span>{{end}}</dd>
+</dl>
+<h3>{{$.T "config.changes"}}</h3>
+<dl class="kv">
+<dt>{{$.T "config.hubs"}}</dt><dd>{{range $i, $h := .File.Hubs}}{{if $i}}, {{end}}<bdi>{{$h}}</bdi>{{else}}{{$.T "config.hubs_none"}}{{end}}
+{{if or .Diff.HubsAdded .Diff.HubsRemoved}}{{with .Diff.HubsAdded}}<br><span>{{$.T "config.hubs_added"}} {{range $i, $h := .}}{{if $i}}, {{end}}<bdi>{{$h}}</bdi>{{end}}</span>{{end}}{{with .Diff.HubsRemoved}}<br><span>{{$.T "config.hubs_removed"}} {{range $i, $h := .}}{{if $i}}, {{end}}<bdi>{{$h}}</bdi>{{end}}</span>{{end}}{{else}}({{$.T "config.hubs_same"}}){{end}}</dd>
+<dt>{{$.T "config.ports"}}</dt><dd>{{range $i, $l := .Ports}}{{if $i}}, {{end}}{{$l.Port}}{{if not $l.Enabled}} ({{$.T "config.port_off"}}){{end}}{{else}}{{$.T "config.ports_none"}}{{end}} ({{if .Diff.ListenersChanged}}{{$.T "config.ports_changed"}}{{else}}{{$.T "config.ports_same"}}{{end}})</dd>
+<dt>{{$.T "config.password"}}</dt><dd>{{if .Diff.PasswordChanged}}{{$.T "config.password_changed"}}{{else}}{{$.T "config.password_same"}}{{end}}</dd>
+<dt>{{$.T "config.cert"}}</dt><dd>{{if .Diff.CertChanged}}{{$.T "config.cert_changed"}} <code class="fp">{{.CertSHA256}}</code>{{else}}{{$.T "config.cert_same"}}{{end}}</dd>
+<dt>{{$.T "config.role"}}</dt><dd>{{$.ConfigServerType .File.ServerType}} ({{if .Diff.ServerTypeChanged}}{{$.T "config.role_changed"}}{{else}}{{$.T "config.role_same"}}{{end}})</dd>
+</dl>
+<h3>{{$.T "config.step_backup"}}</h3>
+<p>{{$.T "config.step_backup_help"}}</p>
+<div class="actions"><a class="btn" href="/server/config/download">{{icon "download"}}{{$.T "config.download"}}</a>{{if .BackupDone}}<span class="pill ok">{{$.T "config.backup_done" .BackupTime}}</span>{{else}}<span class="pill off">{{$.T "config.backup_none"}}</span>{{end}}</div>
+<h3>{{$.T "config.step_confirm"}}</h3>
+{{with $d.ApplyAlert}}<div class="alert danger" role="alert" id="apply-e">{{icon "x"}}<div><p>{{.}}</p></div></div>{{end}}
+<form class="form" method="post" action="/server/config/restore/apply">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<input type="hidden" name="sum" value="{{.Sum}}">
+<div class="field"><label class="check"><input type="checkbox" name="restart" value="1" required{{with index $d.ApplyErrors "restart"}} aria-invalid="true" aria-describedby="restart-e" autofocus{{end}}> {{$.T "config.restart_ack"}}</label>{{with index $d.ApplyErrors "restart"}}<span class="err" id="restart-e">{{.}}</span>{{end}}</div>
+{{if .Unverified}}<div class="field"><label class="check"><input type="checkbox" name="unverified" value="1" required{{with index $d.ApplyErrors "unverified"}} aria-invalid="true" aria-describedby="unverified-e"{{if not (index $d.ApplyErrors "restart")}} autofocus{{end}}{{end}}> {{$.T "config.unverified_ack"}}</label>{{with index $d.ApplyErrors "unverified"}}<span class="err" id="unverified-e">{{.}}</span>{{end}}</div>{{end}}
+<div><button class="btn danger" type="submit">{{$.T "config.apply"}}</button></div>
+</form>
+<form method="post" action="/server/config/restore/cancel">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<div><button class="btn" type="submit">{{$.T "config.cancel"}}</button></div>
+</form>
+</div>
+</section>
+{{end}}
+<section class="card">
+<div class="card-head"><div><h2>{{.T "config.restore_title"}}</h2><p>{{.T "config.restore_help"}}</p></div></div>
+<div class="card-body"><form class="form" method="post" action="/server/config/restore" enctype="multipart/form-data">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+{{with $d.RefusedKeys}}<div class="alert danger" role="alert" id="config-e">{{icon "x"}}<div><p>{{$.T "config.refused_lead"}}</p>{{range .}}<p>{{$.T .}}</p>{{end}}</div></div>{{end}}
+<div class="field"><label for="config">{{.T "config.file"}}</label><input class="input" id="config" type="file" name="config" accept=".config" required{{if $d.Refused}} aria-describedby="config-e config-h" autofocus{{else}} aria-describedby="config-h"{{end}}><span class="hint" id="config-h">{{.T "config.file_hint"}}</span></div>
+<div><button class="btn" type="submit">{{icon "upload"}}{{.T "config.upload"}}</button></div>
+</form></div>
+</section>
+</div>
+{{end}}

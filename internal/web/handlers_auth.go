@@ -32,6 +32,8 @@ func (s *Server) loginForm(w http.ResponseWriter, r *http.Request) {
 		d.Notice = "setup.already_configured"
 	case "cert.applied_relogin":
 		d.Notice = "cert.applied_relogin"
+	case "config.restored_relogin":
+		d.Notice = "config.restored_relogin"
 	case noticeSessionExpired:
 		d.Notice, d.NoticeWarn = "login.session_expired", true
 	}
@@ -188,6 +190,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	ev := audit.Event{Action: "logout", Role: roleServerAdmin, Result: "ok"}
 	if sess, ok := SessionFrom(r.Context()); ok {
 		s.d.Sessions.Destroy(sess.ID)
+		s.pending.Drop(sess.ID)
 		ev.Role, ev.Hub = roleOf(sess), sess.Hub
 	}
 	ClearSessionCookie(w)

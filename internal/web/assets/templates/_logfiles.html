@@ -1,0 +1,21 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{/* The table of the log files, with its search form, for the Log page of the
+     server and the Log Files page of a Hub: the data has the logList fields,
+     Hub, Action and ClearURL. */ -}}
+{{define "logfiles"}}{{$d := .Data}}
+{{if $d.Controller}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.T "logfiles.controller"}}</p></div></div>
+{{else if $d.Denied}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.T "logfiles.denied" $d.Option}}</p></div></div>
+{{else}}<section class="card users-list">
+<form class="toolbar" method="get" action="{{$d.Action}}" role="search">
+{{with $d.Hub}}<input type="hidden" name="hub" value="{{.}}">
+{{end}}<label class="sr-only" for="q">{{.T "logfiles.search"}}</label><input class="input search" id="q" name="q" type="search" value="{{$d.Query}}" maxlength="255" placeholder="{{.T "logfiles.search_hint"}}" autocomplete="off">
+<button class="btn">{{.T "logfiles.search_btn"}}</button>{{if $d.Query}}<a class="btn link" href="{{$d.ClearURL}}">{{.T "logfiles.clear"}}</a>{{end}}
+<span class="muted" role="status">{{if $d.Query}}{{.T "logfiles.count" (len $d.Files) $d.Total}}{{else}}{{.T "logfiles.count_all" $d.Total}}{{end}}</span>
+</form>
+{{if $d.Files}}<div class="card-body flush"><div class="table-wrap"><table class="data"><caption class="sr-only">{{.T "logfiles.title"}}</caption><thead><tr><th scope="col">{{.T "logfiles.col_name"}}</th><th scope="col" class="num">{{.T "logfiles.col_size"}}</th><th scope="col">{{.T "logfiles.col_updated"}}</th><th scope="col" class="act-end"><span class="sr-only">{{.T "logfiles.download"}}</span></th></tr></thead><tbody>
+{{range $d.Files}}<tr><td><bdi class="mono">{{.Path}}</bdi></td><td class="num nowrap">{{if .TooBig}}{{$.T "logfiles.size_too_big"}}{{else}}{{.SizeText}}{{end}}</td><td class="nowrap">{{if .Updated.IsZero}}&ndash;{{else}}{{.Updated.UTC.Format "2006-01-02 15:04:05"}} UTC{{end}}</td><td class="act act-end">{{if .TooBig}}<span class="muted">{{$.T "logfiles.too_big"}}</span>{{else}}<a class="btn link sm" href="{{.Href}}">{{$.T "logfiles.download"}}</a>{{end}}</td></tr>
+{{end}}</tbody></table></div></div>
+{{else}}<div class="card-body"><p>{{if $d.Total}}{{.T "logfiles.no_match"}}{{else}}{{.T "logfiles.empty"}}{{end}}</p></div>
+{{end}}</section>
+{{end}}{{end}}

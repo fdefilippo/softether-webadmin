@@ -5,3 +5,7 @@
 # compare files byte by byte (the SoftEther .cs sources pinned by sha256, the
 # generated zz_generated.go, templates, icons).
 * text=auto eol=lf
+
+# SoftEther configuration fixtures stay byte for byte as GetConfig returns them
+# (BOM, CRLF): the tests read them and the LF variants are built in the tests.
+internal/softcfg/testdata/*.config -text

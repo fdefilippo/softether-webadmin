@@ -1,0 +1,26 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  <p class="breadcrumb">{{.T "nav.group.server"}} / {{.T "nav.log"}}</p>
+  <h1>{{.T "nav.log"}}</h1>
+</div></div>
+<div class="stack">
+{{template "tabs" .}}
+{{with $d.Notice}}{{if $d.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
+<section class="card">
+{{if $d.Supported}}<form method="post" action="/server/log/syslog">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<div class="card-body"><div class="form">
+<p>{{.T "syslog.intro"}}</p>
+<div class="field"><label for="type">{{.T "syslog.type_label"}}</label><select class="input" id="type" name="type"{{with index $d.Errors "type"}} aria-invalid="true" aria-describedby="type-e" autofocus{{end}}>{{if not $d.TypeKnown}}<option value="" selected>{{with index $d.Input "type"}}{{$.T "syslog.unknown" .}}{{end}}</option>{{end}}{{range $i := $d.Types}}<option value="{{$i}}"{{if $d.TypeSelected $i}} selected{{end}}>{{$.T (printf "syslog.type_%d" $i)}}</option>{{end}}</select>{{with index $d.Errors "type"}}<span class="err" id="type-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="host">{{.T "syslog.host"}}</label><input class="input" id="host" name="host" type="text" maxlength="255" autocomplete="off" spellcheck="false" value="{{index $d.Input "host"}}"{{with index $d.Errors "host"}} aria-invalid="true" aria-describedby="host-h host-e" autofocus{{else}} aria-describedby="host-h"{{end}}><span class="hint" id="host-h">{{$.T "syslog.resolve_note"}}</span>{{with index $d.Errors "host"}}<span class="err" id="host-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="port">{{.T "syslog.port"}}</label><input class="input" id="port" name="port" type="text" inputmode="numeric" autocomplete="off" value="{{index $d.Input "port"}}"{{with index $d.Errors "port"}} aria-invalid="true" aria-describedby="port-e" autofocus{{end}}>{{with index $d.Errors "port"}}<span class="err" id="port-e">{{.}}</span>{{end}}</div>
+</div></div>
+<div class="card-foot"><button class="btn primary">{{icon "check"}}{{.T "syslog.save"}}</button></div>
+</form>
+{{else}}<div class="card-body"><p class="muted">{{.T "syslog.unsupported"}}</p></div>
+{{end}}</section>
+</div>
+{{end}}

@@ -147,6 +147,31 @@ func (st *SessionStore) DestroyIfPassword(id, password string) bool {
 	return true
 }
 
+// DestroyOthers removes every session but keep, and returns how many it
+// removed: after a restore of the configuration the Virtual Hubs and the
+// passwords the other sessions hold may be gone.
+func (st *SessionStore) DestroyOthers(keep string) int {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	n := 0
+	for id := range st.sessions {
+		if id != keep {
+			delete(st.sessions, id)
+			n++
+		}
+	}
+	return n
+}
+
+// Live tells whether the session is there and not expired, without
+// refreshing its LastSeen as Get does.
+func (st *SessionStore) Live(id string) bool {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	s, ok := st.sessions[id]
+	return ok && !st.expired(s, st.now())
+}
+
 // Destroy removes the session, if present.
 func (st *SessionStore) Destroy(id string) {
 	st.mu.Lock()

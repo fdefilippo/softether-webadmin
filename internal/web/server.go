@@ -118,6 +118,11 @@ type Server struct {
 	wgReg *wireguard.Registry
 	// once are the one-time tokens of the forms that must not act twice.
 	once *onceTokens
+	// pending are the restores of a configuration awaiting confirmation,
+	// one per session (handlers_config_restore.go).
+	pending *pendingStore
+	// restart is the wait for the restart of the server after a restore.
+	restart restartTiming
 
 	routes []string // every pattern registered on the mux, in order (routeMux)
 }
@@ -166,6 +171,8 @@ func NewServer(d Deps) *Server {
 		pre:           newPreCSRF(d.Now),
 		wgReg:         wireguard.OpenRegistry(wgRegistryPath(d.Cfg.StateDir)),
 		once:          newOnceTokens(d.Now),
+		pending:       newPendingStore(d.Now),
+		restart:       restartTiming{wait: restartWait, poll: restartPoll},
 	}
 	// Read through s so that the path is the one configured now. A read
 	// error is logged when it first appears or changes, not on every page.
@@ -250,6 +257,8 @@ func NewServer(d Deps) *Server {
 	mux.Handle("GET /hub/properties/log", hubSection(s.hubLog))
 	mux.Handle("POST /hub/properties/log", hubSection(s.hubLogSave))
 	mux.Handle("GET /hub/pick", hubSection(s.hubPick))
+	mux.Handle("GET /hub/logfiles", hubSection(s.hubLogFiles))
+	mux.Handle("GET /hub/logfiles/download", hubSection(s.hubLogDownload))
 	mux.Handle("GET /hub/users", hubSection(s.hubUsers))
 	mux.Handle("GET /hub/users/new", hubSection(s.hubUserNew))
 	mux.Handle("POST /hub/users/new", hubSectionMultipart(s.userMultipart(), s.hubUserCreate))
@@ -314,6 +323,15 @@ func NewServer(d Deps) *Server {
 	mux.Handle("GET /server/cipher", admin(s.cipher))
 	mux.Handle("POST /server/cipher", admin(s.cipherSubmit))
 	mux.Handle("GET /server/protocols", admin(s.protocols))
+	mux.Handle("GET /server/log", admin(s.serverLog))
+	mux.Handle("GET /server/log/download", admin(s.serverLogDownload))
+	mux.Handle("GET /server/log/syslog", admin(s.syslogPage))
+	mux.Handle("POST /server/log/syslog", admin(s.syslogSave))
+	mux.Handle("GET /server/config", admin(s.configPage))
+	mux.Handle("GET /server/config/download", admin(s.configDownload))
+	mux.Handle("POST "+configRestorePath, adminMultipart(s.configMultipart, s.configRestoreUpload))
+	mux.Handle("POST "+configRestorePath+"/apply", admin(s.configRestoreApply))
+	mux.Handle("POST "+configRestorePath+"/cancel", admin(s.configRestoreCancel))
 	mux.Handle("POST /server/protocols/compat", admin(s.protocolsCompat))
 	mux.Handle("POST /server/protocols/ipsec", admin(s.protocolsIPsec))
 	mux.Handle("GET /server/protocols/etherip", admin(s.etherIP))
@@ -405,10 +423,16 @@ func (s *Server) preForm(page string, h http.Handler) http.Handler {
 // ServeHTTP implements http.Handler.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.handler.ServeHTTP(w, r) }
 
-// limitBody caps every request body at maxBodyBytes before any form parsing.
+// limitBody caps every request body at maxBodyBytes before any form parsing,
+// but the upload of a configuration to restore, which has its own limit
+// (configBodyLimit).
 func limitBody(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+		limit := int64(maxBodyBytes)
+		if r.Method == http.MethodPost && r.URL.Path == configRestorePath {
+			limit = configBodyLimit
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		next.ServeHTTP(w, r)
 	})
 }
@@ -723,7 +747,9 @@ func (s *Server) expireSession(w http.ResponseWriter, r *http.Request, sess *Ses
 	// is written after publishCurrent has released it.
 	gone := false
 	expire := func() {
-		gone = s.d.Sessions.DestroyIfPassword(sess.ID, sess.Cred.Password)
+		if gone = s.d.Sessions.DestroyIfPassword(sess.ID, sess.Cred.Password); gone {
+			s.pending.Drop(sess.ID)
+		}
 	}
 	published := false
 	var ce *rpcCallError
@@ -777,6 +803,7 @@ func (s *Server) readFailed(w http.ResponseWriter, r *http.Request, sess *Sessio
 func (s *Server) startSession(w http.ResponseWriter, r *http.Request, cred rpc.Credential, hub string) {
 	if c, err := r.Cookie(SessionCookie); err == nil {
 		s.d.Sessions.Destroy(c.Value)
+		s.pending.Drop(c.Value)
 	}
 	sess := s.d.Sessions.CreateWithHub(cred, hub, Negotiate(r))
 	SetSessionCookie(w, sess.ID)

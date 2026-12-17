@@ -507,6 +507,7 @@ func (s *Server) rotateCertificate(w http.ResponseWriter, r *http.Request, orig 
 					d.Summary, _ = certutil.Summarize(cert)
 				} else if errors.Is(testErr, rpc.ErrUnauthorized) {
 					s.d.Sessions.Destroy(sess.ID)
+					s.pending.Drop(sess.ID)
 					expired = true
 				}
 				// Only now that the new certificate is pinned can the Flush reach
@@ -534,7 +535,7 @@ func (s *Server) rotateCertificate(w http.ResponseWriter, r *http.Request, orig 
 		if refreshErr := s.d.Setup.Refresh(ctx, st); refreshErr != nil {
 			s.d.Audit.Slog().Error("setup token refresh failed", "err", refreshErr.Error())
 		}
-		s.d.Sessions.Sweep()
+		s.sweepSessions()
 		if st != softether.StatePasswordSet && d.Result == "cert.applied" {
 			d.Result = "cert.uncertain"
 			auditResult = "uncertain"

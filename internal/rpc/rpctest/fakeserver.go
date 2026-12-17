@@ -18,6 +18,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"github.com/fdefilippo/softether-webadmin/internal/rpcapi"
 	"io"
 	"log"
@@ -43,6 +44,8 @@ type FakeServer struct {
 	cert tls.Certificate
 	leaf *x509.Certificate
 	addr string // host:port, fixed at creation
+
+	startTime time.Time // GetServerStatus.StartTime: creation, then each restart by SetConfig
 
 	mu           sync.Mutex
 	listeners    map[uint32]bool
@@ -86,6 +89,12 @@ type FakeServer struct {
 	br         bridgeState // Local Bridges, adapters and caps, see bridges.go
 	l3         l3State     // Virtual Layer 3 Switches, see l3.go
 	serverType rpcapi.ServerType
+
+	logFiles   []FakeLogFile // see logfiles.go
+	logChanges []logChange
+	syslog     rpcapi.SyslogSetting
+
+	cfg configState // GetConfig and SetConfig, see config.go
 
 	lastAuthHub string                      // Hub of the latest authenticated request, "" for the server administrator
 	hubStatus   map[string]rpcapi.HubStatus // counters GetHubStatus reports, by Hub name in ASCII lower case
@@ -228,7 +237,7 @@ func initialProto(t testing.TB) map[string][]protoOpt {
 func New(t testing.TB) *FakeServer {
 	t.Helper()
 	cert, leaf := newCert(t)
-	f := &FakeServer{cert: cert, leaf: leaf, listeners: map[uint32]bool{443: true, 992: true, 1194: true, 5555: true}, cipher: "AES128-SHA", cipherList: "AES128-SHA;AES256-SHA;ECDHE-RSA-AES256-GCM-SHA384", holds: make(map[string]*hold)}
+	f := &FakeServer{startTime: time.Now().UTC(), cfg: configState{rev: 1, delay: defaultRestartDelay}, cert: cert, leaf: leaf, listeners: map[uint32]bool{443: true, 992: true, 1194: true, 5555: true}, cipher: "AES128-SHA", cipherList: "AES128-SHA;AES256-SHA;ECDHE-RSA-AES256-GCM-SHA384", holds: make(map[string]*hold)}
 	f.udpPorts = []uint32{443, 992, 1194, 5555}
 	f.proto = initialProto(t)
 	f.protoRaw = map[string]rpcapi.ProtoOptions{}
@@ -248,9 +257,18 @@ func New(t testing.TB) *FakeServer {
 
 func newCert(t testing.TB) (tls.Certificate, *x509.Certificate) {
 	t.Helper()
+	cert, leaf, err := genCert()
+	if err != nil {
+		t.Fatalf("rpctest: %v", err)
+	}
+	return cert, leaf
+}
+
+// genCert makes a self-signed certificate and its key.
+func genCert() (tls.Certificate, *x509.Certificate, error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
-		t.Fatalf("rpctest: key: %v", err)
+		return tls.Certificate{}, nil, fmt.Errorf("key: %w", err)
 	}
 	tmpl := &x509.Certificate{
 		SerialNumber: big.NewInt(1),
@@ -263,13 +281,13 @@ func newCert(t testing.TB) (tls.Certificate, *x509.Certificate) {
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
 	if err != nil {
-		t.Fatalf("rpctest: certificate: %v", err)
+		return tls.Certificate{}, nil, fmt.Errorf("certificate: %w", err)
 	}
 	leaf, err := x509.ParseCertificate(der)
 	if err != nil {
-		t.Fatalf("rpctest: parse certificate: %v", err)
+		return tls.Certificate{}, nil, fmt.Errorf("parse certificate: %w", err)
 	}
-	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key, Leaf: leaf}, leaf
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key, Leaf: leaf}, leaf, nil
 }
 
 // serve starts an http.Server on ln. f.mu must not be held.
@@ -286,6 +304,13 @@ func (f *FakeServer) serve(ln net.Listener) {
 		return &cert, nil
 	}, MinVersion: tls.VersionTLS12})
 	f.mu.Lock()
+	if f.cfg.halted || f.srv != nil {
+		// Stopped by the test, or already listening (Start and a restart
+		// at once): the check and the start are one step under f.mu.
+		f.mu.Unlock()
+		ln.Close()
+		return
+	}
 	f.srv = srv
 	f.mu.Unlock()
 	go srv.Serve(tlsLn)
@@ -296,6 +321,7 @@ func (f *FakeServer) Stop() {
 	f.mu.Lock()
 	srv := f.srv
 	f.srv = nil
+	f.cfg.halted = true // a restart under way does not reopen it
 	f.mu.Unlock()
 	if srv != nil {
 		srv.Close()
@@ -308,22 +334,39 @@ func (f *FakeServer) Stop() {
 func (f *FakeServer) Start() {
 	f.mu.Lock()
 	running := f.srv != nil
+	f.cfg.halted = false
 	f.mu.Unlock()
 	if running {
 		return
 	}
+	if err := f.listen(); err != nil {
+		panic("rpctest: " + err.Error())
+	}
+}
+
+// listen opens the address of the fake and serves on it, unless the fake is
+// stopped by the test or already listening, then or while it waits for the
+// port. f.mu must not be held.
+func (f *FakeServer) listen() error {
 	var ln net.Listener
 	var err error
 	for i := 0; i < 50; i++ { // the port may linger briefly after Close
+		f.mu.Lock()
+		done := f.cfg.halted || f.srv != nil
+		f.mu.Unlock()
+		if done {
+			return nil
+		}
 		if ln, err = net.Listen("tcp", f.addr); err == nil {
 			break
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
 	if err != nil {
-		panic("rpctest: cannot re-listen on " + f.addr + ": " + err.Error())
+		return fmt.Errorf("cannot re-listen on %s: %w", f.addr, err)
 	}
 	f.serve(ln)
+	return nil
 }
 
 // SetPassword sets the server administrator password; "" means empty, in
@@ -331,6 +374,7 @@ func (f *FakeServer) Start() {
 func (f *FakeServer) SetPassword(p string) {
 	f.mu.Lock()
 	f.password = p
+	f.cfg.adminHash = nil
 	f.mu.Unlock()
 }
 
@@ -731,8 +775,7 @@ func (f *FakeServer) dispatch(w http.ResponseWriter, req request) {
 	case "GetServerInfo":
 		out = rpcapi.ServerInfo{ServerProductName: "SoftEther VPN Server (Fake)", ServerVersionString: "Version 5.02 Build 5189 (English)", ServerBuildInfoString: "Compiled 2024/08/01 by fake", ServerHostName: "fake-vpnserver", OsProductName: "Linux (fake)"}
 	case "GetServerStatus":
-		now := rpcapi.Time{Time: time.Now().UTC()}
-		out = rpcapi.ServerStatus{NumHubTotal: 1, StartTime: now, CurrentTime: now}
+		out = rpcapi.ServerStatus{NumHubTotal: 1, StartTime: rpcapi.Time{Time: f.startTime}, CurrentTime: rpcapi.Time{Time: time.Now().UTC()}}
 	case "SetServerPassword":
 		var p rpcapi.SetPassword
 		if json.Unmarshal(req.Params, &p) != nil {
@@ -740,6 +783,7 @@ func (f *FakeServer) dispatch(w http.ResponseWriter, req request) {
 			return
 		}
 		f.password = p.PlainTextPassword
+		f.cfg.adminHash = nil
 		out = p
 	case "EnumListener":
 		list := rpcapi.ListenerList{ListenerList: []rpcapi.ListenerListItem{}}
@@ -1050,7 +1094,7 @@ func (f *FakeServer) dispatch(w http.ResponseWriter, req request) {
 		f.dropOrphanLinks() // the cascades of a Hub go with it
 		// The IPsec default Hub falls back to DEFAULT while that Hub exists
 		// (observed on vpnserver 5.2.5189), and to empty otherwise.
-		if strings.EqualFold(f.ipsec.L2TP_DefaultHub, name) {
+		if asciiEq(f.ipsec.L2TP_DefaultHub, name) {
 			f.ipsec.L2TP_DefaultHub = ""
 			if f.hubIndex("DEFAULT") >= 0 {
 				f.ipsec.L2TP_DefaultHub = "DEFAULT"
@@ -1134,6 +1178,27 @@ func (f *FakeServer) dispatch(w http.ResponseWriter, req request) {
 			return
 		}
 		out = result
+	case "GetConfig", "SetConfig":
+		result, e := f.configCall(req)
+		if e != nil {
+			reply(w, req.ID, nil, e.code, e.msg)
+			return
+		}
+		out = result
+	case "EnumLogFile", "ReadLogFile":
+		result, e := f.logFileCall(req)
+		if e != nil {
+			reply(w, req.ID, nil, e.code, e.msg)
+			return
+		}
+		out = result
+	case "GetSysLog", "SetSysLog":
+		result, e := f.syslogCall(req)
+		if e != nil {
+			reply(w, req.ID, nil, e.code, e.msg)
+			return
+		}
+		out = result
 	default:
 		reply(w, req.ID, nil, 1, "not supported")
 		return
@@ -1142,9 +1207,10 @@ func (f *FakeServer) dispatch(w http.ResponseWriter, req request) {
 }
 
 // hubIndex returns the index of the Hub called name, compared without regard
-// to case like the real server, or -1. f.mu is held.
+// to case like the real server (ASCII letters only, as StrCmpi), or -1. f.mu
+// is held.
 func (f *FakeServer) hubIndex(name string) int {
-	return slices.IndexFunc(f.hubs, func(h FakeHub) bool { return strings.EqualFold(h.Name, name) })
+	return slices.IndexFunc(f.hubs, func(h FakeHub) bool { return asciiEq(h.Name, name) })
 }
 
 // validHubName mirrors softether.CheckHubName: this package cannot import

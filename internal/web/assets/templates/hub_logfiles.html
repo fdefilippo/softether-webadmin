@@ -1,0 +1,12 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+<div class="page-head"><div>
+  {{template "hub-crumb" .}}
+  <h1>{{.T "logfiles.title"}}</h1>
+  <p>{{.T "logfiles.intro_hub"}}</p>
+</div></div>
+<div class="stack">
+{{template "logfiles" .}}
+</div>
+{{end}}

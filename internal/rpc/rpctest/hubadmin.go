@@ -235,8 +235,8 @@ func onlineOption(online bool) string {
 // serverOnly are the methods the real server refuses to a Virtual Hub
 // Administrator (SERVER_ADMIN_ONLY), among the ones the fake knows.
 var serverOnly = map[string]bool{
-	"CreateHub": true, "DeleteHub": true, "Flush": true, "GetConfig": true, "EnumConnection": true,
-	"EnumEthernet": true, "SetServerPassword": true,
+	"CreateHub": true, "DeleteHub": true, "Flush": true, "GetConfig": true, "SetConfig": true, "EnumConnection": true,
+	"EnumEthernet": true, "SetServerPassword": true, "SetSysLog": true,
 	"CreateListener": true, "DeleteListener": true, "EnableListener": true,
 	"SetServerCert": true, "SetServerCipher": true, "SetPortsUDP": true,
 	"GetProtoOptions": true, "SetProtoOptions": true, "SetOpenVpnSstpConfig": true,

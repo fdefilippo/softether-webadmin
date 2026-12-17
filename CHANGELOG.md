@@ -3,6 +3,80 @@
 Notable changes of each release. The section of a version is copied into its GitHub release,
 so every tag `vX.Y.Z` needs a `## [X.Y.Z]` section here before it is pushed.
 
+## [Unreleased]
+
+## [0.9.0] - 2026-12-17
+
+The version jumps from 0.1.8 to 0.9.0: the panel now covers most of what Server Manager
+does on a single server, and the next steps lead to 1.0.
+
+### Added
+
+- **Configuration backup and restore.** A new Backup page in the Server menu (server administrator
+  only) saves the configuration of the VPN Server to a file and restores it from a file. **Download**
+  sends the configuration the server is running with now (`GetConfig`) as
+  `vpn_server_<host>_<YYYYMMDD-hhmmss>Z_<12 hex>.config`, with the time in UTC and the 12 hex
+  digits of the fingerprint: the file starts with the UTF-8 BOM and a line
+  `# softether-webadmin backup sha256=<fingerprint>`, then the configuration exactly as the server
+  gave it. The file is plain text with the private key and the password hashes, and the page says
+  to keep it where only administrators can read it. **Restore** takes two steps. The upload (up to
+  8 MiB, never written to disk) is checked and compared with the current configuration, and nothing
+  is sent to the server: a file with null bytes, one that is not a text configuration, one that is
+  not a VPN Server one (a VPN Bridge or VPN Client file), one with an empty administrator
+  password, one that drops the listener the panel reaches the server on, one that turns off the
+  JSON-RPC API or both TLS versions, and one without a usable pair of server certificate and
+  private key are refused, each with its reason. A file that passes becomes the restore awaiting
+  confirmation of the session (one per session, kept in memory for 10 minutes) and the page shows
+  what would change: the Virtual Hubs added and removed, the listening ports, whether the
+  administrator password changes, the server certificate (with its SHA-256) and the cluster role.
+  The page also says whether the file is intact, altered since the panel downloaded it (the
+  fingerprint no longer fits) or not verifiable (it has no fingerprint); an altered or not
+  verifiable file needs a second box to be ticked. To confirm, the current configuration must have
+  been downloaded after the upload, in the same session, and must not have changed since (the
+  `ConfigRevision` is compared again just before sending, and the checks and the summary are
+  judged again against the configuration read then), and the box that says the server will
+  restart and all VPN sessions will drop must be ticked. The panel then sends the file with
+  `SetConfig`, waits up to 30 seconds for the server to come back (a new start time: the old server
+  still answers for a moment), trusts the certificate of the file, and checks that the Virtual Hubs
+  and the certificate are those of the file, which ends as `verified`, `different`, `unverified`
+  (it did not come back in time, or it no longer takes the password of the session) or `failed`
+  (the server refused the file: nothing changed, and the restore stays pending). The other
+  sessions of the panel are closed; the session of the administrator who restored stays open if the
+  password still works, and otherwise ends at the login page with a notice. Restoring replaces the
+  whole configuration. It was tried on a real Developer Edition 5.2.5189 and a Stable Edition 4.42,
+  which restart in about 2 to 4 seconds. Encrypting the file and scheduled backups are still to
+  come. Each download, refused upload and restore leaves an audit event (`config_downloaded`,
+  `config_restore_refused` with the reasons, `config_restored` with the outcome), never with the
+  content of the file.
+
+- **Log files and syslog.** A new Log page in the Server menu (server administrator) has two tabs.
+  **Log files** lists the log files the VPN Server keeps (the server log, and the security log and
+  packet log of every Virtual Hub), as the "Log File List" window of Server Manager does: file name,
+  size and date of the last update (UTC), the most recently updated first, with a search over the
+  name and a **Download** link. A download sends the whole file, up to the size the list showed, in
+  pieces of 640 KiB read one at a time, so a file of hundreds of megabytes is never held in memory
+  and the other pages keep working meanwhile. A file that grows during the download is cut at the
+  size listed; a download that fails after it began (the file deleted by the server's rotation, the
+  connection to the server lost) is aborted, so the browser reports it as failed instead of saving
+  a truncated file as complete. A file of 4 GiB or more, whose size SoftEther cannot tell, is listed
+  as such and is not downloaded. SoftEther does not list log files on the controller of a cluster,
+  and the page says so. **Syslog** sets what the VPN Server sends to a syslog server (nothing, the
+  server log, that and the security logs of the Hubs, or all of them with the packet logs), with
+  the host name and the port (a port of 0 is shown as 514, as Server Manager does). With anything
+  but "nothing" the host and the port are required, because the server would otherwise switch syslog
+  off without a word; the name is resolved by the VPN Server, which does not complain about a name
+  that does not resolve. After a save the setting is read back, and the page says when the server did
+  not apply it or when it could not be verified; an uncertain outcome is never repeated and reports
+  what the server sends now. An installation with syslog disabled for its region (error 147) and a
+  server without the function say so. The keep-alive of Server Manager's window is still to come.
+- **Log files of a Virtual Hub.** A new Log files entry in the Virtual Hub menu (server
+  administrator and Virtual Hub Administrator) lists and downloads only the files of that Hub (its
+  security log and packet log), in the same way. With the Admin Option `no_read_log_file` the
+  Virtual Hub Administrator gets a page that names the option instead of the list, and a download
+  asked for by hand is refused. Each download leaves an audit event (`logfile_downloaded`, with the
+  file path, never its content) and each syslog save one (`syslog_set`, with the type, host and
+  port).
+
 ## [0.1.8] - 2026-12-15
 
 ### Added

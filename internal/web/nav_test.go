@@ -20,6 +20,8 @@ func TestNavServerOnly(t *testing.T) {
 		{Path: "/server/certificate", Key: "nav.certificate", Icon: "cert"},
 		{Path: "/server/cipher", Key: "nav.cipher", Icon: "lock"},
 		{Path: "/server/protocols", Key: "nav.protocols", Icon: "layers"},
+		{Path: "/server/log", Key: "nav.log", Icon: "file"},
+		{Path: "/server/config", Key: "nav.config", Icon: "archive"},
 	}}, {Key: "nav.group.network", Items: []NavItem{
 		{Path: "/hubs", Key: "nav.hubs", Icon: "hub"},
 		{Path: "/cascades", Key: "nav.cascades", Icon: "link"},
@@ -45,6 +47,7 @@ func hubGroup(hub, esc string) NavGroup {
 		{Path: "/hub/access", Key: "nav.hub_access", Icon: "shield", Href: "/hub/access?hub=" + esc},
 		{Path: "/hub/certs", Key: "nav.hub_certs", Icon: "cert", Href: "/hub/certs?hub=" + esc},
 		{Path: "/hub/securenat", Key: "nav.hub_securenat", Icon: "nat", Href: "/hub/securenat?hub=" + esc},
+		{Path: "/hub/logfiles", Key: "nav.hub_logfiles", Icon: "file", Href: "/hub/logfiles?hub=" + esc},
 		{Path: "/cascades", Key: "nav.cascades", Icon: "link", Href: "/cascades?hub=" + esc},
 	}}
 }

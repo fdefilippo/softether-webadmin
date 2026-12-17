@@ -168,3 +168,43 @@ func TestSessionSweepDropsExpired(t *testing.T) {
 		t.Fatal("live session was removed by Sweep")
 	}
 }
+
+func TestDestroyOthers(t *testing.T) {
+	clk := newClock()
+	st := NewSessionStore(30*time.Minute, 8*time.Hour, clk.Now)
+	a := st.Create(rpc.Credential{Password: "a"}, "en")
+	b := st.Create(rpc.Credential{Password: "b"}, "en")
+	c := st.CreateWithHub(rpc.Credential{Username: "c", Password: "c"}, "HQ", "en")
+	if n := st.DestroyOthers(a.ID); n != 2 {
+		t.Errorf("DestroyOthers = %d, want 2", n)
+	}
+	if _, ok := st.Get(a.ID); !ok {
+		t.Error("the kept session is gone")
+	}
+	for _, s := range []*Session{b, c} {
+		if _, ok := st.Get(s.ID); ok {
+			t.Errorf("session %s is still there", s.Cred.Username)
+		}
+	}
+	if n := st.DestroyOthers(a.ID); n != 0 {
+		t.Errorf("again: %d", n)
+	}
+}
+
+func TestSessionLive(t *testing.T) {
+	clk := newClock()
+	st := NewSessionStore(30*time.Minute, 8*time.Hour, clk.Now)
+	a := st.Create(rpc.Credential{Password: "a"}, "en")
+	if !st.Live(a.ID) || st.Live("nope") {
+		t.Fatal("Live of a session and of none")
+	}
+	clk.Add(20 * time.Minute)
+	if !st.Live(a.ID) {
+		t.Fatal("not live after 20 minutes")
+	}
+	clk.Add(15 * time.Minute)
+	// Live did not refresh LastSeen: 35 minutes idle.
+	if st.Live(a.ID) {
+		t.Fatal("Live refreshed the session")
+	}
+}

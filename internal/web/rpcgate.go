@@ -55,10 +55,18 @@ func (s *Server) publishProbe(ctx context.Context, gen uint64, st softether.Stat
 		if err := s.d.Setup.Refresh(ctx, st); err != nil {
 			s.d.Audit.Slog().Error("setup token refresh failed", "err", err.Error())
 		}
-		s.d.Sessions.Sweep()
+		s.sweepSessions()
 	})
 	current, _, _ := s.snapshot()
 	return current
+}
+
+// sweepSessions drops the expired sessions, then the restores awaiting
+// confirmation of the sessions that are not there anymore, and the expired
+// ones (Ruling R9): a restore must not outlive its session.
+func (s *Server) sweepSessions() {
+	s.d.Sessions.Sweep()
+	s.pending.Sweep(s.d.Sessions.Live)
 }
 
 // rpcCallError preserves both errors.Is/As and the generation of a failed call.

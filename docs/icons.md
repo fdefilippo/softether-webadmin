@@ -34,6 +34,7 @@ carry the same markup (checked by a test).
 - `help`: `<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/>`
 - `plus`: `<path d="M12 5v14M5 12h14"/>`
 - `download`: `<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>`
+- `archive`: `<path d="M3 4h18v4H3z"/><path d="M5 8v12h14V8"/><path d="M10 12h4"/>`
 - `upload`: `<path d="M12 21V9M7 14l5-5 5 5M4 3h16"/>`
 - `refresh`: `<path d="M20 11a8 8 0 0 0-14.9-3M4 13a8 8 0 0 0 14.9 3"/><path d="M4 4v4h4M20 20v-4h-4"/>`
 - `sliders`: `<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>`
