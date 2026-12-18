@@ -45,9 +45,10 @@ type supplemental struct {
 		} `json:"fields"`
 	} `json:"types"`
 	Methods []struct {
-		Method string `json:"method"`
-		In     string `json:"in"`
-		Out    string `json:"out"`
+		Method  string `json:"method"`
+		In      string `json:"in"`
+		Out     string `json:"out"`
+		Summary string `json:"summary"`
 	} `json:"methods"`
 	Fields map[string][]struct {
 		JSON    string `json:"json"`
@@ -475,7 +476,7 @@ func generate(rpcSource, typesSource, extraSource []byte) ([]byte, error) {
 			return nil, fmt.Errorf("duplicate method %s", m.Method)
 		}
 		seenMethods[m.Method] = true
-		methods = append(methods, method{Method: m.Method, In: m.In, Out: m.Out})
+		methods = append(methods, method{Method: m.Method, In: m.In, Out: m.Out, Summary: m.Summary})
 	}
 	var out bytes.Buffer
 	fmt.Fprintln(&out, "// Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>")

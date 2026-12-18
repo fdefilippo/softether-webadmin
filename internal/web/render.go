@@ -112,13 +112,26 @@ func (v View) T(key string, args ...any) string { return v.cat.T(v.Lang, key, ar
 // isolated with <bdi>: the text and the name are escaped, the markup is the
 // <bdi> element alone.
 func (v View) TName(key, name string) template.HTML {
+	return v.tNamed(key, name, "<bdi>", "</bdi>")
+}
+
+// TCode is TName with the name in <code><bdi>: for a host name or an address
+// the sentence shows as a value.
+func (v View) TCode(key, name string) template.HTML {
+	return v.tNamed(key, name, "<code><bdi>", "</bdi></code>")
+}
+
+// tNamed formats name into the single %s of key between the markup open and
+// closing, which the caller gives and which is the only markup of the result:
+// every other piece is escaped.
+func (v View) tNamed(key, name, open, closing string) template.HTML {
 	const mark = "\x00"
 	parts := strings.SplitN(v.T(key, mark), mark, 2)
 	out := template.HTMLEscapeString(parts[0])
 	if len(parts) == 2 {
-		out += "<bdi>" + template.HTMLEscapeString(name) + "</bdi>" + template.HTMLEscapeString(parts[1])
+		out += open + template.HTMLEscapeString(name) + closing + template.HTMLEscapeString(parts[1])
 	}
-	return template.HTML(out) // every piece but the <bdi> tags is escaped above
+	return template.HTML(out) // every piece but the tags the callers pass is escaped above
 }
 
 // ServerAdmin controls the server administration menu, including for optional sessions.

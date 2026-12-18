@@ -27,8 +27,9 @@ import (
 // StGetConfig, StSetConfig; Cedar/Server.c: SiLoadConfigurationCfg, SiWriteConfigurationToCfg).
 //
 // The text GetConfig returns is a small subset of the real file: the revision,
-// the listeners, the part of ServerConfiguration the panel checks and a folder
-// per Virtual Hub. SetConfig answers at once, then restarts the server as the
+// the listeners, the part of ServerConfiguration the panel checks, the
+// DDnsClient folder and what the Internet services keep in the file (see
+// internet.go), and a folder per Virtual Hub. SetConfig answers at once, then restarts the server as the
 // real one does: after a delay it stops listening, loads the file, runs the
 // hook of OnRestart and listens again on the same address.
 
@@ -189,8 +190,9 @@ func (f *FakeServer) restartWith(data []byte) {
 // softcfg cannot read, or that is not a server configuration, gives the
 // default state: the server starts with a fresh configuration. f.mu is held.
 func (f *FakeServer) applyConfig(data []byte) {
-	_, _, _, s, refusals := softcfg.Read(data)
+	d, _, _, s, refusals := softcfg.Read(data)
 	if len(refusals) > 0 {
+		f.inet.reset()
 		f.cfg.rev = 1
 		f.cfg.adminHash = nil
 		f.password = ""
@@ -202,6 +204,7 @@ func (f *FakeServer) applyConfig(data []byte) {
 		return
 	}
 	f.cfg.rev = s.Revision
+	f.applyInternetConfig(d)
 
 	// A Hub of the file that is already there, whichever way its name is
 	// spelled, keeps what the fake holds of it (the file has no more than
@@ -324,6 +327,7 @@ func (f *FakeServer) configText() ([]byte, error) {
 	line(0, "declare root")
 	line(0, "{")
 	line(1, "uint ConfigRevision %d", f.cfg.rev)
+	f.writeDDnsFolder(line)
 
 	line(1, "declare ListenerList")
 	line(1, "{")
@@ -345,6 +349,12 @@ func (f *FakeServer) configText() ([]byte, error) {
 	line(1, "declare ServerConfiguration")
 	line(1, "{")
 	line(2, "bool DisableJsonRpcWebApi false")
+	if f.serverType == rpcapi.ServerTypeStandalone {
+		line(2, "bool DisableNatTraversal %t", f.inet.natOff)
+	}
+	if f.azureOK() {
+		line(2, "bool EnableVpnAzure %t", f.inet.azure)
+	}
 	line(2, "byte HashedPassword %s", b64(hash))
 	line(2, "byte ServerCert %s", b64(f.cert.Certificate[0]))
 	line(2, "byte ServerKey %s", b64(key))

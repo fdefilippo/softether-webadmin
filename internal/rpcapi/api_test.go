@@ -242,3 +242,17 @@ func TestAccessAlwaysSendsProtocol(t *testing.T) {
 		t.Errorf("two rules carry Protocol_u32 %d times: %s", n, b)
 	}
 }
+
+func TestInternetSettingCarriesCustomHttpHeader(t *testing.T) {
+	b, err := json.Marshal(InternetSetting{ProxyHostName: "p", CustomHttpHeader: "X-A: b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"CustomHttpHeader_str":"X-A: b"`) {
+		t.Fatalf("%s", b)
+	}
+	var in InternetSetting
+	if err := json.Unmarshal([]byte(`{"CustomHttpHeader_str":"X-C: d"}`), &in); err != nil || in.CustomHttpHeader != "X-C: d" {
+		t.Fatalf("%+v: %v", in, err)
+	}
+}

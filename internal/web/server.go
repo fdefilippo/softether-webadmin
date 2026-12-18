@@ -121,8 +121,14 @@ type Server struct {
 	// pending are the restores of a configuration awaiting confirmation,
 	// one per session (handlers_config_restore.go).
 	pending *pendingStore
+	// backups are the copies of the configuration each session downloaded,
+	// which a change of the Internet services needs (handlers_internet.go).
+	backups *backupMarks
 	// restart is the wait for the restart of the server after a restore.
 	restart restartTiming
+	// ddnsChangeTimeout is how long the change of the DDNS hostname may take
+	// (handlers_internet_ddns.go); the tests shorten it.
+	ddnsChangeTimeout time.Duration
 
 	routes []string // every pattern registered on the mux, in order (routeMux)
 }
@@ -163,16 +169,18 @@ func NewServer(d Deps) *Server {
 	}
 	host, _ := os.Hostname() // on error the host name stays empty and is not shown
 	s := &Server{
-		d:             d,
-		protectedPort: protectedListenerPort(d.Cfg.SoftEtherURL),
-		rnd:           rnd.WithLogger(d.Audit.Slog()).WithHost(host),
-		cat:           cat,
-		limiter:       NewLoginLimiter(d.Cfg.LoginMaxFailures, d.Cfg.LoginWindow, d.Now),
-		pre:           newPreCSRF(d.Now),
-		wgReg:         wireguard.OpenRegistry(wgRegistryPath(d.Cfg.StateDir)),
-		once:          newOnceTokens(d.Now),
-		pending:       newPendingStore(d.Now),
-		restart:       restartTiming{wait: restartWait, poll: restartPoll},
+		d:                 d,
+		protectedPort:     protectedListenerPort(d.Cfg.SoftEtherURL),
+		rnd:               rnd.WithLogger(d.Audit.Slog()).WithHost(host),
+		cat:               cat,
+		limiter:           NewLoginLimiter(d.Cfg.LoginMaxFailures, d.Cfg.LoginWindow, d.Now),
+		pre:               newPreCSRF(d.Now),
+		wgReg:             wireguard.OpenRegistry(wgRegistryPath(d.Cfg.StateDir)),
+		once:              newOnceTokens(d.Now),
+		pending:           newPendingStore(d.Now),
+		backups:           &backupMarks{},
+		restart:           restartTiming{wait: restartWait, poll: restartPoll},
+		ddnsChangeTimeout: ddnsChangeTimeout,
 	}
 	// Read through s so that the path is the one configured now. A read
 	// error is logged when it first appears or changes, not on every page.
@@ -332,6 +340,17 @@ func NewServer(d Deps) *Server {
 	mux.Handle("POST "+configRestorePath, adminMultipart(s.configMultipart, s.configRestoreUpload))
 	mux.Handle("POST "+configRestorePath+"/apply", admin(s.configRestoreApply))
 	mux.Handle("POST "+configRestorePath+"/cancel", admin(s.configRestoreCancel))
+	mux.Handle("GET "+internetPath, admin(s.internetPage))
+	mux.Handle("POST "+internetPath, admin(s.internetPost))
+	mux.Handle("POST "+internetPath+"/apply", admin(s.internetApply))
+	mux.Handle("GET "+ddnsPath, admin(s.ddnsPage))
+	mux.Handle("POST "+ddnsPath+"/hostname", admin(s.ddnsHostnameSave))
+	mux.Handle("POST "+ddnsPath+"/proxy", admin(s.ddnsProxySave))
+	mux.Handle("GET "+azurePath, admin(s.azurePage))
+	mux.Handle("POST "+azurePath, admin(s.azureSave))
+	mux.Handle("GET "+keepPath, admin(s.keepPage))
+	mux.Handle("POST "+keepPath, admin(s.keepSave))
+	mux.Handle("POST "+specialPath, admin(s.specialSave))
 	mux.Handle("POST /server/protocols/compat", admin(s.protocolsCompat))
 	mux.Handle("POST /server/protocols/ipsec", admin(s.protocolsIPsec))
 	mux.Handle("GET /server/protocols/etherip", admin(s.etherIP))
@@ -749,6 +768,7 @@ func (s *Server) expireSession(w http.ResponseWriter, r *http.Request, sess *Ses
 	expire := func() {
 		if gone = s.d.Sessions.DestroyIfPassword(sess.ID, sess.Cred.Password); gone {
 			s.pending.Drop(sess.ID)
+			s.backups.Drop(sess.ID)
 		}
 	}
 	published := false
@@ -804,6 +824,7 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, cred rpc.C
 	if c, err := r.Cookie(SessionCookie); err == nil {
 		s.d.Sessions.Destroy(c.Value)
 		s.pending.Drop(c.Value)
+		s.backups.Drop(c.Value)
 	}
 	sess := s.d.Sessions.CreateWithHub(cred, hub, Negotiate(r))
 	SetSessionCookie(w, sess.ID)

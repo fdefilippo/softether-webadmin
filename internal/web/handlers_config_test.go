@@ -6,9 +6,11 @@ package web
 import (
 	"bytes"
 	"net/http"
+	"net/http/httptest"
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -182,4 +184,103 @@ func TestConfigPage(t *testing.T) {
 	if strings.Contains(hr.Body.String(), `href="/server/config"`) {
 		t.Error("the Hub administrator's menu has the Backup item")
 	}
+}
+
+// slowWriter is a response whose body write waits for release, as a slow
+// client does; entered is closed when the write begins.
+type slowWriter struct {
+	*httptest.ResponseRecorder
+	entered chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func (w *slowWriter) Write(p []byte) (int, error) {
+	w.once.Do(func() { close(w.entered) })
+	<-w.release
+	return w.ResponseRecorder.Write(p)
+}
+
+// downloadDuring starts a download of b that stops writing its body, runs
+// during (another session's change meanwhile), lets the download end and
+// checks it served the file.
+func downloadDuring(t *testing.T, e *env, b *browser, during func()) {
+	t.Helper()
+	w := &slowWriter{ResponseRecorder: httptest.NewRecorder(), entered: make(chan struct{}), release: make(chan struct{})}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		e.srv.ServeHTTP(w, b.request("/server/config/download"))
+	}()
+	select {
+	case <-w.entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the download never began to write")
+	}
+	during()
+	close(w.release)
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the download did not end")
+	}
+	if w.Code != http.StatusOK {
+		t.Fatalf("download: code %d", w.Code)
+	}
+}
+
+// A download whose body is still being written when another session's change
+// restarts the server must not leave a mark: the restart cleared them all,
+// and the server keeps the ConfigRevision, so a late mark would have the copy
+// of the configuration before the change accepted as a backup of the one
+// after it.
+func TestConfigDownloadRacesExclusive(t *testing.T) {
+	change := func(t *testing.T, e *env, other *browser) {
+		downloadConfig(t, other)
+		wantRedirect(t, internetConfirm(other, "ddns", "off", "natt", "off"), withNotice(internetPath, "internet.outcome.done"))
+	}
+
+	t.Run("internet change", func(t *testing.T) {
+		e, server, _ := internetEnv(t)
+		other := e.browser()
+		other.mustLogin(adminPassword)
+		downloadDuring(t, e, server, func() { change(t, e, other) })
+		if _, ok := e.srv.backups.Revision(server.cookies[SessionCookie]); ok {
+			t.Error("the copy read before the restart was marked")
+		}
+		r := internetConfirm(server, "ddns", "on", "natt", "on")
+		if r.Code != http.StatusConflict {
+			t.Fatalf("code %d\n%s", r.Code, r.Body.String())
+		}
+		wantBody(t, r, e.tr("internet.need_backup"))
+		if n := e.fake.MethodCount("SetConfig"); n != 1 {
+			t.Errorf("%d SetConfig", n)
+		}
+	})
+
+	t.Run("restore awaiting confirmation", func(t *testing.T) {
+		e, server, _ := internetEnv(t)
+		other := e.browser()
+		other.mustLogin(adminPassword)
+		file := downloadConfig(t, other)
+		if r := uploadConfig(t, server, "c.config", file); r.Code != http.StatusOK {
+			t.Fatalf("upload: code %d\n%s", r.Code, r.Body.String())
+		}
+		downloadDuring(t, e, server, func() { change(t, e, other) })
+		p, ok := pendingOf(e, server)
+		if !ok {
+			t.Fatal("the restore awaiting confirmation is gone")
+		}
+		if !p.BackupAt.IsZero() || p.BackupRevision != 0 {
+			t.Errorf("the copy read before the restart was marked: %v rev %d", p.BackupAt, p.BackupRevision)
+		}
+	})
+
+	t.Run("no race", func(t *testing.T) {
+		e, server, _ := internetEnv(t)
+		downloadConfig(t, server)
+		if _, ok := e.srv.backups.Revision(server.cookies[SessionCookie]); !ok {
+			t.Error("a download served in full left no mark")
+		}
+	})
 }

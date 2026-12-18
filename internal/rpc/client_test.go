@@ -21,6 +21,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // fakeAPI is a TLS server mimicking the SoftEther /api/ endpoint.
@@ -479,5 +480,48 @@ func TestCallWithoutLoggerLogsNothing(t *testing.T) {
 	c := NewClient(srv.url(), newPins(t), true)
 	if err := c.Call(context.Background(), Credential{"", "x"}, "Test", nil, nil); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// slowAPI answers every call after delay.
+func slowAPI(t *testing.T, delay time.Duration) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-time.After(delay):
+		case <-r.Context().Done():
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"jsonrpc":"2.0","id":"1","result":{}}`)
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// TestCallTimeout: the default deadline is far below the server's delay, and
+// the deadline given by WithCallTimeout far above it, so that a loaded machine
+// (or -race) cannot flip either outcome: the margins are in seconds, not in
+// milliseconds. It changes callTimeout, so it must not run in parallel.
+func TestCallTimeout(t *testing.T) {
+	const delay = time.Second
+	old := callTimeout
+	callTimeout = 150 * time.Millisecond
+	t.Cleanup(func() { callTimeout = old })
+
+	srv := slowAPI(t, delay)
+	c := NewClient(srv.URL+"/api/", newPins(t), true)
+
+	err := c.Call(context.Background(), Credential{}, "Test", nil, nil)
+	if !errors.Is(err, ErrUnreachable) {
+		t.Fatalf("default timeout: err = %v, want ErrUnreachable", err)
+	}
+	if err := c.Call(WithCallTimeout(context.Background(), 20*time.Second), Credential{}, "Test", nil, nil); err != nil {
+		t.Fatalf("WithCallTimeout: %v", err)
+	}
+	// A non-positive duration leaves the default in place.
+	err = c.Call(WithCallTimeout(context.Background(), 0), Credential{}, "Test", nil, nil)
+	if !errors.Is(err, ErrUnreachable) {
+		t.Fatalf("zero WithCallTimeout: err = %v, want ErrUnreachable", err)
 	}
 }

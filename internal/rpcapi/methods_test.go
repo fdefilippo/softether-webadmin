@@ -109,3 +109,10 @@ func TestFakeServerRestartKeepsAddressAndCert(t *testing.T) {
 		t.Fatalf("restarted: %v", err)
 	}
 }
+
+// Stable 4.x spells the methods of the DDNS proxy GetDDnsInternetSettng and
+// SetDDnsInternetSettng (a typo in SoftEther): they carry the same setting.
+var (
+	_ func(rpcapi.API, context.Context, rpc.Credential) (rpcapi.InternetSetting, error)                         = rpcapi.API.GetDDnsInternetSettng
+	_ func(rpcapi.API, context.Context, rpc.Credential, rpcapi.InternetSetting) (rpcapi.InternetSetting, error) = rpcapi.API.SetDDnsInternetSettng
+)

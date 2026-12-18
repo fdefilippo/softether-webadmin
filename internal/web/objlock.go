@@ -13,7 +13,15 @@ type ObjectLocks struct {
 }
 
 func (l *ObjectLocks) Lock(key string) func() {
+	m := l.mutex(key)
+	m.Lock()
+	return m.Unlock
+}
+
+// mutex is the mutex of key, made on first use.
+func (l *ObjectLocks) mutex(key string) *sync.Mutex {
 	l.mu.Lock()
+	defer l.mu.Unlock()
 	if l.locks == nil {
 		l.locks = make(map[string]*sync.Mutex)
 	}
@@ -22,7 +30,15 @@ func (l *ObjectLocks) Lock(key string) func() {
 		m = &sync.Mutex{}
 		l.locks[key] = m
 	}
-	l.mu.Unlock()
-	m.Lock()
-	return m.Unlock
+	return m
+}
+
+// TryLock is Lock that does not wait: it takes the lock of key and returns
+// its release function, or reports false at once if another holder has it.
+func (l *ObjectLocks) TryLock(key string) (unlock func(), ok bool) {
+	m := l.mutex(key)
+	if !m.TryLock() {
+		return nil, false
+	}
+	return m.Unlock, true
 }

@@ -21,7 +21,11 @@ Today the panel covers:
   every Virtual Hub (list, search, download) and sending the logs to a syslog server; backup and
   restore of the server configuration: download with a fingerprint, and a restore from a file in two
   steps (the file is checked and its effects shown, the current configuration must be downloaded
-  first, the server restarts and the result is verified).
+  first, the server restarts and the result is verified); the Internet services: which functions
+  contact servers on the Internet, Dynamic DNS (status, hostname, proxy), VPN Azure, NAT Traversal,
+  Keep Alive, and VPN over ICMP and DNS. Dynamic DNS and NAT Traversal are switched on and off with a
+  change of only those lines of the configuration file and one restart of the server, after the
+  current configuration has been downloaded.
 - **WireGuard**: the server's public key, pre-shared key and public address; for each Virtual Hub
   the network of its clients and the list of their keys. **New client** makes the key pair,
   gives the client a free address of the pool and shows its configuration file and QR
@@ -40,7 +44,7 @@ Today the panel covers:
 - **Virtual Hub Administrator** role: sign in with a Hub's password and manage only that Hub,
   within the limits its Admin Options set.
 
-Still to come: the keep-alive of the Internet connection, clustering, DDNS, encrypting the backup file and scheduled backups.
+Still to come: clustering, encrypting the backup file and scheduled backups.
 
 SoftEther VPN Developer Edition 5.x is the edition the panel is built and tested against.
 With the Stable Edition 4.x everything works except what that edition lacks (WireGuard, the

@@ -83,6 +83,7 @@ var serverNav = []NavGroup{{
 		{Path: "/server/certificate", Key: "nav.certificate", Icon: "cert"},
 		{Path: "/server/cipher", Key: "nav.cipher", Icon: "lock"},
 		{Path: "/server/protocols", Key: "nav.protocols", Icon: "layers"},
+		{Path: "/server/internet", Key: "nav.internet", Icon: "globe"},
 		{Path: "/server/log", Key: "nav.log", Icon: "file"},
 		{Path: "/server/config", Key: "nav.config", Icon: "archive"},
 	},
@@ -135,7 +136,7 @@ func menuPath(p string) (string, bool) {
 }
 
 // subPages are the pages under a menu item that have forms of their own.
-var subPages = []string{"/server/log/syslog", "/server/protocols/etherip", "/server/protocols/wireguard", "/server/protocols/wireguard/clients", "/server/protocols/openvpn", "/hubs/new", "/hub/users/new", "/hub/groups/new", "/cascades/new", "/bridges/new", "/l3switches/new", "/hub/certs/crl", "/hub/properties/admin", "/hub/properties/ext", "/hub/properties/message", "/hub/properties/radius", "/hub/properties/log", "/hub/sessions/mac", "/hub/sessions/ip", "/hub/access/rule", "/hub/access/ip", "/hub/access/ip/rule", "/hub/securenat/settings", "/hub/securenat/nat", "/hub/securenat/dhcp"}
+var subPages = []string{"/server/log/syslog", "/server/protocols/etherip", "/server/protocols/wireguard", "/server/protocols/wireguard/clients", "/server/protocols/openvpn", "/server/internet/ddns", "/server/internet/azure", "/server/internet/keep", "/hubs/new", "/hub/users/new", "/hub/groups/new", "/cascades/new", "/bridges/new", "/l3switches/new", "/hub/certs/crl", "/hub/properties/admin", "/hub/properties/ext", "/hub/properties/message", "/hub/properties/radius", "/hub/properties/log", "/hub/sessions/mac", "/hub/sessions/ip", "/hub/access/rule", "/hub/access/ip", "/hub/access/ip/rule", "/hub/securenat/settings", "/hub/securenat/nat", "/hub/securenat/dhcp"}
 
 // backPath is the page that request path p belongs to (the page whose form
 // sent a POST to p, or the page a GET shows or serves a download of): the

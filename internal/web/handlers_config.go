@@ -67,7 +67,8 @@ func (s *Server) auditConfigDownload(r *http.Request, sess *Session, object, res
 // GetConfig, sealed by softcfg.Seal. Nothing of the file reaches the log. A
 // file served in full is the copy a restore awaiting confirmation of the
 // session needs, if the restore was uploaded before the download started
-// (pendingStore.MarkBackup).
+// (pendingStore.MarkBackup), and the copy a change of the Internet services
+// needs (backupMarks).
 func (s *Server) configDownload(w http.ResponseWriter, r *http.Request) {
 	sess, _ := SessionFrom(r.Context())
 	started := s.d.Now()
@@ -110,6 +111,13 @@ func (s *Server) configDownload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if cur, ok := configSummary(data); ok {
-		s.pending.MarkBackup(sess.ID, started, cur.Revision)
+		// Writing the file may have taken long. If an exclusive operation ran
+		// since the read (a restore, a change of the Internet services: its
+		// restart cleared every mark, and the server keeps the ConfigRevision)
+		// the copy is of a configuration that is no longer there: no mark.
+		s.publishCurrent(gen, func() {
+			s.pending.MarkBackup(sess.ID, started, cur.Revision)
+			s.backups.Mark(sess.ID, cur.Revision)
+		})
 	}
 }

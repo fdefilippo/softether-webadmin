@@ -106,6 +106,16 @@ func (s *pendingStore) MarkBackup(sessID string, at time.Time, revision uint32) 
 	p.BackupAt, p.BackupRevision = at, revision
 }
 
+// ClearBackups forgets the downloaded copy of every restore awaiting
+// confirmation: each needs a new download before it is confirmed.
+func (s *pendingStore) ClearBackups() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, p := range s.bySession {
+		p.BackupAt, p.BackupRevision = time.Time{}, 0
+	}
+}
+
 // Sweep drops the expired restores and those of the sessions live does not
 // report as live: the file holds password hashes and a private key, which
 // must not outlive the session (Server.sweepSessions). live is called with

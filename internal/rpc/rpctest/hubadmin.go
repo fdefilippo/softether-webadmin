@@ -246,6 +246,11 @@ var serverOnly = map[string]bool{
 	"AddLocalBridge": true, "DeleteLocalBridge": true,
 	"AddL3Switch": true, "DelL3Switch": true, "StartL3Switch": true, "StopL3Switch": true,
 	"AddL3If": true, "DelL3If": true, "AddL3Table": true, "DelL3Table": true,
+	"GetDDnsClientStatus": true, "ChangeDDnsClientHostname": true,
+	"GetDDnsInternetSetting": true, "SetDDnsInternetSetting": true,
+	"GetDDnsInternetSettng": true, "SetDDnsInternetSettng": true,
+	"GetAzureStatus": true, "SetAzureStatus": true, "GetKeep": true, "SetKeep": true,
+	"GetSpecialListener": true, "SetSpecialListener": true,
 }
 
 // cascadeWrites are the methods no_cascade closes to a Virtual Hub Administrator.

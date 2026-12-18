@@ -1,0 +1,27 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  <p class="breadcrumb">{{.T "nav.group.server"}} / {{.T "nav.internet"}}</p>
+  <h1>{{.T "nav.internet"}}</h1>
+  <p>{{.T "internet.lead"}}</p>
+</div></div>
+<div class="stack">
+{{template "tabs" .}}
+{{with $d.Notice}}{{if $d.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
+<section class="card">
+{{if eq $d.State "ddns_off"}}<div class="card-body"><p class="muted">{{.T "internet.azure_needs_ddns"}} <a href="/server/internet">{{.T "internet.tab_overview"}}</a></p></div>
+{{else if eq $d.State "cluster"}}<div class="card-body"><p class="muted">{{.T "internet.azure_standalone_only"}}</p></div>
+{{else if eq $d.State "absent"}}<div class="card-body"><p class="muted">{{.T "internet.azure_absent"}}</p></div>
+{{else}}<form method="post" action="/server/internet/azure">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<div class="card-head"><div><h2>{{.T "internet.svc_azure"}}</h2><p>{{.T "internet.azure_help"}}</p></div></div>
+<div class="card-body flush">
+<div class="toggle-row"><div><label for="enabled"><strong>{{.T "internet.svc_azure"}}</strong></label><div class="desc" id="enabled-d">{{.T $d.StatusKey}}{{with $d.Hostname}} <code>{{.}}</code>{{end}}</div></div><input class="switch" type="checkbox" role="switch" id="enabled" name="enabled" value="on" aria-describedby="enabled-d"{{if $d.Status.IsEnabled}} checked{{end}}></div>
+</div>
+<div class="card-foot"><button class="btn primary">{{icon "check"}}{{.T "internet.azure_save"}}</button></div>
+</form>{{end}}
+</section>
+</div>
+{{end}}

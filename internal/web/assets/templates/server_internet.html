@@ -1,0 +1,30 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}{{$o := $d.Overview}}
+<div class="page-head"><div>
+  <p class="breadcrumb">{{.T "nav.group.server"}} / {{.T "nav.internet"}}</p>
+  <h1>{{.T "nav.internet"}}</h1>
+  <p>{{.T "internet.lead"}}</p>
+</div></div>
+<div class="stack">
+{{template "tabs" .}}
+{{with $d.Notice}}{{if $d.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
+{{if not $o.DDNSKnown}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.T "internet.config_unreadable"}}</p></div></div>{{end}}
+<section class="card">
+<div class="card-head"><div><h2>{{.T "internet.overview_title"}}</h2></div></div>
+<div class="card-body"><p id="external"><strong>{{.T "internet.external"}}</strong> {{range $i, $k := $o.External}}{{if $i}}, {{end}}{{if eq $k "internet.svc_keep"}}{{$.TName $k $o.Keep.KeepConnectHost}}{{else}}{{$.T $k}}{{end}}{{else}}{{.T "internet.external_none"}}{{end}}</p></div>
+{{if $o.DDNSKnown}}<form method="post" action="/server/internet">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+{{end}}<div class="card-body flush">
+<div class="toggle-row"><div>{{if $o.DDNSKnown}}<label for="ddns"><strong>{{.T "internet.svc_ddns"}}</strong></label>{{else}}<strong>{{.T "internet.svc_ddns"}}</strong>{{end}}<div class="desc" id="ddns-d">{{if $o.DDNS}}{{with $o.Hostname}}{{$.TCode "internet.on_host" .}}{{else}}{{$.T "internet.on"}}{{end}}{{else}}{{.T "internet.off"}}{{end}} <a href="/server/internet/ddns">{{.T "internet.tab_ddns"}}</a></div></div>{{if $o.DDNSKnown}}<input class="switch" type="checkbox" role="switch" id="ddns" name="ddns" value="on" aria-describedby="ddns-d"{{if $o.DDNS}} checked{{end}}>{{end}}</div>
+<div class="toggle-row"><div>{{if and $o.NatTKnown $o.Standalone}}<label for="natt"><strong>{{.T "internet.svc_natt"}}</strong></label>{{else}}<strong>{{.T "internet.svc_natt"}}</strong>{{end}}<div class="desc" id="natt-d">{{if not $o.Standalone}}{{.T "internet.natt_cluster"}}{{else if not $o.NatTKnown}}{{.T "internet.unknown"}}{{else if $o.NatT}}{{.T "internet.on"}}{{else}}{{.T "internet.off"}}{{end}}</div></div>{{if and $o.NatTKnown $o.Standalone}}<input class="switch" type="checkbox" role="switch" id="natt" name="natt" value="on" aria-describedby="natt-d"{{if $o.NatT}} checked{{end}}>{{end}}</div>
+<div class="toggle-row"><div><strong>{{.T "internet.svc_azure"}}</strong><div class="desc">{{.T $o.AzureKey}} <a href="/server/internet/azure">{{.T "internet.tab_azure"}}</a></div></div></div>
+<div class="toggle-row"><div><strong>{{.T "internet.svc_keep_name"}}</strong><div class="desc">{{if $o.Keep.UseKeepConnect}}{{.TName "internet.keep_on" $o.Keep.KeepConnectHost}}{{else}}{{.T "internet.keep_off"}}{{end}} <a href="/server/internet/keep">{{.T "internet.tab_keep"}}</a></div></div></div>
+</div>
+{{if $o.DDNSKnown}}<div class="card-body"><p class="muted">{{.T "internet.restart_note"}}</p></div>
+<div class="card-foot"><button class="btn primary">{{icon "refresh"}}{{.T "internet.apply"}}</button></div>
+</form>{{end}}
+</section>
+</div>
+{{end}}

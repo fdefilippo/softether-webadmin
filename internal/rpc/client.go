@@ -26,9 +26,42 @@ import (
 )
 
 const (
-	callTimeout      = 15 * time.Second
+	// handshakeTimeout bounds the TLS handshake of every call, including those
+	// given a longer deadline by WithCallTimeout.
+	handshakeTimeout = 15 * time.Second
 	maxResponseBytes = 16 << 20
 )
+
+// callTimeout is the default deadline of one call. It is a variable only so
+// that tests can shorten it: a test that changes it must not run in parallel
+// with another (none of this package's tests calls t.Parallel), and must put
+// it back with t.Cleanup. A test that needs a different deadline for one call
+// only should use WithCallTimeout instead.
+var callTimeout = DefaultCallTimeout
+
+// DefaultCallTimeout is the deadline of a call that has no other (see
+// WithCallTimeout).
+const DefaultCallTimeout = 15 * time.Second
+
+type callTimeoutKey struct{}
+
+// WithCallTimeout returns a context that makes Client.Call use d as the
+// deadline of that call instead of the default 15 seconds. It is meant for
+// the few server operations that block while the server talks to an external
+// service (for example changing the DDNS hostname). A non-positive d leaves
+// the default in place. The handshake timeout and TrustServerCert are not
+// affected.
+func WithCallTimeout(ctx context.Context, d time.Duration) context.Context {
+	return context.WithValue(ctx, callTimeoutKey{}, d)
+}
+
+// timeoutFor returns the deadline of a call made with ctx.
+func timeoutFor(ctx context.Context) time.Duration {
+	if d, ok := ctx.Value(callTimeoutKey{}).(time.Duration); ok && d > 0 {
+		return d
+	}
+	return callTimeout
+}
 
 // Credential holds the credentials of one call. An empty Username means the
 // server administrator. It is never logged or persisted: String and GoString
@@ -84,7 +117,7 @@ func NewClient(baseURL string, pins PinStore, allowTOFU bool) *Client {
 			MinVersion:         tls.VersionTLS12,
 		},
 		DisableKeepAlives:   true,
-		TLSHandshakeTimeout: callTimeout,
+		TLSHandshakeTimeout: handshakeTimeout,
 	}
 	c.http = &http.Client{
 		Transport: tr,
@@ -198,7 +231,7 @@ func (c *Client) call(ctx context.Context, cred Credential, method string, param
 		return fmt.Errorf("%w: rpc: encode request: %w", ErrNotSent, err)
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	ctx, cancel := context.WithTimeout(ctx, timeoutFor(ctx))
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.url, bytes.NewReader(body))
 	if err != nil {

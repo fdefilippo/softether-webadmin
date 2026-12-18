@@ -191,6 +191,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	if sess, ok := SessionFrom(r.Context()); ok {
 		s.d.Sessions.Destroy(sess.ID)
 		s.pending.Drop(sess.ID)
+		s.backups.Drop(sess.ID)
 		ev.Role, ev.Hub = roleOf(sess), sess.Hub
 	}
 	ClearSessionCookie(w)

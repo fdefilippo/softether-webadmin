@@ -20,6 +20,7 @@ func TestNavServerOnly(t *testing.T) {
 		{Path: "/server/certificate", Key: "nav.certificate", Icon: "cert"},
 		{Path: "/server/cipher", Key: "nav.cipher", Icon: "lock"},
 		{Path: "/server/protocols", Key: "nav.protocols", Icon: "layers"},
+		{Path: "/server/internet", Key: "nav.internet", Icon: "globe"},
 		{Path: "/server/log", Key: "nav.log", Icon: "file"},
 		{Path: "/server/config", Key: "nav.config", Icon: "archive"},
 	}}, {Key: "nav.group.network", Items: []NavItem{
@@ -110,6 +111,7 @@ func TestBackPath(t *testing.T) {
 		"/server/protocols/openvpn":            "/server/protocols/openvpn",
 		"/server/protocols/openvpn/config.zip": "/server/protocols/openvpn",
 		"/server/protocols/etheripx":           "/server/protocols",
+		"/server/internet/apply":               "/server/internet",
 		"/hubs":                                "/hubs",
 		"/hubs/new":                            "/hubs/new",
 		"/hubs/online":                         "/hubs",

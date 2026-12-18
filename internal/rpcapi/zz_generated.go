@@ -1490,6 +1490,8 @@ type InternetSetting struct {
 	ProxyUsername string `json:"ProxyUsername_str"`
 	// Proxy server password
 	ProxyPassword string `json:"ProxyPassword_str"`
+	// Custom HTTP header sent through the proxy (INTERNET_SETTING.CustomHttpHeader, InRpcInternetSetting/OutRpcInternetSetting). DCSetInternetSetting copies the whole struct, so a Set that omits it clears it; carry it through a read-modify-write.
+	CustomHttpHeader string `json:"CustomHttpHeader_str"`
 }
 
 // Administration options
@@ -3373,5 +3375,19 @@ func (a API) AddWgk(ctx context.Context, cred rpc.Credential, in WgkList) (WgkLi
 func (a API) DeleteWgk(ctx context.Context, cred rpc.Credential, in WgkList) (WgkList, error) {
 	var out WgkList
 	err := a.c.Call(ctx, cred, "DeleteWgk", in, &out)
+	return out, err
+}
+
+// Get the Proxy Settings for Connecting to the DDNS server, as SoftEther VPN Stable 4.x spells the method (the typo "Settng" is SoftEther's: GetDDnsInternetSetting is the 5.x name). The 4.x InternetSetting has no CustomHttpHeader.
+func (a API) GetDDnsInternetSettng(ctx context.Context, cred rpc.Credential) (InternetSetting, error) {
+	var out InternetSetting
+	err := a.c.Call(ctx, cred, "GetDDnsInternetSettng", nil, &out)
+	return out, err
+}
+
+// Set the Proxy Settings for Connecting to the DDNS server, as SoftEther VPN Stable 4.x spells the method (the typo "Settng" is SoftEther's: SetDDnsInternetSetting is the 5.x name).
+func (a API) SetDDnsInternetSettng(ctx context.Context, cred rpc.Credential, in InternetSetting) (InternetSetting, error) {
+	var out InternetSetting
+	err := a.c.Call(ctx, cred, "SetDDnsInternetSettng", in, &out)
 	return out, err
 }

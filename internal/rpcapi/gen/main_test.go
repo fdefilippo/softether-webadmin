@@ -87,8 +87,16 @@ func TestAllStubMethodsGenerated(t *testing.T) {
 	if len(names) != 135 {
 		t.Fatalf("pinned stub count changed: %d", len(names))
 	}
-	if got := bytes.Count(b, []byte("func (a API) ")); got != len(names)+8 {
+	if got := bytes.Count(b, []byte("func (a API) ")); got != len(names)+10 {
 		t.Fatalf("got %d wrappers for %d stubs plus supplement", got, len(names))
+	}
+}
+
+func TestExtraMethodSummary(t *testing.T) {
+	extra := `{"methods":[{"method":"Read","out":"VpnRpcFoo","summary":"Stable 4.x spelling."}]}`
+	b, err := generate(nil, []byte(fixtureTypes), []byte(extra))
+	if err != nil || !strings.Contains(string(b), "// Stable 4.x spelling.\nfunc (a API) Read(") {
+		t.Fatalf("%s: %v", b, err)
 	}
 }
 
@@ -210,9 +218,9 @@ func TestAllTypesAndFieldsGenerated(t *testing.T) {
 			t.Errorf("missing type %s", m[1])
 		}
 	}
-	wantFields := len(regexp.MustCompile(`(?m)^\s*public [\w\[\]]+ \w+(?: = [^;]+)?;`).FindAll(types, -1)) + 2 + 8 + 28 + 2 + 2
+	wantFields := len(regexp.MustCompile(`(?m)^\s*public [\w\[\]]+ \w+(?: = [^;]+)?;`).FindAll(types, -1)) + 2 + 8 + 28 + 2 + 2 + 1
 	if fieldCount != wantFields {
-		t.Fatalf("generated %d fields, want %d including corrections, the extra types, the 28 CreateLink keys, the 2 CreateHub keys and the 2 SetUser hashes the stubs lack", fieldCount, wantFields)
+		t.Fatalf("generated %d fields, want %d including corrections, the extra types, the 28 CreateLink keys, the 2 CreateHub keys, the 2 SetUser hashes and the InternetSetting header the stubs lack", fieldCount, wantFields)
 	}
 }
 

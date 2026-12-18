@@ -45,6 +45,8 @@ type Folder struct {
 	Name    string
 	Items   []Item
 	Folders []*Folder
+	// Open and Close are the 1-based lines of the "{" and the "}" of the block.
+	Open, Close int
 }
 
 // Item is a "<type> <name> <value>" line, with name and value unescaped
@@ -52,6 +54,7 @@ type Folder struct {
 // byte; a byte Value is the base64 text.
 type Item struct {
 	Type, Name, Value string
+	Line              int // 1-based line of the item
 }
 
 // Folder returns the first subfolder called name, compared as SoftEther's
@@ -211,7 +214,7 @@ func (p *parser) folder(name string, depth int) (*Folder, error) {
 	if len(toks) != 1 || toks[0] != "{" {
 		return nil, p.errorf("expected \"{\" after declare")
 	}
-	f := &Folder{Name: name}
+	f := &Folder{Name: name, Open: p.line}
 	// SoftEther never writes two items or two subfolders with the same name
 	// in a folder; reading one back, its lookup returns whichever of them a
 	// binary search hits, so the panel could not tell what the server loads.
@@ -227,6 +230,7 @@ func (p *parser) folder(name string, depth int) (*Folder, error) {
 		kw := lowerASCIIString(toks[0])
 		switch {
 		case kw == "}" && len(toks) == 1:
+			f.Close = p.line
 			return f, nil
 		case kw == "declare" && len(toks) == 2:
 			sub, err := unescape(toks[1])
@@ -248,6 +252,7 @@ func (p *parser) folder(name string, depth int) (*Folder, error) {
 			if err != nil {
 				return nil, p.errorf("%v", err)
 			}
+			it.Line = p.line
 			key := upperASCIIString(it.Name)
 			if itemNames[key] {
 				return nil, p.errorf("duplicate item name")

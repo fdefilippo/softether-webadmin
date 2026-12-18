@@ -219,7 +219,12 @@ func (f *FakeServer) bridgeActive(i int) bool {
 // capsList builds the GetCaps reply. f.mu is held.
 func (f *FakeServer) capsList() rpcapi.Capslist {
 	out := rpcapi.Capslist{CapsList: []rpcapi.Caps{}}
-	for _, c := range f.br.caps {
+	// The capabilities of the Internet services follow the state (see
+	// internet.go); a value set with SetCaps can only turn them off.
+	caps := slices.DeleteFunc(slices.Clone(f.br.caps), func(c capEntry) bool {
+		return strings.HasPrefix(c.name, "b_support_ddns") || c.name == "b_support_azure" || c.name == "b_support_special_listener"
+	})
+	for _, c := range append(caps, f.internetCaps()...) {
 		if c.name == "b_local_bridge" && f.br.unsupported {
 			c.value = 0
 		}

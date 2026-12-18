@@ -199,7 +199,15 @@ func TestFakeConfig(t *testing.T) {
 		for f.Restarts() != 1 && time.Now().Before(deadline) {
 			time.Sleep(10 * time.Millisecond)
 		}
-		if _, err := api(t, f).GetServerStatus(ctx, rpc.Credential{Password: "new"}); err != nil {
+		// Restarts counts the restart when it begins: the listener may still be
+		// down, so the first answer is waited for, not assumed.
+		var err error
+		for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+			if _, err = api(t, f).GetServerStatus(ctx, rpc.Credential{Password: "new"}); err == nil {
+				break
+			}
+		}
+		if err != nil {
 			t.Errorf("new password: %v", err)
 		}
 		if _, err := api(t, f).GetServerStatus(ctx, rpc.Credential{Password: "old"}); err == nil {

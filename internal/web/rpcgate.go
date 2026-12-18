@@ -63,10 +63,12 @@ func (s *Server) publishProbe(ctx context.Context, gen uint64, st softether.Stat
 
 // sweepSessions drops the expired sessions, then the restores awaiting
 // confirmation of the sessions that are not there anymore, and the expired
-// ones (Ruling R9): a restore must not outlive its session.
+// ones (Ruling R9): a restore must not outlive its session. The marks of the
+// downloaded copies of those sessions go too.
 func (s *Server) sweepSessions() {
 	s.d.Sessions.Sweep()
 	s.pending.Sweep(s.d.Sessions.Live)
+	s.backups.Sweep(s.d.Sessions.Live)
 }
 
 // rpcCallError preserves both errors.Is/As and the generation of a failed call.

@@ -1,0 +1,41 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  <p class="breadcrumb">{{.T "nav.group.server"}} / {{.T "nav.internet"}}</p>
+  <h1>{{.T "nav.internet"}}</h1>
+  <p>{{.T "internet.lead"}}</p>
+</div></div>
+<div class="stack">
+{{template "tabs" .}}
+{{with $d.Notice}}{{if $d.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
+<section class="card">
+<form method="post" action="/server/internet/keep">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<div class="card-head"><div><h2>{{.T "internet.svc_keep_name"}}</h2><p>{{.T "internet.keep_help"}}</p></div></div>
+<div class="card-body"><div class="form">
+<div class="field"><label class="check" for="enabled"><input type="checkbox" id="enabled" name="enabled" value="on"{{if index $d.Input "enabled"}} checked{{end}}> {{.T "internet.keep_enabled"}}</label></div>
+<div class="field"><label for="host">{{.T "internet.keep_host"}}</label><input class="input" id="host" name="host" type="text" maxlength="255" autocomplete="off" spellcheck="false" value="{{index $d.Input "host"}}"{{with index $d.Errors "host"}} aria-invalid="true" aria-describedby="host-e"{{if $d.Focus "host"}} autofocus{{end}}{{end}}>{{with index $d.Errors "host"}}<span class="err" id="host-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="port">{{.T "internet.keep_port"}}</label><input class="input" id="port" name="port" type="text" inputmode="numeric" maxlength="5" autocomplete="off" value="{{index $d.Input "port"}}"{{with index $d.Errors "port"}} aria-invalid="true" aria-describedby="port-e"{{if $d.Focus "port"}} autofocus{{end}}{{end}}>{{with index $d.Errors "port"}}<span class="err" id="port-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="protocol">{{.T "internet.keep_protocol"}}</label><select class="input" id="protocol" name="protocol"{{with index $d.Errors "protocol"}} aria-invalid="true" aria-describedby="protocol-e"{{if $d.Focus "protocol"}} autofocus{{end}}{{end}}>{{if not $d.ProtocolKnown}}<option value="" selected>{{with index $d.Input "protocol"}}{{$.T "internet.keep_protocol_other" .}}{{end}}</option>{{end}}{{range $i := $d.Protocols}}<option value="{{$i}}"{{if $d.ProtocolSelected $i}} selected{{end}}>{{$.T (printf "internet.keep_protocol_%d" $i)}}</option>{{end}}</select>{{with index $d.Errors "protocol"}}<span class="err" id="protocol-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="interval">{{.T "internet.keep_interval"}}</label><input class="input" id="interval" name="interval" type="text" inputmode="numeric" maxlength="3" autocomplete="off" value="{{index $d.Input "interval"}}"{{with index $d.Errors "interval"}} aria-invalid="true" aria-describedby="interval-e"{{if $d.Focus "interval"}} autofocus{{end}}{{else}} aria-describedby="interval-h"{{end}}><span class="hint" id="interval-h">{{.T "internet.keep_interval_hint"}}</span>{{with index $d.Errors "interval"}}<span class="err" id="interval-e">{{.}}</span>{{end}}</div>
+</div></div>
+<div class="card-foot"><button class="btn primary">{{icon "check"}}{{.T "internet.keep_save"}}</button></div>
+</form>
+</section>
+<section class="card">
+{{if $d.SpecialKnown}}<form method="post" action="/server/internet/special">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<div class="card-head"><div><h2>VPN over ICMP / VPN over DNS</h2><p id="special-help">{{.T "internet.special_help"}}</p></div></div>
+<div class="card-body flush">
+<div class="toggle-row"><div><label for="icmp"><strong>VPN over ICMP</strong></label><div class="desc" id="icmp-d">{{.T "internet.special_icmp_help"}}</div></div><input class="switch" type="checkbox" role="switch" id="icmp" name="icmp" value="on" aria-describedby="icmp-d"{{if $d.Special.VpnOverIcmpListener}} checked{{end}}></div>
+<div class="toggle-row"><div><label for="dns"><strong>VPN over DNS</strong></label><div class="desc" id="dns-d">{{.T "internet.special_dns_help"}}</div></div><input class="switch" type="checkbox" role="switch" id="dns" name="dns" value="on" aria-describedby="dns-d"{{if $d.Special.VpnOverDnsListener}} checked{{end}}></div>
+</div>
+<div class="card-foot"><button class="btn primary">{{icon "check"}}{{.T "internet.special_save"}}</button></div>
+</form>
+{{else}}<div class="card-head"><div><h2>VPN over ICMP / VPN over DNS</h2></div></div>
+<div class="card-body"><p class="muted">{{.T "internet.special_unsupported"}}</p></div>
+{{end}}</section>
+</div>
+{{end}}

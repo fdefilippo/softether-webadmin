@@ -478,47 +478,25 @@ func (s *Server) applyRestore(w http.ResponseWriter, r *http.Request, sess *Sess
 			return nil
 		}
 
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), restoreDeadline)
-		defer cancel()
 		attempted = true
-		outcome, writeErr := s.execWriteLocked(ctx, func(wctx context.Context) error {
-			_, err := s.d.API.SetConfig(wctx, sess.Cred, rpcapi.Config{FileData: p.D})
-			return err
-		})
-		if outcome == WriteRefused {
-			res.Outcome = restoreFailed
-			var api *rpc.APIError
-			if errors.As(writeErr, &api) {
-				res.Detail = strings.TrimSpace(s.text(r, "error.api", api.Code) + " " + softetherErrorText(Negotiate(r), api.Code))
-			} else {
-				refused = writeErr
+		cw := s.writeConfigRestart(ctx, r, sess.Cred, p.D, before.StartTime.Time, oldPin, p.File.CertSHA256(), func(ctx context.Context, cw configWrite) {
+			var mm *rpc.CertMismatchError
+			switch {
+			case errors.As(cw.WaitErr, &mm):
+				res.Outcome, res.CertPresented = restoreDifferent, mm.Presented
+			case cw.WaitErr != nil:
+				s.d.Audit.Slog().Error("config restore: trust of the certificate of the file failed", "err", cw.WaitErr.Error())
+				res.Outcome = restoreUnverified
+			case !cw.Restarted || cw.AuthLost:
+				res.Outcome, authLost = restoreUnverified, cw.AuthLost
+			default:
+				s.verifyRestore(ctx, sess.Cred, p.File, &res)
 			}
+		})
+		waited = cw.Waited
+		if cw.Refused {
+			res.Outcome, res.Detail, refused = restoreFailed, cw.Detail, cw.Err
 			return nil
-		}
-		// Sent, or maybe sent: the server restarts, or it does not and the
-		// wait says so.
-		started := time.Now()
-		certFP := p.File.CertSHA256()
-		restarted, lost, waitErr := s.waitRestart(ctx, sess.Cred, before.StartTime.Time, oldPin, certFP)
-		waited = time.Since(started)
-		var mm *rpc.CertMismatchError
-		switch {
-		case errors.As(waitErr, &mm):
-			res.Outcome, res.CertPresented = restoreDifferent, mm.Presented
-		case waitErr != nil:
-			s.d.Audit.Slog().Error("config restore: trust of the certificate of the file failed", "err", waitErr.Error())
-			res.Outcome = restoreUnverified
-		case !restarted || lost:
-			res.Outcome, authLost = restoreUnverified, lost
-		default:
-			s.verifyRestore(ctx, sess.Cred, p.File, &res)
-		}
-
-		// Direct probe under the exclusive gate, as rotateCertificate.
-		st, probeErr := s.d.Prober.Probe(ctx)
-		s.publishState(st, probeErr)
-		if refreshErr := s.d.Setup.Refresh(ctx, st); refreshErr != nil {
-			s.d.Audit.Slog().Error("setup token refresh failed", "err", refreshErr.Error())
 		}
 		res.Closed = s.d.Sessions.DestroyOthers(sess.ID)
 		if authLost {
@@ -565,6 +543,69 @@ func (s *Server) applyRestore(w http.ResponseWriter, r *http.Request, sess *Sess
 	d := s.configPageData(sess)
 	d.Result = &res
 	s.rnd.Page(w, r, "server_config", d)
+}
+
+// configWrite is what writeConfigRestart did.
+type configWrite struct {
+	// Refused: SetConfig was refused, nothing changed and nothing was
+	// waited for. Detail is the SoftEther error, for the page, when the
+	// server refused it; Err is the error otherwise (not sent, not
+	// authorized), for failRPC.
+	Refused bool
+	Detail  string
+	Err     error
+	// Restarted, AuthLost and WaitErr are waitRestart's, Waited how long it
+	// took.
+	Restarted, AuthLost bool
+	WaitErr             error
+	Waited              time.Duration
+}
+
+// writeConfigRestart forgets every session's downloaded copy (the marks of
+// backupMarks and pendingStore), sends d to the server with SetConfig, once, and follows
+// the restart it causes. The caller holds exclusiveRPC; before is the
+// StartTime of the server before SetConfig, old and certFP are waitRestart's.
+// Everything is detached from the request and bounded by restoreDeadline: a
+// browser that goes away does not stop the wait or the check. Unless
+// SetConfig was refused, check runs once the wait is over, in that context
+// and with what the wait found; then the server is probed directly, under
+// the exclusive gate as rotateCertificate does, and its state published.
+func (s *Server) writeConfigRestart(ctx context.Context, r *http.Request, cred rpc.Credential, d []byte, before time.Time, old, certFP string, check func(context.Context, configWrite)) configWrite {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), restoreDeadline)
+	defer cancel()
+	var cw configWrite
+	// The restarted server keeps the ConfigRevision of the file it was
+	// sent: from now on no downloaded copy, of any session, is known to
+	// hold the configuration a later change would replace.
+	s.backups.Reset()
+	s.pending.ClearBackups()
+	outcome, err := s.execWriteLocked(ctx, func(wctx context.Context) error {
+		_, err := s.d.API.SetConfig(wctx, cred, rpcapi.Config{FileData: d})
+		return err
+	})
+	if outcome == WriteRefused {
+		cw.Refused = true
+		var api *rpc.APIError
+		if errors.As(err, &api) {
+			cw.Detail = strings.TrimSpace(s.text(r, "error.api", api.Code) + " " + softetherErrorText(Negotiate(r), api.Code))
+		} else {
+			cw.Err = err
+		}
+		return cw
+	}
+	// Sent, or maybe sent: the server restarts, or it does not and the wait
+	// says so.
+	started := time.Now()
+	cw.Restarted, cw.AuthLost, cw.WaitErr = s.waitRestart(ctx, cred, before, old, certFP)
+	cw.Waited = time.Since(started)
+	check(ctx, cw)
+
+	st, probeErr := s.d.Prober.Probe(ctx)
+	s.publishState(st, probeErr)
+	if refreshErr := s.d.Setup.Refresh(ctx, st); refreshErr != nil {
+		s.d.Audit.Slog().Error("setup token refresh failed", "err", refreshErr.Error())
+	}
+	return cw
 }
 
 // waitRestart waits, up to restartWait, for the server to come back after

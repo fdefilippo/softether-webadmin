@@ -63,10 +63,40 @@ func (s *Server) execWrite(ctx context.Context, wr writeReq, do func(context.Con
 	return outcome, callError(gen, err)
 }
 
+// writeTimeout is how long a write may take: the detached context of
+// execWriteLocked ends then.
+const writeTimeout = 30 * time.Second
+
+// execWriteOutsideGate is execWrite for the one write that may take minutes,
+// the change of the DDNS hostname, which waits for a service on the Internet
+// (up to 150 s): do runs once, detached from the browser, with timeout, and
+// WITHOUT the RPC gate. The gate is a sync.RWMutex: a shared hold of that
+// length would make every exclusiveRPC (restore or edit of the configuration,
+// change of the certificate) wait for it and, as a waiting writer keeps new
+// readers out, every other page and the probe loop with it. The price is that
+// such an operation may run meanwhile: a restart or a new certificate makes
+// the call fail or its outcome uncertain, which the caller already reports
+// as it does for any write. The call made by do must carry its own limit
+// (rpc.WithCallTimeout), or the client's of 15 s ends it first. The Flush
+// that follows a write not refused takes the gate, shared, for its own time.
+func (s *Server) execWriteOutsideGate(ctx context.Context, wr writeReq, timeout time.Duration, do func(context.Context) error) (WriteOutcome, error) {
+	outcome, err := s.execWriteLockedWithin(ctx, timeout, do)
+	if outcome != WriteRefused && wr.Cred.Username == "" {
+		// flushConfig reports nothing to the gate: the callback never fails.
+		_, _ = s.withRPC(ctx, func(ctx context.Context) error { s.flushConfig(ctx, wr); return nil })
+	}
+	return outcome, err
+}
+
 // execWriteLocked executes once, detached from browser cancellation. The caller
 // already holds a gate mode; this helper must never acquire rpcGate itself.
 func (s *Server) execWriteLocked(ctx context.Context, do func(context.Context) error) (WriteOutcome, error) {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	return s.execWriteLockedWithin(ctx, writeTimeout, do)
+}
+
+// execWriteLockedWithin is execWriteLocked with the write's time limit given.
+func (s *Server) execWriteLockedWithin(ctx context.Context, timeout time.Duration, do func(context.Context) error) (WriteOutcome, error) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
 	defer cancel()
 	err := do(ctx)
 	if err == nil {

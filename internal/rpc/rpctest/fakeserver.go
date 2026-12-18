@@ -96,6 +96,8 @@ type FakeServer struct {
 
 	cfg configState // GetConfig and SetConfig, see config.go
 
+	inet internetState // DDNS, VPN Azure, NAT traversal, keep-alive and the special listeners, see internet.go
+
 	lastAuthHub string                      // Hub of the latest authenticated request, "" for the server administrator
 	hubStatus   map[string]rpcapi.HubStatus // counters GetHubStatus reports, by Hub name in ASCII lower case
 }
@@ -244,6 +246,7 @@ func New(t testing.TB) *FakeServer {
 	f.ipsec = rpcapi.IPsecServices{IPsec_Secret: "vpn", L2TP_DefaultHub: "DEFAULT"}
 	f.hubs = []FakeHub{newFakeHub(0, "DEFAULT", true, rpcapi.HubTypeStandalone, false, "")}
 	f.br.initBridges()
+	f.inet = newInternetState()
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -425,8 +428,8 @@ func (f *FakeServer) RefuseOnce(method string, code int) {
 // developerOnlyMethods are the JSON-RPC methods of SoftEther VPN Developer
 // Edition 5.x that the Stable Edition 4.x does not have (Admin.c of both,
 // 4.44 and 5.02); the Stable Edition answers them with ERR_NOT_SUPPORTED. Its
-// own spelling of the DDNS methods (Get/SetDDnsInternetSettng) is not served
-// here: softether-webadmin calls neither.
+// own spelling of the DDNS proxy methods (Get/SetDDnsInternetSettng, with the
+// typo) is served on the Stable Edition only, see stableSpelling.
 var developerOnlyMethods = []string{
 	"AddWgk", "DeleteWgk", "EnumWgk",
 	"GetPortsUDP", "SetPortsUDP",
@@ -435,13 +438,29 @@ var developerOnlyMethods = []string{
 	"GetDDnsInternetSetting", "SetDDnsInternetSetting",
 }
 
+// Unsupported makes the server answer each of methods with ERR_NOT_SUPPORTED
+// (33) from now on, whatever the edition: a server that lacks them.
+func (f *FakeServer) Unsupported(methods ...string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.unsupported == nil {
+		f.unsupported = map[string]bool{}
+	}
+	for _, m := range methods {
+		f.unsupported[m] = true
+	}
+}
+
 // AsStableEdition makes the server answer the methods that only the
 // Developer Edition has with ERR_NOT_SUPPORTED (33), as SoftEther VPN Stable
-// Edition 4.x does, from now on.
+// Edition 4.x does, from now on. What Unsupported made unsupported before
+// stays so, and what comes after is added: the two can be called in any order.
 func (f *FakeServer) AsStableEdition() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.unsupported = map[string]bool{}
+	if f.unsupported == nil {
+		f.unsupported = map[string]bool{}
+	}
 	for _, m := range developerOnlyMethods {
 		f.unsupported[m] = true
 	}
@@ -740,6 +759,7 @@ func (f *FakeServer) handle(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("{invalid"))
 		return
 	}
+	f.waitInternet(r, req)
 	f.dispatch(w, req)
 }
 
@@ -1192,6 +1212,15 @@ func (f *FakeServer) dispatch(w http.ResponseWriter, req request) {
 			return
 		}
 		out = result
+	case "GetDDnsClientStatus", "ChangeDDnsClientHostname", "GetDDnsInternetSetting", "SetDDnsInternetSetting",
+		"GetDDnsInternetSettng", "SetDDnsInternetSettng",
+		"GetAzureStatus", "SetAzureStatus", "GetKeep", "SetKeep", "GetSpecialListener", "SetSpecialListener":
+		result, e := f.internetCall(req)
+		if e != nil {
+			reply(w, req.ID, nil, e.code, e.msg)
+			return
+		}
+		out = result
 	case "GetSysLog", "SetSysLog":
 		result, e := f.syslogCall(req)
 		if e != nil {
@@ -1200,7 +1229,10 @@ func (f *FakeServer) dispatch(w http.ResponseWriter, req request) {
 		}
 		out = result
 	default:
-		reply(w, req.ID, nil, 1, "not supported")
+		// A method the fake has not got: SoftEther 5.x answers ERR_NOT_SUPPORTED
+		// (33) to any name its dispatcher does not know (AdminDispatch,
+		// JsonRpcProcRequestObject), as it does to one the edition lacks.
+		reply(w, req.ID, nil, errHubNotSupported.code, errHubNotSupported.msg)
 		return
 	}
 	reply(w, req.ID, out, 0, "")

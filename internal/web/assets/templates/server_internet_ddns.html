@@ -1,0 +1,60 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  <p class="breadcrumb">{{.T "nav.group.server"}} / {{.T "nav.internet"}}</p>
+  <h1>{{.T "nav.internet"}}</h1>
+  <p>{{.T "internet.lead"}}</p>
+</div></div>
+<div class="stack">
+{{template "tabs" .}}
+{{with $d.Notice}}{{if $d.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
+{{if not $d.On}}
+<section class="card"><div class="card-body"><p class="muted">{{.T "internet.ddns_off_page"}} <a href="/server/internet">{{.T "internet.tab_overview"}}</a></p></div></section>
+{{else}}
+<section class="card">
+<div class="card-head"><div><h2>{{.T "internet.ddns_status_title"}}</h2></div></div>
+<div class="card-body"><dl class="kv">
+<dt>{{.T "internet.ddns_hostname"}}</dt><dd><code>{{$d.Status.CurrentHostName}}</code></dd>
+<dt>{{.T "internet.ddns_fqdn"}}</dt><dd><code>{{$d.Fqdn}}</code></dd>
+{{with $d.Status.CurrentIPv4}}<dt>IPv4</dt><dd><code>{{.}}</code></dd>{{end}}
+{{with $d.Status.CurrentIPv6}}<dt>IPv6</dt><dd><code>{{.}}</code></dd>{{end}}
+</dl>
+{{with $d.StatusErrs}}<div class="alert warn" id="ddns-error" role="status">{{icon "warn"}}<div><p>{{$.T "internet.ddns_status_error"}}</p><ul>{{range .}}<li>{{.}}</li>{{end}}</ul></div></div>{{end}}
+</div>
+</section>
+<section class="card">
+<form method="post" action="/server/internet/ddns/hostname">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<div class="card-head"><div><h2>{{.T "internet.ddns_hostname_title"}}</h2><p>{{.T "internet.ddns_hostname_help"}}</p></div></div>
+<div class="card-body"><div class="form">
+<div class="field"><label for="hostname">{{.T "internet.ddns_hostname"}}</label><input class="input" id="hostname" name="hostname" type="text" maxlength="31" autocomplete="off" spellcheck="false" value="{{index $d.Input "hostname"}}"{{with index $d.Errors "hostname"}} aria-invalid="true" aria-describedby="hostname-e"{{if $d.Focus "hostname"}} autofocus{{end}}{{else}} aria-describedby="hostname-h"{{end}}><span class="hint" id="hostname-h">{{if $d.Status.DnsSuffix}}{{.T "internet.ddns_hostname_hint" $d.Status.DnsSuffix}}{{else}}{{.T "internet.ddns_hostname_hint_plain"}}{{end}}</span>{{with index $d.Errors "hostname"}}<span class="err" id="hostname-e">{{.}}</span>{{end}}</div>
+</div></div>
+<div class="card-foot"><button class="btn primary">{{icon "check"}}{{.T "internet.ddns_hostname_change"}}</button></div>
+</form>
+</section>
+{{if $d.ProxyKnown}}
+<section class="card">
+<form method="post" action="/server/internet/ddns/proxy">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<div class="card-head"><div><h2>{{.T "internet.ddns_proxy_title"}}</h2><p>{{.T "internet.ddns_proxy_help"}}</p></div></div>
+<div class="card-body"><div class="form">
+<div class="field"><label for="proxy_type">{{.T "internet.ddns_proxy_type"}}</label><select class="input" id="proxy_type" name="proxy_type"{{with index $d.Errors "proxy_type"}} aria-invalid="true" aria-describedby="proxy_type-e"{{if $d.Focus "proxy_type"}} autofocus{{end}}{{else}} aria-describedby="proxy_type-h"{{end}}>{{if not $d.TypeKnown}}<option value="" selected>{{with index $d.Input "proxy_type"}}{{$.T "internet.ddns_proxy_type_other" .}}{{end}}</option>{{end}}{{range $i := $d.ProxyTypes}}<option value="{{$i}}"{{if $d.TypeSelected $i}} selected{{end}}>{{$.T (printf "internet.ddns_proxy_type_%d" $i)}}</option>{{end}}</select><span class="hint" id="proxy_type-h">{{.T "internet.ddns_proxy_type_hint"}}</span>{{with index $d.Errors "proxy_type"}}<span class="err" id="proxy_type-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="proxy_host">{{.T "internet.ddns_proxy_host"}}</label><input class="input" id="proxy_host" name="proxy_host" type="text" maxlength="255" autocomplete="off" spellcheck="false" value="{{index $d.Input "proxy_host"}}"{{with index $d.Errors "proxy_host"}} aria-invalid="true" aria-describedby="proxy_host-e"{{if $d.Focus "proxy_host"}} autofocus{{end}}{{end}}>{{with index $d.Errors "proxy_host"}}<span class="err" id="proxy_host-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="proxy_port">{{.T "internet.ddns_proxy_port"}}</label><input class="input" id="proxy_port" name="proxy_port" type="text" inputmode="numeric" maxlength="5" autocomplete="off" value="{{index $d.Input "proxy_port"}}"{{with index $d.Errors "proxy_port"}} aria-invalid="true" aria-describedby="proxy_port-e"{{if $d.Focus "proxy_port"}} autofocus{{end}}{{end}}>{{with index $d.Errors "proxy_port"}}<span class="err" id="proxy_port-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="proxy_user">{{.T "internet.ddns_proxy_user"}}</label><input class="input" id="proxy_user" name="proxy_user" type="text" maxlength="255" autocomplete="off" spellcheck="false" value="{{index $d.Input "proxy_user"}}"{{with index $d.Errors "proxy_user"}} aria-invalid="true" aria-describedby="proxy_user-e"{{if $d.Focus "proxy_user"}} autofocus{{end}}{{end}}>{{with index $d.Errors "proxy_user"}}<span class="err" id="proxy_user-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="proxy_password">{{.T "internet.ddns_proxy_password"}}</label><input class="input" id="proxy_password" name="proxy_password" type="password" autocomplete="new-password" maxlength="255"{{with index $d.Errors "proxy_password"}} aria-invalid="true" aria-describedby="proxy_password-e"{{if $d.Focus "proxy_password"}} autofocus{{end}}{{else}} aria-describedby="proxy_password-h"{{end}}><span class="hint" id="proxy_password-h">{{if $d.HasPassword}}{{.T "internet.ddns_proxy_pw_set"}}{{else}}{{.T "internet.ddns_proxy_pw_hint"}}{{end}}</span>{{with index $d.Errors "proxy_password"}}<span class="err" id="proxy_password-e">{{.}}</span>{{end}}</div>
+{{if $d.HasPassword}}<div class="field"><label class="check" for="proxy_clear"><input type="checkbox" id="proxy_clear" name="proxy_clear" value="on"> {{.T "internet.ddns_proxy_clear"}}</label></div>{{end}}
+</div></div>
+<div class="card-foot"><button class="btn primary">{{icon "check"}}{{.T "internet.ddns_proxy_save"}}</button></div>
+</form>
+</section>
+{{else if $d.ProxyErr}}
+<section class="card"><div class="card-body"><div class="alert warn" id="proxy-error" role="status">{{icon "warn"}}<div><p>{{.T "internet.ddns_proxy_read_failed"}}</p></div></div></div></section>
+{{else}}
+<section class="card"><div class="card-body"><p class="muted">{{.T "internet.ddns_proxy_unavailable"}}</p></div></section>
+{{end}}
+{{end}}
+</div>
+{{end}}

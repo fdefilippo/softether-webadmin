@@ -5,6 +5,56 @@ so every tag `vX.Y.Z` needs a `## [X.Y.Z]` section here before it is pushed.
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-18
+
+Internet services of the server, and a fix to the Backup page of 0.9.0.
+
+### Added
+
+- **Internet services page: Dynamic DNS, VPN Azure, NAT traversal, keep-alive, VPN over ICMP/DNS.**
+  A new "Internet services" page in the Server menu (server administrator only, between Protocols and
+  Log) has four tabs. **Overview** lists the services that contact servers on the Internet now
+  (Dynamic DNS, VPN Azure, NAT Traversal, Keep Alive with its host; NAT Traversal shows as "unknown
+  state" when the configuration cannot be read) and has the two switches that no RPC call changes,
+  Dynamic DNS and NAT Traversal. The panel changes only those lines of `vpn_server.config`
+  (`DDnsClient/Disabled`, `ServerConfiguration/DisableNatTraversal`, every other byte of the file is
+  left as it is) and restarts the server with one `SetConfig`, for both switches together. Like the
+  restore of the Backup page, it needs the current configuration downloaded in the same session
+  (the `ConfigRevision` is compared again just before sending), asks for a confirmation that says all
+  VPN sessions and Cascade Connections drop, waits up to 30 seconds for the server and checks the
+  result: `done`, `unchanged`, `not_applied`, `unverified` or `failed`. If the restarted server no longer takes the password of the session, the outcome is recorded as it is known and the session ends (log in again). Every write that restarts the
+  server (a change here, or a restore) makes all sessions forget their downloaded copy, so the next
+  change needs a new download. Switching Dynamic DNS off loses, as SoftEther does, the hostname, the
+  proxy and the switch of VPN Azure, which stays off when Dynamic DNS is switched on again: the
+  confirmation says so. **DDNS** shows the status (hostname, FQDN, IPv4 and IPv6, last errors),
+  changes the hostname (at most 31 characters; one call to the real service that may take about 150
+  seconds and is never repeated: a reverse proxy in front of the panel with a shorter timeout can
+  cut the page, and the change may still happen) and sets the proxy (direct, HTTP or SOCKS; the
+  password never comes back, and the custom HTTP header of 5.x is kept as it is). On Stable Edition
+  4.x the proxy is set with the 4.x spelling of the same calls (`GetDDnsInternetSettng` and
+  `SetDDnsInternetSettng`), which has no custom HTTP header: the panel keeps nothing for it. A save of
+  the proxy never waits for a hostname change in progress (which may take about 150 seconds): it
+  answers 409, "Another Dynamic DNS change (hostname or proxy) is in progress: try again in a
+  moment", and so does a second proxy save made at the same time. Confirming a hostname the server
+  already has (a second click, a second administrator) makes no call and no audit event and answers
+  "Hostname changed". **VPN Azure** switches it on and off (it needs Dynamic DNS and a Standalone
+  Server) and shows `<hostname>.vpnazure.net`.
+  **Keep-alive and ICMP/DNS** sets Keep Alive (host, port, TCP or UDP, interval from 5 to 600 s,
+  checked before the call; SoftEther refuses an empty host or a bad port with 38 only when Keep Alive
+  is on, and always moves the interval into its limits, 5 to 600, in silence) and VPN over ICMP
+  and VPN over DNS (the server may refuse them with 140, without privileges, or 141, with UDP port 53
+  busy, and the page says why). Tried on a real Developer Edition 5.2.5189 and Stable Edition 4.42;
+  a hostname change against the real Dynamic DNS service is not tried (it would register a name).
+  Audit events: `internet_services_set`, `ddns_hostname_set`, `ddns_proxy_set`, `azure_set`,
+  `keep_set` and `special_listener_set`, never with the file or a password.
+
+### Fixed
+
+- **Backup: a download that finished after a restart no longer leaves a mark.** The mark that says a
+  session downloaded the current configuration is now published only if no restart of the server
+  (a restore, or a change of the Internet services) happened while the file was being sent; before,
+  a download that outlived the restart could have a stale copy accepted at the next confirmation.
+
 ## [0.9.0] - 2026-12-17
 
 The version jumps from 0.1.8 to 0.9.0: the panel now covers most of what Server Manager
