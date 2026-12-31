@@ -564,7 +564,7 @@ func TestObservedTLSVersion(t *testing.T) {
 	}
 	srv.StartTLS()
 	defer srv.Close()
-	c := NewClient(srv.URL, PinStore{Path: filepath.Join(t.TempDir(), "pin")}, true)
+	c := NewClient(srv.URL, PinStore{Path: filepath.Join(t.TempDir(), "state", "pin")}, true)
 	if v := c.ObservedTLSVersion(); v != 0 {
 		t.Fatalf("version before any call = %#x", v)
 	}

@@ -114,7 +114,7 @@ func noPasswordAnywhere(t *testing.T, e *env, recs ...*httptest.ResponseRecorder
 // when it refuses the administrator's too.
 func serverPassword(t *testing.T, e *env) string {
 	t.Helper()
-	api := rpcapi.New(rpc.NewClient(e.fake.URL(), rpc.PinStore{Path: filepath.Join(t.TempDir(), "pin")}, true))
+	api := rpcapi.New(rpc.NewClient(e.fake.URL(), rpc.PinStore{Path: filepath.Join(t.TempDir(), "state", "pin")}, true))
 	ctx := context.Background()
 	if _, err := api.Test(ctx, rpc.Credential{Password: "not the password"}, rpcapi.Test{}); err == nil {
 		return "empty"
