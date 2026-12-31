@@ -71,7 +71,8 @@ type configEditResult struct {
 }
 
 // applyConfigEdits sets the items of edits in the configuration of the
-// server, with no other call to the server in flight (exclusiveRPC):
+// server with cred, the credential of the server administrator, and with no
+// other call to the server in flight (exclusiveRPC):
 // GetConfig, refused if wantRev is given and the ConfigRevision is another
 // (Stale) or the file does not take the edits (Unreadable); the current
 // values (Before), and nothing more if they are already the wanted ones;
@@ -97,13 +98,30 @@ type configEditResult struct {
 // file.
 //
 // The caller holds the "server-config" object lock.
-func (s *Server) applyConfigEdits(r *http.Request, sess *Session, edits []softcfg.Edit, wantRev *uint32) (configEditResult, error) {
+func (s *Server) applyConfigEdits(r *http.Request, cred rpc.Credential, edits []softcfg.Edit, wantRev *uint32) (configEditResult, error) {
+	var (
+		res configEditResult
+		err error
+	)
+	_ = s.exclusiveRPC(r.Context(), func(ctx context.Context) error {
+		res, err = s.applyConfigEditsLocked(ctx, r, cred, edits, wantRev)
+		return nil
+	})
+	return res, err
+}
+
+// applyConfigEditsLocked is applyConfigEdits for a caller that already holds
+// exclusiveRPC (and the "server-config" object lock): the "Restore to Factory
+// Default", which changes the TLS versions in the exclusive section in which
+// it reset the server. ctx is what the calls before SetConfig run with; r
+// gives the language of the detail of a refusal.
+func (s *Server) applyConfigEditsLocked(ctx context.Context, r *http.Request, cred rpc.Credential, edits []softcfg.Edit, wantRev *uint32) (configEditResult, error) {
 	var (
 		res       configEditResult
 		attempted bool
 		waited    time.Duration
 	)
-	err := s.exclusiveRPC(r.Context(), func(ctx context.Context) error {
+	err := func() error {
 		s.mu.RLock()
 		generation := s.stateGen
 		s.mu.RUnlock()
@@ -112,7 +130,7 @@ func (s *Server) applyConfigEdits(r *http.Request, sess *Session, edits []softcf
 			return callError(generation, fmt.Errorf("%s: %w", method, err))
 		}
 
-		cur, err := s.d.API.GetConfig(ctx, sess.Cred)
+		cur, err := s.d.API.GetConfig(ctx, cred)
 		if err != nil {
 			return failed("GetConfig", err)
 		}
@@ -144,7 +162,7 @@ func (s *Server) applyConfigEdits(r *http.Request, sess *Session, edits []softcf
 			return nil
 		}
 
-		status, err := s.d.API.GetServerStatus(ctx, sess.Cred)
+		status, err := s.d.API.GetServerStatus(ctx, cred)
 		if err != nil {
 			return failed("GetServerStatus", err)
 		}
@@ -152,7 +170,7 @@ func (s *Server) applyConfigEdits(r *http.Request, sess *Session, edits []softcf
 		// The certificate does not change: there is none to trust, and so
 		// waitRestart needs no pin.
 		attempted = true
-		cw := s.writeConfigRestart(ctx, r, sess.Cred, next, status.StartTime.Time, "", "", func(ctx context.Context, cw configWrite) {
+		cw := s.writeConfigRestart(ctx, r, cred, next, status.StartTime.Time, "", "", func(ctx context.Context, cw configWrite) {
 			switch {
 			case cw.WaitErr != nil:
 				s.d.Audit.Slog().Error("config edit: wait for the restart failed", "err", cw.WaitErr.Error())
@@ -166,7 +184,7 @@ func (s *Server) applyConfigEdits(r *http.Request, sess *Session, edits []softcf
 				res.Unauthorized = fmt.Errorf("GetServerStatus: %w", rpc.ErrUnauthorized)
 			default:
 				var verr error
-				res.Outcome, res.After, verr = s.verifyEdits(ctx, sess.Cred, edits)
+				res.Outcome, res.After, verr = s.verifyEdits(ctx, cred, edits)
 				if errors.Is(verr, rpc.ErrUnauthorized) {
 					res.Unauthorized = fmt.Errorf("GetConfig: %w", verr)
 				}
@@ -178,7 +196,7 @@ func (s *Server) applyConfigEdits(r *http.Request, sess *Session, edits []softcf
 			return cw.Err // nil when SoftEther refused it: Detail says why
 		}
 		return nil
-	})
+	}()
 	if attempted {
 		s.d.Audit.Slog().Info("config edit", "wait_ms", waited.Milliseconds(), "outcome", string(res.Outcome), "items", editNames(edits))
 	}

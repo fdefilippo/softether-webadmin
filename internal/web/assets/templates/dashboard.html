@@ -6,8 +6,21 @@
   <h1>{{$.T "dashboard.title"}}</h1>
 </div></div>
 <div class="stack">
-{{with .Data.Notice}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}
+{{with .Data.Notice}}{{if $.Data.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
 
+{{with .Data.AdminMsg}}{{if .Head}}
+<div class="alert info admin-msg" role="status" id="admin-msg">{{icon "info"}}<div>
+  <h2>{{$.T "dashboard.admin_msg"}}</h2>
+  <pre>{{.Head}}</pre>
+  {{if .Rest}}<details><summary>{{$.T "dashboard.admin_msg_more" .More}}</summary>
+  <pre>{{.Rest}}</pre></details>{{end}}
+</div></div>
+{{end}}{{end}}
+{{if .Data.EasySetup}}<div class="alert info" role="status" id="easysetup-offer">{{icon "info"}}<div>
+  <h2>{{$.T "easysetup.offer_title"}}</h2>
+  <p>{{$.T "easysetup.offer"}}</p>
+  <p><a class="btn" href="/server/easysetup">{{$.T "easysetup.offer_link"}}</a></p>
+</div></div>{{end}}
 {{with .AdminIP}}
 {{if .Unreadable}}
 <div class="alert warn" role="alert" id="adminip">{{icon "warn"}}<div><p>{{$.T "adminip.unreadable"}}</p></div></div>

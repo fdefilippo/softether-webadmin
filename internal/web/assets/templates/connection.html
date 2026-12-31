@@ -1,0 +1,40 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}{{$c := $d.Info}}
+<div class="page-head"><div>
+  <p class="breadcrumb">{{.T "nav.group.server"}} / <a href="/server/connections">{{.T "nav.connections"}}</a> / <bdi>{{$c.Name}}</bdi></p>
+  <h1><bdi>{{$c.Name}}</bdi></h1>
+  <p>{{.T "conn.page_lead"}}</p>
+</div><div class="actions"><a class="btn" id="connections-refresh" href="{{$d.Refresh}}">{{icon "refresh"}}{{.T "conn.refresh"}}</a>{{if not $d.Own}}<form method="post" action="/server/connections/disconnect"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="name" value="{{$c.Name}}"><input type="hidden" name="from" value="info"><button class="btn danger">{{.T "conn.disconnect"}}</button></form>{{end}}</div></div>
+<div class="stack">
+{{if $d.Own}}<p class="muted" id="why-disconnect">{{.T "conn.own_note"}}</p>{{end}}
+<section class="card">
+<div class="card-head"><div><h2>{{.T "conn.g_connection"}}</h2></div></div>
+<div class="card-body"><dl class="kv">
+<dt>{{.T "conn.f_name"}}</dt><dd><bdi>{{$c.Name}}</bdi></dd>
+<dt>{{.T "conn.f_type"}}</dt><dd>{{.ConnType $c.Type}}{{if $d.Own}} <span class="tag">{{.T "conn.own"}}</span>{{end}}</dd>
+<dt>{{.T "conn.f_hostname"}}</dt><dd>{{with $c.Hostname}}<bdi>{{.}}</bdi>{{else}}&ndash;{{end}}</dd>
+<dt>{{.T "conn.f_ip"}}</dt><dd>{{with $d.IP}}<span class="mono">{{.}}</span>{{else}}&ndash;{{end}}</dd>
+<dt>{{.T "conn.f_port"}}</dt><dd>{{$c.Port}}</dd>
+<dt>{{.T "conn.f_started"}}</dt><dd class="nowrap">{{if $d.Started.IsZero}}&ndash;{{else}}{{$d.Started.UTC.Format "2006-01-02 15:04:05"}} UTC{{end}}</dd>
+</dl></div>
+</section>
+<section class="card">
+<div class="card-head"><div><h2>{{.T "conn.g_server"}}</h2></div></div>
+<div class="card-body"><dl class="kv">
+<dt>{{.T "conn.f_product"}}</dt><dd>{{with $c.ServerStr}}<bdi>{{.}}</bdi>{{else}}&ndash;{{end}}</dd>
+<dt>{{.T "conn.f_version"}}</dt><dd>{{with $d.ServerVersion}}{{.}}{{else}}&ndash;{{end}}</dd>
+<dt>{{.T "conn.f_build"}}</dt><dd>{{if $c.ServerBuild}}{{$c.ServerBuild}}{{else}}&ndash;{{end}}</dd>
+</dl></div>
+</section>
+{{if $d.ShowClient}}<section class="card" id="conn-client">
+<div class="card-head"><div><h2>{{.T "conn.g_client"}}</h2></div></div>
+<div class="card-body"><dl class="kv">
+<dt>{{.T "conn.f_product"}}</dt><dd>{{with $c.ClientStr}}<bdi>{{.}}</bdi>{{else}}&ndash;{{end}}</dd>
+<dt>{{.T "conn.f_version"}}</dt><dd>{{with $d.ClientVersion}}{{.}}{{else}}&ndash;{{end}}</dd>
+<dt>{{.T "conn.f_build"}}</dt><dd>{{if $c.ClientBuild}}{{$c.ClientBuild}}{{else}}&ndash;{{end}}</dd>
+</dl></div>
+</section>{{end}}
+</div>
+{{end}}

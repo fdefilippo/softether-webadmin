@@ -2370,6 +2370,30 @@ type SetPassword struct {
 	PlainTextPassword string `json:"PlainTextPassword_str"`
 }
 
+// Network adapters of a Windows server and their VLAN transparency setting (RPC_ENUM_ETH_VLAN).
+type EnumEthVLan struct {
+	// The adapters; the key is absent when there is none.
+	Devices []EnumEthVLanItem `json:"Devices"`
+}
+
+// A network adapter of a Windows server as the VLAN Transparency Setting Tool lists it (RPC_ENUM_ETH_VLAN_ITEM).
+type EnumEthVLanItem struct {
+	// Network adapter name; the name SetEnableEthVLan takes in StrValue_str.
+	DeviceName string `json:"DeviceName_str"`
+	// GUID of the adapter.
+	Guid string `json:"Guid_str"`
+	// Device Instance ID.
+	DeviceInstanceId string `json:"DeviceInstanceId_str"`
+	// Driver file name.
+	DriverName string `json:"DriverName_str"`
+	// Driver type (Intel, Broadcom, Marvell).
+	DriverType string `json:"DriverType_str"`
+	// Whether the tool can set the VLAN transparency of this adapter; the VPN Server Manager lists only these.
+	Support bool `json:"Support_bool"`
+	// Whether the VLAN transparency is set in the Windows registry.
+	Enabled bool `json:"Enabled_bool"`
+}
+
 // UDP ports the server listens on (RPC_PORTS).
 type UDPPorts struct {
 	Ports []uint32 `json:"Ports_u32"`
@@ -3335,6 +3359,20 @@ func (a API) SetVgsConfig(ctx context.Context, cred rpc.Credential, in VgsConfig
 func (a API) GetVgsConfig(ctx context.Context, cred rpc.Credential) (VgsConfig, error) {
 	var out VgsConfig
 	err := a.c.Call(ctx, cred, "GetVgsConfig", nil, &out)
+	return out, err
+}
+
+// Enumerate the network adapters whose VLAN transparency the server can set (VLAN Transparency Setting Tool). Windows only: any other server answers ERR_NOT_SUPPORTED (33). Server administrator only.
+func (a API) EnumEthVLan(ctx context.Context, cred rpc.Credential) (EnumEthVLan, error) {
+	var out EnumEthVLan
+	err := a.c.Call(ctx, cred, "EnumEthVLan", nil, &out)
+	return out, err
+}
+
+// Set (IntValue_u32 1) or unset (0) the VLAN transparency of the network adapter named in StrValue_str, in the Windows registry; it applies after Windows is restarted. Windows only: any other server answers ERR_NOT_SUPPORTED (33). Server administrator only.
+func (a API) SetEnableEthVLan(ctx context.Context, cred rpc.Credential, in Test) (Test, error) {
+	var out Test
+	err := a.c.Call(ctx, cred, "SetEnableEthVLan", in, &out)
 	return out, err
 }
 func (a API) GetServerCipherList(ctx context.Context, cred rpc.Credential) (Str, error) {

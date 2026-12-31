@@ -411,6 +411,54 @@ func runHubSessions(t *testing.T, apiURL string, developer bool) {
 		}
 	})
 
+	// deleteIPEntry deletes entries[i] of the IP table from the panel, with
+	// form, the form of its row, and checks that it went and the others
+	// stayed.
+	//
+	// Both entries are addresses of a virtual host of SecureNAT, which sends
+	// every few seconds: the server then learns the address again, before
+	// the panel reads the table (the panel says "learnt again", not "not
+	// deleted") or after it (the panel says deleted, and the entry is back
+	// when the test reads the table). On 5.x the entry that is back has the
+	// key of the deleted one, so the two are told apart by the creation
+	// time: the deleted entry is gone when no entry of its address and
+	// session is as old as it was.
+	deleteIPEntry := func(t *testing.T, d *daemon, entries []rpcapi.EnumIpTableItem, i int, form url.Values) {
+		t.Helper()
+		gone := entries[i]
+		same := func(a, b rpcapi.EnumIpTableItem) bool {
+			return a.IpAddress == b.IpAddress && a.SessionName == b.SessionName
+		}
+		rec := d.do("POST", "/hub/sessions/ip/delete", form)
+		loc := rec.Header().Get("Location")
+		notice := "hubtable.deleted"
+		if loc == ipPath+"&notice=hubtable.relearnt" {
+			notice = "hubtable.relearnt"
+		}
+		d.wantRedirect(rec, ipPath+"&notice="+notice)
+		mustContain(t, "the page after the deletion", getOK(d, loc), tr(notice))
+
+		got := ipTable()
+		want := len(entries) - 1
+		switch j := slices.IndexFunc(got, func(e rpcapi.EnumIpTableItem) bool { return same(e, gone) }); {
+		case j >= 0 && !got[j].CreatedTime.After(gone.CreatedTime.Time):
+			t.Errorf("IP table after deleting %s of %s = %+v: the entry created %v is still there", gone.IpAddress, gone.SessionName, got, gone.CreatedTime.Time)
+		case j >= 0:
+			want = len(entries)
+			t.Logf("%s of %s was learnt again (the panel said %s): created %v, before %v", gone.IpAddress, gone.SessionName, notice, got[j].CreatedTime.Time, gone.CreatedTime.Time)
+		case notice == "hubtable.relearnt":
+			t.Errorf("the panel said learnt again, but %s of %s is not in the table: %+v", gone.IpAddress, gone.SessionName, got)
+		}
+		if len(got) != want {
+			t.Errorf("IP table after deleting %s of %s = %+v, want %d entries", gone.IpAddress, gone.SessionName, got, want)
+		}
+		for _, e := range entries {
+			if !same(e, gone) && !slices.ContainsFunc(got, func(g rpcapi.EnumIpTableItem) bool { return same(g, e) }) {
+				t.Errorf("IP table after deleting %s of %s = %+v, %s of %s is gone", gone.IpAddress, gone.SessionName, got, e.IpAddress, e.SessionName)
+			}
+		}
+	}
+
 	t.Run("ip table", func(t *testing.T) {
 		d := root.with(t)
 		body := getOK(d, ipPath)
@@ -449,39 +497,8 @@ func runHubSessions(t *testing.T, apiURL string, developer bool) {
 				t.Fatalf("the IP table has %d entries after the forced POST on the second, want %d", len(got), len(entries))
 			}
 
-			// The first one goes, the second stays. The first is the address
-			// of the virtual host of SecureNAT, which may send at once and be
-			// learnt again: then it is back, created after the deletion, and
-			// the panel says so instead of "not deleted".
-			rec = d.do("POST", "/hub/sessions/ip/delete", forms[0])
-			loc := rec.Header().Get("Location")
-			relearnt := loc == ipPath+"&notice=hubtable.relearnt"
-			if !relearnt {
-				d.wantRedirect(rec, ipPath+"&notice=hubtable.deleted")
-			}
-			notice := "hubtable.deleted"
-			if relearnt {
-				notice = "hubtable.relearnt"
-			}
-			mustContain(t, "the page after the deletion", getOK(d, loc), tr(notice))
-			got := ipTable()
-			isFirst := func(e rpcapi.EnumIpTableItem) bool {
-				return e.IpAddress == first.IpAddress && e.SessionName == first.SessionName
-			}
-			isSecond := func(e rpcapi.EnumIpTableItem) bool {
-				return e.IpAddress == second.IpAddress && e.SessionName == second.SessionName
-			}
-			if !slices.ContainsFunc(got, isSecond) {
-				t.Errorf("IP table after deleting the first = %+v, %s of %s is gone", got, second.IpAddress, second.SessionName)
-			}
-			if i := slices.IndexFunc(got, isFirst); relearnt {
-				if i < 0 || !got[i].CreatedTime.After(first.CreatedTime.Time) || len(got) != len(entries) {
-					t.Errorf("IP table after a deletion said learnt again = %+v, want %s of %s back, created after %v", got, first.IpAddress, first.SessionName, first.CreatedTime.Time)
-				}
-				t.Logf("the first entry was learnt again at once: created %v, before %v", got[i].CreatedTime.Time, first.CreatedTime.Time)
-			} else if i >= 0 || len(got) != len(entries)-1 {
-				t.Errorf("IP table after deleting the first = %+v, want only %s of %s", got, second.IpAddress, second.SessionName)
-			}
+			// The first one goes, the second stays.
+			deleteIPEntry(t, d, entries, 0, forms[0])
 			return
 		}
 		// 4.x: the keys differ, every entry can be deleted, exactly.
@@ -493,13 +510,8 @@ func runHubSessions(t *testing.T, apiURL string, developer bool) {
 				t.Errorf("Delete is off on row %d", i)
 			}
 		}
-		rec := d.do("POST", "/hub/sessions/ip/delete", forms[1])
-		d.wantRedirect(rec, ipPath+"&notice=hubtable.deleted")
-		mustContain(t, "the page after the deletion", getOK(d, rec.Header().Get("Location")), tr("hubtable.deleted"))
-		got := ipTable()
-		if len(got) != len(entries)-1 || got[0].IpAddress != first.IpAddress || got[0].SessionName != first.SessionName {
-			t.Errorf("IP table after deleting the second = %+v, want only %s of %s", got, first.IpAddress, first.SessionName)
-		}
+		// The second one goes, the first stays.
+		deleteIPEntry(t, d, entries, 1, forms[1])
 	})
 
 	t.Run("mac table", func(t *testing.T) {

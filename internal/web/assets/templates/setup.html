@@ -5,6 +5,7 @@
 <h1>{{$.T "setup.title"}}</h1>
 <p class="muted">{{$.T $.SetupIntroKey}}</p>
 <form method="post" action="/setup" class="form" autocomplete="off">
+  {{with .Data.Notice}}<div class="alert {{if $.Data.NoticeWarn}}warn{{else}}ok{{end}}" role="alert">{{if $.Data.NoticeWarn}}{{icon "warn"}}{{else}}{{icon "check"}}{{end}}<div><p>{{$.T .}}</p></div></div>{{end}}
   {{with .Data.Error}}<div class="alert danger" role="alert">{{icon "x"}}<div><p>{{$.T .}}</p></div></div>{{end}}
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   <div class="field">
@@ -19,6 +20,7 @@
     <label for="password2">{{$.T "setup.password2"}}</label>
     <input class="input" id="password2" type="password" name="password2" required minlength="12" autocomplete="new-password">
   </div>
+  <div class="toggle-row"><div><label for="tls13only"><strong>{{$.T "setup.tls13"}}</strong></label><div class="desc" id="tls13only-d">{{$.T "setup.tls13_desc"}}</div></div><input class="switch" type="checkbox" role="switch" id="tls13only" name="tls13only" value="on" aria-describedby="tls13only-d"{{if not .Data.NoTLS13}} checked{{end}}></div>
   <button class="btn primary" type="submit">{{$.T "setup.submit"}}</button>
 </form>
 </div></section>

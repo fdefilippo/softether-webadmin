@@ -1,0 +1,31 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}{{$c := $d.Choice}}
+<div class="page-head"><div>
+  <p class="breadcrumb">{{.T "nav.group.server"}} / <a href="/server/easysetup">{{.T "easysetup.title"}}</a> / {{.T "easysetup.tasks_crumb"}}</p>
+  <h1>{{.T "easysetup.tasks_title"}}</h1>
+  <p>{{.T "easysetup.tasks_lead"}}</p>
+</div></div>
+<div class="stack">
+{{with $d.Notice}}{{if $d.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
+<section class="card">
+<div class="card-body"><dl class="kv" id="easysetup-choice">
+<dt>{{.T "easysetup.type"}}</dt><dd>{{if $c.Remote}}{{.T "easysetup.remote"}}{{end}}{{if and $c.Remote $c.Site}}<br>{{end}}{{if $c.Center}}{{.T "easysetup.site"}}: {{.T "easysetup.center"}}{{else if $c.Edge}}{{.T "easysetup.site"}}: {{.T "easysetup.edge"}}{{end}}</dd>
+<dt>{{.T "easysetup.hub"}}</dt><dd><a href="/hub/status?hub={{$c.Hub}}"><strong><bdi>{{$c.Hub}}</bdi></strong></a></dd>
+</dl></div>
+</section>
+{{range $d.Tasks}}
+<section class="card" id="task-{{.ID}}">
+<div class="card-head"><div><h2>{{$.T .TitleKey}}</h2><p>{{$.T .DescKey}}</p></div></div>
+<div class="card-body"><dl class="kv">
+<dt>{{$.T "easysetup.state"}}</dt><dd>{{if .StateOnOff}}{{if .On}}<span class="pill ok">{{$.T "easysetup.state_on"}}</span>{{else}}<span class="pill off">{{$.T "easysetup.state_off"}}</span>{{end}}{{else if .Mono}}<span class="mono"><bdi>{{.State}}</bdi></span>{{else if .State}}{{.State}}{{else}}<span class="pill warn">{{$.T "easysetup.state_unknown"}}</span>{{end}}</dd>
+</dl>
+{{if and $d.InVM (eq .ID "bridge")}}<p class="muted" id="task-bridge-vm">{{$.T "bridges.note_vm"}}</p>{{end}}
+</div>
+<div class="card-foot"><a class="btn" href="{{.Href}}">{{$.T .LinkKey}}</a></div>
+</section>
+{{end}}
+<p class="muted">{{.T "easysetup.tasks_reopen"}}</p>
+</div>
+{{end}}

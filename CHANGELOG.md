@@ -5,6 +5,158 @@ so every tag `vX.Y.Z` needs a `## [X.Y.Z]` section here before it is pushed.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-31
+
+Parity with VPN Server Manager: everything it does on a VPN Server can now be done from the panel.
+This release adds clustering, Easy Setup, Restore to Factory Default, the list of the TCP/IP
+connections, the creation of certificates, the VLAN Transparency Setting of a server on Windows
+and the TLS 1.3 switch of the first access, with the fixes found on the way.
+
+### Added
+
+- **Easy Setup.** The wizard VPN Server Manager opens on a new server. The dashboard offers it
+  while the server is new (no Virtual Hub, or the Hub DEFAULT untouched), and the list of the
+  Virtual Hubs links to it. It asks the type (Remote Access VPN Server, Site-to-site VPN Server as
+  center or edge, or both) and the name of the Virtual Hub (`VPN`), shows what it will delete
+  (every Virtual Hub, Virtual Layer 3 Switch and Local Bridge) and, on a server that is not new,
+  wants an explicit acknowledgement and the current configuration downloaded first. Then it
+  deletes, creates the Hub, turns SecureNAT on in it when the server cannot use Local Bridges, and
+  opens the list of the tasks that are left (Dynamic DNS, IPsec, VPN Azure, users, the Cascade
+  Connection of an edge, the Local Bridge), each with its current state and a link to its page. A
+  run that stops says where, what was done and what the server holds now. Standalone Server only.
+  Audit event `easy_setup_applied`.
+- **Local Bridge on a VPN Server on Windows.** The Local Bridge page has a third tab, "VLAN", the
+  VLAN Transparency Setting of VPN Server Manager: the network adapters it can configure and, after
+  a confirmation, Enable or Disable for each (the setting is in the Windows registry and needs a
+  restart of Windows). Audit event `vlan_transparency_changed`. When the packet capture driver is
+  missing, the page says so in place of the generic "not supported".
+- **Restore to Factory Default.** The Backup page has two tabs: "Backup and restore" and "Restore to
+  Factory Default", the button of the same name of VPN Server Manager. It erases the configuration
+  of the VPN Server (Virtual Hubs, Local Bridges, Layer 3 Switches, Cascade Connections, listeners
+  and protocols, WireGuard keys, Dynamic DNS, the SSL certificate, the cluster role) and restarts
+  it as a new installation. It is accepted only after the current configuration was downloaded in
+  the same session and the host name of the server was typed. SoftEther leaves a reset server with
+  no administrator password: the panel waits for the server to come back with its new certificate,
+  trusts it, sets the password of the session again at once (the server is open for about a tenth
+  of a second), checks that the server refuses other passwords, has the configuration saved and,
+  if "Accept TLS 1.3 connections only" is left on, switches the older TLS versions off again. The
+  result page shows the fingerprint of the new certificate; every partial outcome has its own text
+  and, when the server is left without a password, leads to the first access. A warning says when
+  the panel reaches the server on a port the reset server will not listen on. Audit events
+  `server_factory_reset` and `server_password_restored`.
+- **Clustering.** The menu "Clustering" of the Server group has the "Clustering Configuration" and
+  "Clustering Status" windows of VPN Server Manager, for the server administrator. The
+  configuration makes the server a Standalone Server, a Cluster Controller ("Controller Functions
+  Only", Performance Standard Ratio) or a Cluster Member Server (controller host and port, the
+  administration password of the controller, Public Port List, optional public IP address, ratio).
+  A change is first shown for confirmation with what it loses: a server that becomes a member loses
+  every Virtual Hub with its users and its WireGuard keys, one that becomes a controller has all
+  its Hubs turned into Dynamic Virtual Hubs, a member that goes back to standalone has no Hub at
+  all, and away from standalone IPsec/L2TP, MS-SSTP, OpenVPN, Cascade Connections, VPN Azure, NAT
+  Traversal and the Virtual NAT turn off. The confirmation is accepted only after the current
+  configuration was downloaded in the same session. The server restarts by itself; the panel waits
+  for it, reads the mode again and reports done, not applied, unverified or failed. The sessions of
+  the Virtual Hub Administrators are closed at every change of mode. Audit event
+  `cluster_setting_changed`. The status shows, on a controller, the Cluster Member List and the
+  page of a member (public ports, running Virtual Hubs, certificate) and, on a member, the
+  connection to the controller with its last error. SoftEther 5.2.5189 and 4.42 give every member
+  the same identifier, so only the first server of the list has its own page, and the page says so.
+- **Virtual Hubs in a cluster.** On a Cluster Controller the type of a Hub (Static or Dynamic) is
+  shown read-only in its properties, because SoftEther does not let it change after the creation.
+  On a Cluster Member Server every page of the Hub section shows "Virtual Hubs on a Cluster Member
+  Server" with the controller where the Hubs are administered, in place of the generic error of
+  before, and the login form explains why a Virtual Hub Administrator cannot sign in there. The
+  Protocols and EtherIP pages say that their settings exist only on a Standalone Server.
+- **First access: "Accept TLS 1.3 connections only (recommended)".** The setup form has a switch, on
+  by default. With it on, once the administrator password is set the panel turns TLS 1.0, 1.1 and
+  1.2 off on the VPN Server: it changes only the `Tls_Disable1_0`, `Tls_Disable1_1`,
+  `Tls_Disable1_2` and `Tls_Disable1_3` lines of `vpn_server.config` (every other byte of the file
+  is left as it is) and restarts the server with one `SetConfig`, as the Internet services page
+  does, on the Developer Edition and on Stable 4.x. The dashboard opens with the outcome: done, not
+  applied (the server still accepts the earlier versions), not verified (the server did not come
+  back within 30 seconds, or its configuration could not be read again) or left as it is (the
+  server did not use TLS 1.3 with the panel: a build without TLS 1.3 would come back accepting no
+  version at all, so nothing is changed). The password stays set
+  whatever the outcome. Turn the switch off on a server that already has clients that cannot use
+  TLS 1.3: SoftEther clients built with an OpenSSL older than 1.1.1, SSTP of Windows before
+  Windows 11, Cascade Connections and cluster members of old servers, old versions of vpncmd and
+  VPN Server Manager. A setup form sent without the new field behaves as before. Audit event
+  `server_tls_versions` (`role` `setup`, `detail` like `1.0,1.1,1.2,1.3->1.3`).
+- **List of the TCP/IP connections of the server.** A new "Connections" page in the Server menu
+  (server administrator only, after Listeners) is the "Show List of TCP/IP Connections" window of
+  VPN Server Manager: the TCP connections open to the VPN Server now, with name, origin (address,
+  host name, port), start and type (Client, Initializing, Management RPC, OpenVPN Connection and the
+  others, with SoftEther's names), and a Refresh button. The name leads to the details of the
+  connection, with the product, version and build of the server and of the client. Disconnect asks
+  for a confirmation that says what the type of the connection loses, sends `DisconnectConnection`
+  once and then reads the list again, up to 5 times 200 ms apart, until the connection is gone: the
+  server answers before the connection has ended. The page then says "disconnected", "still in the
+  list" or "could not be checked"; a connection that had already ended is "already closed". A
+  disconnection blocks nobody: the peer can connect again at once. The disconnection changes nothing
+  of the configuration, so no Flush follows it. Every request of the panel is itself a Management
+  RPC connection of the list: the ones the panel recognises as its own, by their local address and
+  port, are labelled "request of this panel" and cannot be disconnected (409), because cutting a
+  call in progress would leave its outcome uncertain. Where the server sees the panel under another
+  address (a port forward between the two) they are not recognised and go away by themselves. Same
+  behaviour on the Developer Edition and on Stable 4.x. Audit event `connection_disconnected`
+  (`object` the name of the connection, never its address).
+- **Creation of certificates, for users and CAs.** A new tab "Create certificate" in the
+  Certificates page of a Virtual Hub (for the server administrator and the Virtual Hub
+  Administrator) is the "Create New Certificate" window of VPN Server Manager; "Create a CA" in the
+  list of the trusted CAs and "Create certificate" in the Authentication tab of a user open it with
+  the use already chosen. The form asks for the subject (Common Name, Organization, Organizational
+  Unit, Country, State, Locality), the serial number (empty is a random one), the days of validity
+  (1 to 10950), the length of the RSA key (2048, 3072 or 4096 bits) and who signs: the certificate
+  itself (root certificate) or another certificate, uploaded with its private key as two PEM files
+  or as one PKCS#12 file with its password, used for that request only and not stored. The
+  certificate has the extensions SoftEther gives the ones it creates and is signed with SHA-256.
+  The result is a ZIP archive with the certificate and the key in PEM, or a PKCS#12 file with a
+  password (AES-256; OpenSSL 1.1.1 and later and Windows 10 1709 and later open it), and it can at
+  the same time be added to the trusted CAs of the Hub (self-signed only) or given to a user, who
+  changes to User Certificate authentication; the two writes go through the same checks as "Add"
+  of the trusted CAs and the Authentication tab, with the Admin Options `no_change_cert_list` and
+  `no_change_users`. The private key is made in the daemon and stays in its memory: it is never
+  written to disk, to the log or to the audit log. The file is downloaded once, within 10 minutes,
+  by the session that created it (another session gets 404); it also goes away at the logout and
+  when the session ends. The server never keeps the key: whoever loses the file creates a new
+  certificate. New dependency `software.sslmate.com/src/go-pkcs12` (BSD 3-Clause), for the
+  PKCS#12 files. Audit events `certificate_created` (`detail` like `root rsa2048 zip use=download`)
+  and `certificate_bundle_downloaded`, never the subject, the key or a password.
+- **Dynamic DNS: the server certificate with the DDNS name.** As VPN Server Manager does, after a
+  successful change of the Dynamic DNS hostname the DDNS tab proposes to regenerate the SSL
+  Certificate of the server with the new name as common name (MS-SSTP clients that connect by that
+  name need it), and keeps a note in the status box as long as the self-signed certificate does not
+  bear the name, neither as common name nor among its DNS names. The link opens
+  `/server/certificate?cn=<name>` with the common name prefilled; nothing is generated without the
+  usual confirmation. A certificate issued by a CA is never proposed for replacement.
+- **Message of the VPN Server for the administrator.** The first dashboard of a server
+  administrator's session shows the text of `GetAdminMsg` (what VPN Server Manager shows when it
+  connects), when there is one: as the server sent it, folded after ten lines, once per session.
+  Servers on Linux have none.
+- **Admin Options: defaults read from the server.** The Admin Options tab of a Virtual Hub calls
+  `GetDefaultHubAdminOptions`: under each value it shows the server's default ("default: N", and
+  "differs" when the current value is another), and it lists the options the server knows and the
+  Virtual Hub lacks. A server that does not answer leaves the tab as it was, with a note.
+
+### Fixed
+
+- **The language switch after a form.** On a page shown in answer to a form (the configuration of a
+  new WireGuard client, a form shown again with its errors, an outcome page) the EN/IT links
+  carried the address of the form's POST, which no longer names the Virtual Hub or the object: the
+  switch opened an error page such as "This Virtual Hub does not exist on the server". The links
+  now lead back to the page the form belongs to, the same one "Save now" returns to.
+- **A Virtual Hub Administrator signed out while changing the password of the Hub.** Between the
+  moment the VPN Server took the new password and the moment the session held it, another request
+  of the same session (a second tab) was refused with the old password and closed the session. A
+  request refused while the session's own password change is running now waits for its end, up to
+  30 seconds: it is then asked again with the new password, and the session is closed, as before,
+  only when the change ended without it.
+- **A pin written after the daemon had stopped.** When the daemon was stopped while its first
+  connection to the VPN Server was still in its TLS handshake, the handshake could complete after
+  the shutdown and save the certificate pin into the state directory of a daemon that had already
+  returned. The RPC client is now closed at shutdown and a late handshake is refused before it
+  touches the pin store.
+
 ## [0.9.1] - 2026-12-18
 
 Internet services of the server, and a fix to the Backup page of 0.9.0.

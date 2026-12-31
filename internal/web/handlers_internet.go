@@ -177,7 +177,7 @@ func (s *Server) readInternetBase(ctx context.Context, sess *Session) (b interne
 		}
 		b.DDNS = !off
 	}
-	farm, err := s.d.API.GetFarmSetting(ctx, sess.Cred)
+	farm, err := s.farmSetting(ctx, sess.Cred)
 	if err != nil {
 		return b, "GetFarmSetting", err
 	}
@@ -378,7 +378,7 @@ func (s *Server) internetApply(w http.ResponseWriter, r *http.Request) {
 	for i, c := range changes {
 		edits[i] = itemEdit(c.item, c.on)
 	}
-	res, err := s.applyConfigEdits(r, sess, edits, &rev)
+	res, err := s.applyConfigEdits(r, sess.Cred, edits, &rev)
 	if res.Outcome == "" {
 		switch {
 		case err != nil:

@@ -48,7 +48,7 @@ const caAddNotice = "hubcerts.add_result"
 
 // hubCertsTabs are the tabs of the Certificates page.
 func hubCertsTabs(hub string) []Tab {
-	tabs := []Tab{{Path: "/hub/certs", Key: "hubcerts.tab_ca"}, {Path: "/hub/certs/crl", Key: "hubcerts.tab_crl"}}
+	tabs := []Tab{{Path: "/hub/certs", Key: "hubcerts.tab_ca"}, {Path: "/hub/certs/crl", Key: "hubcerts.tab_crl"}, {Path: certCreatePath, Key: "hubcerts.tab_create"}}
 	for i := range tabs {
 		tabs[i].Href = hubURL(tabs[i].Path, hub)
 	}
@@ -196,6 +196,8 @@ func (s *Server) hubCerts(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("notice") == caAddNotice {
 		d.Results = s.caAddLines(r)
 	}
+	// A CA created here waits for the download of its key.
+	d.CertBundle = s.certBundleURL(sess, d.Hub, func(b certBundle) bool { return b.Use == certUseCA })
 	s.rnd.Page(w, r, "hub_certs", d)
 }
 
@@ -380,11 +382,37 @@ type sentCA struct {
 	isCA bool
 }
 
-// hubCAAdd adds the certificates of the uploaded file to the trusted CAs.
-// AddCa answers with no error when it adds nothing (a certificate the list has,
-// a list that is full), so the outcome is read from the list afterwards. The
-// file is read for its certificates only: anything else in it, a private key
-// included, is never shown, logged or audited.
+// caAddHooks are what a caller of addCAs does besides the addition itself:
+// the creation of a certificate keeps the file with its key only when the
+// server may have the certificate. Both may be nil.
+type caAddHooks struct {
+	// Accepted is called after the server took an AddCa, before the list is
+	// read again.
+	Accepted func()
+	// Uncertain is called for an AddCa whose outcome is not known, with the
+	// text the page is about to show (nil when the list could not be read),
+	// and returns the one to show.
+	Uncertain func(display *WriteDisplay) *WriteDisplay
+}
+
+// openCAWrite opens the Hub of the request into d for a change of its trusted
+// CAs: the Admin Option that keeps a Virtual Hub Administrator from it is a
+// 403 before any write. The caller holds the lock of the Hub. When it returns
+// false it has answered the request.
+func (s *Server) openCAWrite(w http.ResponseWriter, r *http.Request, sess *Session, d *hubCertsData) bool {
+	if !s.openHubPage(w, r, sess, &d.hubPage) {
+		return false
+	}
+	if d.Opts.blocks(sess, noChangeCertList) {
+		s.hubDenied(w, r, noChangeCertList)
+		return false
+	}
+	return true
+}
+
+// hubCAAdd adds the certificates of the uploaded file to the trusted CAs
+// (addCAs). The file is read for its certificates only: anything else in it, a
+// private key included, is never shown, logged or audited.
 func (s *Server) hubCAAdd(w http.ResponseWriter, r *http.Request) {
 	sess, _ := SessionFrom(r.Context())
 	files, ok := pemFilesFrom(r)
@@ -395,11 +423,7 @@ func (s *Server) hubCAAdd(w http.ResponseWriter, r *http.Request) {
 	unlock := s.objects.Lock(hubLock(hubFrom(r.Context()).Name))
 	defer unlock()
 	var d hubCertsData
-	if !s.openHubPage(w, r, sess, &d.hubPage) {
-		return
-	}
-	if d.Opts.blocks(sess, noChangeCertList) {
-		s.hubDenied(w, r, noChangeCertList)
+	if !s.openCAWrite(w, r, sess, &d) {
 		return
 	}
 	ders, err := certutil.AllCertificates(files["cert"])
@@ -415,20 +439,31 @@ func (s *Server) hubCAAdd(w http.ResponseWriter, r *http.Request) {
 		s.rnd.PageStatus(w, r, http.StatusBadRequest, "hub_certs", d)
 		return
 	}
+	if res, done := s.addCAs(w, r, sess, d.Hub, ders, caAddHooks{}); done {
+		s.redirect(w, r, caAddURL(d.Hub, res))
+	}
+}
+
+// addCAs adds the certificates ders to the trusted CAs of the Hub hub, which
+// the caller opened with openCAWrite under the lock of the Hub: the write of
+// the upload form and of the creation of a CA. AddCa answers with no error
+// when it adds nothing (a certificate the list has, a list that is full), so
+// the outcome is read from the list afterwards. done is false when it has
+// answered the request; otherwise the caller answers with res.
+func (s *Server) addCAs(w http.ResponseWriter, r *http.Request, sess *Session, hub string, ders [][]byte, hooks caAddHooks) (res caAddResult, done bool) {
 	var have map[uint32]string
 	var method string
 	gen, err := s.withRPC(r.Context(), func(ctx context.Context) (err error) {
-		_, have, method, err = s.readCAList(ctx, sess.Cred, d.Hub)
+		_, have, method, err = s.readCAList(ctx, sess.Cred, hub)
 		return err
 	})
 	if s.hubReadErr(w, r, sess, method, gen, err) {
-		return
+		return res, false
 	}
 	known := make(map[string]bool, len(have)+len(ders))
 	for _, fp := range have {
 		known[fp] = true
 	}
-	var res caAddResult
 	var sent []sentCA
 	// After a refusal that follows earlier successes nothing more is sent:
 	// the rest is counted, the list is read again and the page says what went
@@ -438,7 +473,7 @@ func (s *Server) hubCAAdd(w http.ResponseWriter, r *http.Request) {
 		sum, err := certutil.Summarize(der)
 		if err != nil { // AllCertificates parsed it
 			s.errorText(w, r, http.StatusBadRequest, "error.bad_request", backURL(r))
-			return
+			return res, false
 		}
 		if known[sum.SHA256] { // in the list, or earlier in the file
 			res.Present++
@@ -450,16 +485,23 @@ func (s *Server) hubCAAdd(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		outcome, err := s.execWrite(r.Context(), writeReq{R: r, Cred: sess.Cred, Method: "AddCa"}, func(ctx context.Context) error {
-			_, err := s.d.API.AddCa(ctx, sess.Cred, rpcapi.HubAddCA{HubName: d.Hub, Cert: der})
+			_, err := s.d.API.AddCa(ctx, sess.Cred, rpcapi.HubAddCA{HubName: hub, Cert: der})
 			return err
 		})
-		s.audit(r, audit.Event{Action: "ca_added", Role: roleOf(sess), Hub: d.Hub, Object: sum.Subject, Detail: sum.SHA256, Method: "AddCa", Result: outcome.Result()})
+		s.audit(r, audit.Event{Action: "ca_added", Role: roleOf(sess), Hub: hub, Object: sum.Subject, Detail: sum.SHA256, Method: "AddCa", Result: outcome.Result()})
 		switch outcome {
 		case WriteOK:
 			sent = append(sent, sentCA{fp: sum.SHA256, isCA: sum.IsCA})
+			if hooks.Accepted != nil {
+				hooks.Accepted()
+			}
 			continue
 		case WriteUncertain:
-			s.renderWriteResult(w, r, sess, "AddCa", outcome, err, s.caCurrent(r, sess, d.Hub, sum.Subject, sum.SHA256))
+			display := s.caCurrent(r, sess, hub, sum.Subject, sum.SHA256)
+			if hooks.Uncertain != nil {
+				display = hooks.Uncertain(display)
+			}
+			s.renderWriteResult(w, r, sess, "AddCa", outcome, err, display)
 		default:
 			if len(sent) > 0 && !isHubNotFound(err) {
 				stopped = true
@@ -470,16 +512,16 @@ func (s *Server) hubCAAdd(w http.ResponseWriter, r *http.Request) {
 				s.hubWriteFailed(w, r, sess, "AddCa", outcome, err, nil, noChangeCertList)
 			}
 		}
-		return
+		return res, false
 	}
 	if len(sent) > 0 {
 		var after map[uint32]string
 		gen, err := s.withRPC(r.Context(), func(ctx context.Context) (err error) {
-			_, after, method, err = s.readCAList(ctx, sess.Cred, d.Hub)
+			_, after, method, err = s.readCAList(ctx, sess.Cred, hub)
 			return err
 		})
 		if s.hubReadErr(w, r, sess, method, gen, err) {
-			return
+			return res, false
 		}
 		there := make(map[string]bool, len(after))
 		for _, fp := range after {
@@ -497,7 +539,7 @@ func (s *Server) hubCAAdd(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	s.redirect(w, r, caAddURL(d.Hub, res))
+	return res, true
 }
 
 // caDeleteForm reads the form of a deletion: the key, the SHA-256 of the

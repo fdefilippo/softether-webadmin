@@ -1,0 +1,13 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  <p class="breadcrumb">{{.T "nav.group.network"}} / {{if .ServerAdmin}}<a href="/hubs">{{.T "nav.hubs"}}</a>{{else}}{{.T "nav.hubs"}}{{end}}</p>
+  <h1>{{.T "hubmember.title"}}</h1>
+</div></div>
+<div class="stack">
+<div class="alert info" role="status" id="hub-member">{{icon "info"}}<div><p>{{with $d.Controller}}{{$.TCode "hubmember.body_at" .}}{{else}}{{.T "hubmember.body"}}{{end}}</p><p>{{.T "hubmember.why"}}</p></div></div>
+{{if .ServerAdmin}}<div class="actions"><a class="btn" href="/server/cluster/status">{{.T "cluster.tab_status"}}</a><a class="btn" href="/hubs">{{.T "nav.hubs"}}</a></div>{{end}}
+</div>
+{{end}}

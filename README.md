@@ -15,13 +15,16 @@ server-side templates, htmx and one small script, no JavaScript build, English a
 The goal is everything SoftEther VPN Server Manager can do, page by page, with the same names.
 Today the panel covers:
 
-- **Server**: overview, TCP listeners and UDP ports, SSL certificate (upload, self-signed,
-  download), encryption algorithm, protocols: OpenVPN (options and the configuration for the
+- **Server**: overview, TCP listeners and UDP ports, the list of the TCP/IP connections of the
+  server (details, disconnect), SSL certificate (upload, self-signed, download), encryption
+  algorithm, protocols: OpenVPN (options and the configuration for the
   clients), MS-SSTP, L2TP/IPsec, EtherIP/L2TPv3 and WireGuard; the log files of the server and of
   every Virtual Hub (list, search, download) and sending the logs to a syslog server; backup and
   restore of the server configuration: download with a fingerprint, and a restore from a file in two
   steps (the file is checked and its effects shown, the current configuration must be downloaded
-  first, the server restarts and the result is verified); the Internet services: which functions
+  first, the server restarts and the result is verified), and "Restore to Factory Default", which
+  erases the configuration, restarts the server and sets the administrator password again at once,
+  so the server is never left for the taking; the Internet services: which functions
   contact servers on the Internet, Dynamic DNS (status, hostname, proxy), VPN Azure, NAT Traversal,
   Keep Alive, and VPN over ICMP and DNS. Dynamic DNS and NAT Traversal are switched on and off with a
   change of only those lines of the configuration file and one restart of the server, after the
@@ -36,15 +39,26 @@ Today the panel covers:
   settings), its log files (list, search, download), users, groups, Security Policies, sessions with
   the MAC and IP tables, Access List, Source IP Address Limit List, trusted CAs (list, view,
   download, add from a PEM or DER file, delete), revoked certificates (list, add, edit, delete,
-  load the fields from a certificate) and SecureNAT
+  load the fields from a certificate), creation of certificates (self-signed or signed by another
+  certificate, as a ZIP archive with PEM files or as a PKCS#12, to download, to add to the trusted
+  CAs or to give to a user; the key is downloaded once and never stored) and SecureNAT
   (Virtual NAT, Virtual DHCP Server, NAT and DHCP tables).
 - **Users and groups**: the six authentication types (anonymous, password, user certificate,
   signed certificate, RADIUS, NT domain), expiry, group membership, statistics.
-- **Cascade Connections**, **Local Bridges** and **Virtual Layer 3 Switches**.
+- **Cascade Connections**, **Local Bridges** (on a VPN Server on Windows also the VLAN Transparency
+  Setting of the network adapters) and **Virtual Layer 3 Switches**.
+- **Easy Setup**: the wizard VPN Server Manager offers on a new server. It prepares the server as a
+  Remote Access VPN Server, a Site-to-site VPN Server (center or edge) or both: it deletes what the
+  server holds, creates one Virtual Hub and lists the tasks that are left, each with its current
+  state and a link to its page.
 - **Virtual Hub Administrator** role: sign in with a Hub's password and manage only that Hub,
   within the limits its Admin Options set.
+- **Clustering**: make the server a Cluster Controller or a Cluster Member Server (or a Standalone
+  Server again), with a confirmation that says what is lost and wants a download of the
+  configuration first; the Cluster Member List on the controller and the connection to the
+  controller on a member.
 
-Still to come: clustering, encrypting the backup file and scheduled backups.
+Still to come: encrypting the backup file and scheduled backups.
 
 SoftEther VPN Developer Edition 5.x is the edition the panel is built and tested against.
 With the Stable Edition 4.x everything works except what that edition lacks (WireGuard, the
@@ -112,6 +126,11 @@ softether-webadmin setup-token
 ```
 
 Open `https://127.0.0.1:9443/`, enter the token and choose the administrator password.
+
+The form has a switch, on by default, that leaves TLS 1.3 as the only version the VPN Server
+accepts: the server restarts once, right after the password is set. Turn it off if the server
+already has clients that cannot use TLS 1.3 (SoftEther clients built with an OpenSSL older than
+1.1.1, SSTP of Windows before Windows 11, old servers in a Cascade Connection or a cluster).
 
 ## Windows
 

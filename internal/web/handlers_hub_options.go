@@ -19,8 +19,11 @@ import (
 // The Properties of a Virtual Hub, Admin Options tab (spec 5.5): the options
 // the server administrator sets to limit the Virtual Hub Administrator and the
 // Hub itself. SetHubAdminOptions replaces the whole list (an option left out
-// goes back to 0), so a save always sends every option the server listed. The
-// Extended Options tab (spec 5.6) is below, on the same page model.
+// goes back to its default), so a save always sends every option the tab
+// shows: the ones of the Hub and the ones the server knows that the Hub has
+// not got (GetDefaultHubAdminOptions), which the server would add by itself at
+// the same default. The Extended Options tab (spec 5.6) is below, on the same
+// page model.
 
 // adminOptionsRight is the Admin Option that lets the Virtual Hub
 // Administrator change the Admin Options.
@@ -38,11 +41,18 @@ func switchMarker(name string) string { return "optsw_" + name }
 // hubOptRow is one line of a table of options (Admin Options, and the Extended
 // Options of the next tab): the name as the server has it, its description,
 // its value, and whether it is a switch (a box, on when not 0) or a number.
+// Default is the value the server gives the option on a new Hub, when it said
+// so (HasDefault): only the Admin Options have one to show.
 type hubOptRow struct {
 	Name, Desc string
 	Value      uint32
 	Bool       bool
+	Default    uint32
+	HasDefault bool
 }
+
+// Differs reports whether the value is not the default of the server.
+func (o hubOptRow) Differs() bool { return o.HasDefault && o.Value != o.Default }
 
 // Field is the name of the form field of the row.
 func (o hubOptRow) Field() string { return optField(o.Name) }
@@ -126,13 +136,19 @@ func parseAdminOpts(form url.Values, read []rpcapi.AdminOption) ([]rpcapi.AdminO
 // Options). Editable is false for a Virtual Hub Administrator without the right
 // to change them. Input, when the form is shown again, has for every field what
 // was submitted. TitleKey, LeadKey and ReadonlyKey are the catalog keys of the
-// texts of the tab, Action the path its form posts to.
+// texts of the tab, Action the path its form posts to. NoDefaults says that
+// the server did not list the Admin Options it knows, so the rows have no
+// default. adminList is the list a save of the Admin Options is read against:
+// the options of the Hub, then the ones the server knows and the Hub has not
+// got, at their default.
 type hubOptsData struct {
 	hubPage
 	Rows                           []hubOptRow
 	Editable                       bool
+	NoDefaults                     bool
 	TitleKey, LeadKey, ReadonlyKey string
 	Action                         string
+	adminList                      []rpcapi.AdminOption
 	extList                        []rpcapi.AdminOption
 }
 
@@ -160,21 +176,75 @@ func (d hubOptsData) ErrorOf(o hubOptRow) string { return d.Errors[o.Field()] }
 // optsURL is the Admin Options tab of the Hub hub.
 func optsURL(hub string) string { return hubURL("/hub/properties/admin", hub) }
 
-// loadHubOptions reads the Hub of the request and its Admin Options into d.
-// When it returns false it has answered the request.
+// readAdminOptDefaults reads the Admin Options the server knows, with the
+// value each has on a new Hub and its description
+// (GetDefaultHubAdminOptions, which the server answers to a Virtual Hub
+// Administrator too). ok is false when the server did not answer the list:
+// the tab then works with the options of the Hub alone, so the failure is
+// logged and nothing more.
+func (s *Server) readAdminOptDefaults(r *http.Request, sess *Session) (defs []rpcapi.AdminOption, ok bool) {
+	gen, err := s.withRPC(r.Context(), func(ctx context.Context) error {
+		got, err := s.d.API.GetDefaultHubAdminOptions(ctx, sess.Cred, rpcapi.RpcAdminOption{})
+		defs = got.AdminOptionList
+		return err
+	})
+	if err != nil {
+		s.observe(gen, err)
+		s.d.Audit.Slog().Debug("default Admin Options not read", "method", "GetDefaultHubAdminOptions", "err", err.Error())
+		return nil, false
+	}
+	return defs, true
+}
+
+// adminOptIndex is the index in list of the option name, compared as the
+// server compares the names (without regard to the case of ASCII letters),
+// or -1.
+func adminOptIndex(list []rpcapi.AdminOption, name string) int {
+	return slices.IndexFunc(list, func(o rpcapi.AdminOption) bool { return asciiEqualFold(o.Name, name) })
+}
+
+// mergeAdminOpts is the list the Admin Options tab shows and saves: the
+// options of the Hub as read, in their order, then the ones the server knows
+// (defs) that the Hub has not got, at their default. An option of the Hub
+// without a description takes the one of defs.
+func mergeAdminOpts(hub, defs []rpcapi.AdminOption) []rpcapi.AdminOption {
+	out := make([]rpcapi.AdminOption, 0, len(hub)+len(defs))
+	for _, o := range hub {
+		if i := adminOptIndex(defs, o.Name); i >= 0 && o.Descrption == "" {
+			o.Descrption = defs[i].Descrption
+		}
+		out = append(out, o)
+	}
+	for _, o := range defs {
+		if o.Name != "" && adminOptIndex(out, o.Name) < 0 {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
+// loadHubOptions reads the Hub of the request, its Admin Options and the ones
+// the server knows into d. When it returns false it has answered the request.
 func (s *Server) loadHubOptions(w http.ResponseWriter, r *http.Request, sess *Session, d *hubOptsData) bool {
 	if !s.openHubPage(w, r, sess, &d.hubPage) {
 		return false
 	}
+	defs, ok := s.readAdminOptDefaults(r, sess)
+	d.NoDefaults = !ok
+	d.adminList = mergeAdminOpts(d.optList, defs)
 	d.Tabs = hubPropsTabs(d.Hub)
 	d.TitleKey, d.LeadKey, d.ReadonlyKey, d.Action = "hubopt.title", "hubopt.lead", "hubopt.readonly", "/hub/properties/admin"
 	d.Editable = d.Opts.allows(sess, adminOptionsRight)
-	d.Rows = make([]hubOptRow, 0, len(d.optList))
-	for _, o := range d.optList {
-		d.Rows = append(d.Rows, hubOptRow{
+	d.Rows = make([]hubOptRow, 0, len(d.adminList))
+	for _, o := range d.adminList {
+		row := hubOptRow{
 			Name: o.Name, Desc: s.optDesc(r, "hubopt.", o.Name, o.Descrption),
 			Value: o.Value, Bool: optIsBool(o.Name),
-		})
+		}
+		if i := adminOptIndex(defs, o.Name); i >= 0 {
+			row.Default, row.HasDefault = defs[i].Value, true
+		}
+		d.Rows = append(d.Rows, row)
 	}
 	return true
 }
@@ -212,7 +282,7 @@ func (s *Server) hubAdminOptionsSave(w http.ResponseWriter, r *http.Request) {
 		s.hubDenied(w, r, adminOptionsRight)
 		return
 	}
-	next, errs := parseAdminOpts(r.PostForm, d.optList)
+	next, errs := parseAdminOpts(r.PostForm, d.adminList)
 	for _, key := range errs {
 		if key == badOptForm {
 			s.errorText(w, r, http.StatusBadRequest, "error.bad_request", backURL(r))

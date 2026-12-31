@@ -228,9 +228,11 @@ func (s *Server) bridgesAgain(w http.ResponseWriter, r *http.Request, d *bridges
 }
 
 // bridgesUnsupported shows the notice of a server that cannot use Local
-// Bridges in place of the form: nothing was written.
+// Bridges in place of the form: nothing was written. It is the answer to a
+// form, and asks the server nothing more: the tabs are those of every system,
+// and the notice the general one.
 func (s *Server) bridgesUnsupported(w http.ResponseWriter, r *http.Request) {
-	s.rnd.PageStatus(w, r, http.StatusConflict, "bridges", bridgesData{Unsupported: true, Tabs: bridgesTabs()})
+	s.rnd.PageStatus(w, r, http.StatusConflict, "bridges", bridgesData{Unsupported: true, Tabs: bridgesTabs(false)})
 }
 
 // sameLocalBridge reports whether a row of EnumLocalBridge is the bridge b,

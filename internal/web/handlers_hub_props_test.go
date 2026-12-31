@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/fdefilippo/softether-webadmin/internal/rpc"
 	"github.com/fdefilippo/softether-webadmin/internal/rpc/rpctest"
@@ -700,5 +701,93 @@ func TestHubPasswordAcceptedDetached(t *testing.T) {
 	}
 	if e.srv.passwordAccepted(r, cred, "wrong") {
 		t.Error("a wrong password was accepted")
+	}
+}
+
+// 6we: while a Virtual Hub Administrator's own password change is landing
+// (the server has the new password, the session still the old one), another
+// request of the session that got 401 waits for the end of the change: the
+// session stays when it ends with the new password, and is closed, as ever,
+// when it ends with the password the server refused.
+func TestExpireSessionWaitsForPasswordChange(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		kept           bool
+		expired, retry bool
+	}{
+		{"the session takes the new password", true, false, true},
+		{"the change ends without it", false, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := hubAdminEnv(t)
+			created := e.srv.d.Sessions.CreateWithHub(rpc.Credential{Username: "HQ", Password: hubPassword}, "HQ", "en")
+			sess, _ := e.srv.d.Sessions.Get(created.ID)
+			end := e.srv.d.Sessions.BeginPasswordChange(created.ID)
+			type verdict struct{ expired, retry bool }
+			done := make(chan verdict, 1)
+			go func() {
+				expired, retry := e.srv.expireSession(httptest.NewRecorder(), httptest.NewRequest("GET", propsHQ, nil), sess, "GetHub", rpc.ErrUnauthorized)
+				done <- verdict{expired, retry}
+			}()
+			select {
+			case v := <-done:
+				t.Fatalf("judged while the change was running: %+v", v)
+			case <-time.After(100 * time.Millisecond):
+			}
+			if _, ok := e.srv.d.Sessions.Get(created.ID); !ok {
+				t.Fatal("the session was closed while its password change was running")
+			}
+			if tc.kept {
+				e.srv.d.Sessions.SetPassword(created.ID, "nuova")
+			}
+			end()
+			end() // harmless twice
+			v := <-done
+			if v.expired != tc.expired || v.retry != tc.retry {
+				t.Fatalf("expired %v retry %v, want %v %v", v.expired, v.retry, tc.expired, tc.retry)
+			}
+			if _, ok := e.srv.d.Sessions.Get(created.ID); ok != tc.kept {
+				t.Fatalf("session there: %v, want %v", ok, tc.kept)
+			}
+			if e.srv.d.Sessions.PasswordChanging(created.ID) != nil {
+				t.Error("the mark outlived the change")
+			}
+		})
+	}
+}
+
+// 6we, at the handlers: the change of the Hub's own password is uncertain and
+// its Test is still running when another page of the same session is refused
+// with the old password. The page waits, then is asked again; the session is
+// not closed.
+func TestHubOwnPasswordChangeRace(t *testing.T) {
+	e, _, hub := propsEnv(t)
+	other := e.browser() // the same session in another tab
+	other.cookies[SessionCookie] = hub.cookies[SessionCookie]
+	e.fake.DropAfter("SetHub")
+	arrived, release := e.fake.HoldMethod("Test")
+	changed := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		changed <- hub.post("/hub/password", hubForm(hub, "hub", "HQ", "password", "terza", "password2", "terza"))
+	}()
+	<-arrived // the server has the new password, the session the old one
+	page := make(chan *httptest.ResponseRecorder, 1)
+	go func() { page <- other.get(propsHQ) }()
+	select {
+	case r := <-page:
+		t.Fatalf("the page was answered while the change was running: %d %s", r.Code, r.Header().Get("Location"))
+	case <-time.After(200 * time.Millisecond):
+	}
+	release()
+	wantRedirect(t, <-changed, propsHQ+"&notice=hub.password_changed")
+	wantRedirect(t, <-page, propsHQ)
+	if strings.Contains(e.audit.String(), "session_expired_unauthorized") {
+		t.Errorf("the session was closed\n%s", e.audit.String())
+	}
+	if r := other.get(propsHQ); r.Code != http.StatusOK {
+		t.Fatalf("next page: code %d", r.Code)
+	}
+	if hub.session().Cred.Password != "terza" {
+		t.Error("the session does not hold the new password")
 	}
 }

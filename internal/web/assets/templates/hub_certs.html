@@ -6,9 +6,10 @@
   {{template "hub-crumb" .}}
   <h1>{{.T "hubcerts.title"}}</h1>
   <p>{{.T "hubcerts.lead"}}</p>
-</div></div>
+</div><div class="actions">{{if $d.Block}}<button class="btn" id="ca-create" disabled aria-describedby="certs-why">{{icon "plus"}}{{.T "hubcerts.create_ca"}}</button>{{else}}<a class="btn" id="ca-create" href="{{$d.CreateURL}}">{{icon "plus"}}{{.T "hubcerts.create_ca"}}</a>{{end}}</div></div>
 <div class="stack">
 {{template "tabs" .}}
+{{template "cert-bundle" .}}
 {{with $d.Notice}}{{if $d.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
 {{range $d.Results}}{{if .Warn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.Text}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.Text}}</p></div></div>{{end}}{{end}}
 {{with $d.Block}}<p class="muted" id="certs-why">{{$.T "hub.blocked_by" .}}</p>{{end}}

@@ -32,12 +32,12 @@
 <div><button class="btn primary" type="submit">{{.T "cert.upload"}}</button></div>
 </form></div>
 </section>
-<section class="card">
+<section class="card" id="generate">
 <div class="card-head"><div><h2>{{.T "cert.generate"}}</h2></div></div>
 <div class="card-body"><form class="form" method="post" action="/server/certificate/generate">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <input type="hidden" name="orig_fp" value="{{.Data.Summary.SHA256}}">
-<div class="field"><label for="cn">{{.T "cert.cn"}}</label><input class="input" id="cn" name="cn" value="{{.Data.CN}}" required maxlength="64"{{if .Data.CNError}} aria-invalid="true" aria-describedby="cn-e" autofocus{{end}}>{{with .Data.CNError}}<span class="err" id="cn-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="cn">{{.T "cert.cn"}}</label><input class="input" id="cn" name="cn" value="{{.Data.CN}}" required maxlength="64"{{if .Data.CNError}} aria-invalid="true" aria-describedby="cn-e" autofocus{{else if .Data.CNProposed}} aria-describedby="cn-h" autofocus{{end}}>{{if .Data.CNProposed}}<span class="hint" id="cn-h">{{.T "cert.cn_proposed"}}</span>{{end}}{{with .Data.CNError}}<span class="err" id="cn-e">{{.}}</span>{{end}}</div>
 <p class="hint">{{.T "cert.optional"}}</p>
 <div class="field"><label for="o">{{.T "cert.o"}}</label><input class="input" id="o" name="o" value="{{index .Data.Gen "o"}}" maxlength="64"{{with index .Data.GenErrors "o"}} aria-invalid="true" aria-describedby="o-e" autofocus{{end}}>{{with index .Data.GenErrors "o"}}<span class="err" id="o-e">{{.}}</span>{{end}}</div>
 <div class="field"><label for="ou">{{.T "cert.ou"}}</label><input class="input" id="ou" name="ou" value="{{index .Data.Gen "ou"}}" maxlength="64"{{with index .Data.GenErrors "ou"}} aria-invalid="true" aria-describedby="ou-e" autofocus{{end}}>{{with index .Data.GenErrors "ou"}}<span class="err" id="ou-e">{{.}}</span>{{end}}</div>

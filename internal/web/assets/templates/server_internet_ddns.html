@@ -10,6 +10,7 @@
 <div class="stack">
 {{template "tabs" .}}
 {{with $d.Notice}}{{if $d.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
+{{if and $d.CertName $d.CertChanged}}<div class="alert info" role="status" id="ddns-cert">{{icon "info"}}<div><p>{{.T "internet.ddns_cert_now" $d.CertName}}</p><p>{{.T "internet.ddns_cert_why"}}</p><div class="actions"><a class="btn" href="{{$d.CertURL}}">{{.T "internet.ddns_cert_regenerate"}}</a></div></div></div>{{end}}
 {{if not $d.On}}
 <section class="card"><div class="card-body"><p class="muted">{{.T "internet.ddns_off_page"}} <a href="/server/internet">{{.T "internet.tab_overview"}}</a></p></div></section>
 {{else}}
@@ -22,6 +23,7 @@
 {{with $d.Status.CurrentIPv6}}<dt>IPv6</dt><dd><code>{{.}}</code></dd>{{end}}
 </dl>
 {{with $d.StatusErrs}}<div class="alert warn" id="ddns-error" role="status">{{icon "warn"}}<div><p>{{$.T "internet.ddns_status_error"}}</p><ul>{{range .}}<li>{{.}}</li>{{end}}</ul></div></div>{{end}}
+{{if and $d.CertName (not $d.CertChanged)}}<p class="muted note-foot" id="ddns-cert">{{icon "info"}}<span>{{.T "internet.ddns_cert_note" $d.CertName}} {{.T "internet.ddns_cert_why"}} <a href="{{$d.CertURL}}">{{.T "internet.ddns_cert_regenerate"}}</a></span></p>{{end}}
 </div>
 </section>
 <section class="card">

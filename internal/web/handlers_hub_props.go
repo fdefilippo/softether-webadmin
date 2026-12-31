@@ -30,6 +30,10 @@ const (
 	// passwordTestTimeout bounds the Test of a Hub password after an
 	// uncertain change.
 	passwordTestTimeout = 30 * time.Second
+	// passwordChangeWait is how long a request refused with the password of
+	// its session waits for the session's own password change to end
+	// (expireSession) before the session is judged.
+	passwordChangeWait = 30 * time.Second
 )
 
 // hubPropsNotices are the notices the General tab shows, by catalog key; the
@@ -116,6 +120,16 @@ func (d hubPropsData) MaxSessionValue() string {
 	}
 	return strconv.FormatUint(uint64(d.MaxSession), 10)
 }
+
+// Clustered tells that the Hub is one of a cluster, Static or Dynamic: the
+// tab then shows its type, which SoftEther fixes when the Hub is created
+// (SetHub answers 33 to another type, on 5.2.5189 and on 4.42).
+func (d hubPropsData) Clustered() bool {
+	return d.read.HubType == rpcapi.HubTypeFarmStatic || d.read.HubType == rpcapi.HubTypeFarmDynamic
+}
+
+// Dynamic tells a Dynamic Virtual Hub from a Static one.
+func (d hubPropsData) Dynamic() bool { return d.read.HubType == rpcapi.HubTypeFarmDynamic }
 
 // NoEnumChecked is the state of the NoEnum switch: as submitted when the form
 // is shown again, the server's otherwise.
@@ -339,14 +353,21 @@ func (s *Server) hubPassword(w http.ResponseWriter, r *http.Request) {
 	}
 	req := rpcapi.CreateHub{HubName: d.Hub, AdminPasswordPlainText: password, Online: d.read.Online, HubType: d.read.HubType,
 		MaxSession: d.read.MaxSession, NoEnum: d.read.NoEnum, DefaultGateway: d.read.DefaultGateway, DefaultSubnet: d.read.DefaultSubnet}
+	// requireHubAccess lets a Virtual Hub Administrator reach their own Hub
+	// only: the password is the one of their session. From here until the
+	// session has the new one (keepPassword) or the change has failed, the
+	// server may refuse the old one to another request of the session: the
+	// mark makes that request wait for the end instead of closing the session.
+	own := sess.Cred.Username != ""
+	if own {
+		end := s.d.Sessions.BeginPasswordChange(sess.ID)
+		defer end()
+	}
 	outcome, err := s.execWrite(r.Context(), writeReq{R: r, Cred: sess.Cred, Method: "SetHub"}, func(ctx context.Context) error {
 		_, err := s.d.API.SetHub(ctx, sess.Cred, req)
 		return err
 	})
 	s.audit(r, audit.Event{Action: "hub_password_changed", Role: roleOf(sess), Hub: d.Hub, Method: "SetHub", Result: outcome.Result()})
-	// requireHubAccess lets a Virtual Hub Administrator reach their own Hub
-	// only: the password is the one of their session.
-	own := sess.Cred.Username != ""
 	switch outcome {
 	case WriteOK:
 		if own {

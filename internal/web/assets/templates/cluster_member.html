@@ -1,0 +1,40 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}{{$m := $d.Info}}
+<div class="page-head"><div>
+  <p class="breadcrumb">{{.T "nav.group.server"}} / <a href="/server/cluster/status">{{.T "nav.cluster"}}</a> / <bdi>{{if $m.Hostname}}{{$m.Hostname}}{{else}}{{$d.IP}}{{end}}</bdi></p>
+  <h1><bdi>{{if $m.Hostname}}{{$m.Hostname}}{{else}}{{$d.IP}}{{end}}</bdi></h1>
+  <p>{{.T "cluster.member_lead"}}</p>
+</div><div class="actions"><a class="btn" id="cluster-refresh" href="{{$d.Refresh}}">{{icon "refresh"}}{{.T "conn.refresh"}}</a></div></div>
+<div class="stack">
+<section class="card">
+<div class="card-head"><div><h2>{{.T "cluster.member_title"}}</h2></div></div>
+<div class="card-body"><dl class="kv">
+<dt>{{.T "cluster.m_type"}}</dt><dd>{{if $m.Controller}}{{.T "cluster.role_controller"}}{{else}}{{.T "cluster.role_member"}}{{end}}</dd>
+<dt>{{.T "cluster.m_connected"}}</dt><dd class="nowrap">{{if $d.Connected.IsZero}}&ndash;{{else}}{{$d.Connected.UTC.Format "2006-01-02 15:04:05"}} UTC{{end}}</dd>
+<dt>{{.T "conn.f_ip"}}</dt><dd>{{with $d.IP}}<span class="mono">{{.}}</span>{{else}}&ndash;{{end}}</dd>
+<dt>{{.T "conn.f_hostname"}}</dt><dd>{{with $m.Hostname}}<bdi>{{.}}</bdi>{{else}}&ndash;{{end}}</dd>
+<dt>{{.T "cluster.col_point"}}</dt><dd>{{$m.Point}}</dd>
+<dt>{{.T "cluster.f_weight"}}</dt><dd>{{$m.Weight}}</dd>
+<dt>{{.T "cluster.m_ports"}}</dt><dd>{{with $d.Ports}}{{.}}{{else}}&ndash;{{end}}</dd>
+<dt>{{.T "cluster.col_sessions"}}</dt><dd>{{$m.NumSessions}}</dd>
+<dt>{{.T "cluster.col_tcp"}}</dt><dd>{{$m.NumTcpConnections}}</dd>
+</dl></div>
+</section>
+<section class="card" id="cluster-member-hubs">
+<div class="card-head"><div><h2>{{.T "cluster.m_hubs"}}</h2><p>{{.T "cluster.m_hubs_help"}}</p></div></div>
+<div class="card-body flush"><div class="table-wrap"><table class="data"><caption class="sr-only">{{.T "cluster.m_hubs"}}</caption><thead><tr><th scope="col">{{.T "hubs.name"}}</th><th scope="col">{{.T "hubs.type"}}</th></tr></thead><tbody>
+{{range $m.HubsList}}<tr><td><strong><bdi>{{.HubName}}</bdi></strong></td><td>{{if .DynamicHub}}{{$.T "hubs.type_dynamic"}}{{else}}{{$.T "hubs.type_static"}}{{end}}</td></tr>{{else}}<tr><td colspan="2">{{.T "cluster.m_hubs_none"}}</td></tr>{{end}}</tbody></table></div></div>
+</section>
+<section class="card" id="cluster-member-cert">
+<div class="card-head"><div><h2>{{.T "cluster.m_cert"}}</h2></div>{{with $d.CertURL}}<div class="actions"><a class="btn" id="cluster-cert-download" href="{{.}}">{{icon "download"}}{{$.T "hubca.download"}}</a></div>{{end}}</div>
+<div class="card-body">{{with $d.Cert}}<dl class="kv">
+<dt>{{$.T "cert.subject"}}</dt><dd><bdi>{{.Subject}}</bdi></dd>
+<dt>{{$.T "cert.issuer"}}</dt><dd><bdi>{{.Issuer}}</bdi></dd>
+<dt>{{$.T "cert.validity"}}</dt><dd>{{.NotBeforeText}} – {{.NotAfterText}}</dd>
+<dt>{{$.T "cert.fingerprint"}}</dt><dd class="fp">{{.SHA256}}</dd>
+</dl>{{else}}<p>{{.T "cluster.m_cert_none"}}</p>{{end}}</div>
+</section>
+</div>
+{{end}}

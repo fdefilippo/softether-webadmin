@@ -27,6 +27,9 @@ type writeReq struct {
 	Cred   rpc.Credential
 	Method string // the write RPC that the closure sends
 	Role   string // empty means roleServerAdmin
+	// NoFlush tells that the write changes nothing of the configuration (the
+	// disconnection of a TCP/IP connection): no Flush follows it.
+	NoFlush bool
 }
 
 // flushConfig asks the server to write its configuration to disk now (the

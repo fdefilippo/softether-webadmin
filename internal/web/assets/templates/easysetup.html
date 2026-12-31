@@ -1,0 +1,38 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  <p class="breadcrumb">{{.T "nav.group.server"}} / {{.T "easysetup.title"}}</p>
+  <h1>{{.T "easysetup.title"}}</h1>
+  <p>{{.T "easysetup.lead"}}</p>
+</div></div>
+<div class="stack">
+{{if not $d.State.Standalone}}<div class="alert info" role="status" id="easysetup-cluster">{{icon "info"}}<div><p>{{.T "easysetup.cluster"}}</p></div></div>
+{{else}}
+{{if $d.State.New}}<div class="alert info" role="status" id="easysetup-new">{{icon "info"}}<div><p>{{.T "easysetup.new"}}</p></div></div>
+{{else}}<div class="alert warn" role="status" id="easysetup-not-new">{{icon "warn"}}<div><p>{{.T "easysetup.not_new" (len $d.State.Hubs) (len $d.State.L3) (len $d.State.Bridges)}}</p></div></div>{{end}}
+<section class="card">
+<form method="post" action="/server/easysetup">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<div class="card-head"><div><h2>{{.T "easysetup.type_title"}}</h2><p>{{.T "easysetup.type_help"}}</p></div></div>
+<div class="card-body"><div class="form">
+<fieldset class="field"{{if index $d.Errors "type"}} aria-describedby="type-e"{{end}}><legend>{{.T "easysetup.type"}}</legend>
+<label class="choice"><input type="checkbox" id="remote" name="remote" value="1"{{if $d.Is "remote" "1"}} checked{{end}}{{if index $d.Errors "type"}} aria-invalid="true" autofocus{{end}}><span><strong>{{.T "easysetup.remote"}}</strong><br><span class="desc">{{.T "easysetup.remote_desc"}}</span></span></label>
+<label class="choice"><input type="checkbox" id="site" name="site" value="1"{{if $d.Is "site" "1"}} checked{{end}}{{if index $d.Errors "type"}} aria-invalid="true"{{end}}><span><strong>{{.T "easysetup.site"}}</strong><br><span class="desc">{{.T "easysetup.site_desc"}}</span></span></label>
+{{with index $d.Errors "type"}}<span class="err" id="type-e">{{.}}</span>{{end}}
+</fieldset>
+<fieldset class="field" aria-describedby="role-h{{if index $d.Errors "role"}} role-e{{end}}"><legend>{{.T "easysetup.role"}}</legend>
+<label class="choice"><input type="radio" id="role-center" name="role" value="center"{{if $d.Is "role" "center"}} checked{{end}}{{if index $d.Errors "role"}} aria-invalid="true" autofocus{{end}}><span><strong>{{.T "easysetup.center"}}</strong><br><span class="desc">{{.T "easysetup.center_desc"}}</span></span></label>
+<label class="choice"><input type="radio" id="role-edge" name="role" value="edge"{{if $d.Is "role" "edge"}} checked{{end}}{{if index $d.Errors "role"}} aria-invalid="true"{{end}}><span><strong>{{.T "easysetup.edge"}}</strong><br><span class="desc">{{.T "easysetup.edge_desc"}}</span></span></label>
+<span class="hint" id="role-h">{{.T "easysetup.role_hint"}}</span>
+{{with index $d.Errors "role"}}<span class="err" id="role-e">{{.}}</span>{{end}}
+</fieldset>
+<div class="field"><label for="hub">{{.T "easysetup.hub"}}</label><input class="input" id="hub" name="hub" value="{{index $d.Input "hub"}}" required maxlength="255" autocomplete="off" autocapitalize="none" spellcheck="false"{{with index $d.Errors "hub"}} aria-invalid="true" aria-describedby="hub-h hub-e" autofocus{{else}} aria-describedby="hub-h"{{end}}><span class="hint" id="hub-h">{{.T "easysetup.hub_hint"}}</span>{{with index $d.Errors "hub"}}<span class="err" id="hub-e">{{.}}</span>{{end}}</div>
+</div></div>
+<div class="card-foot"><a class="btn" href="/dashboard">{{.T "confirm.cancel"}}</a><button class="btn primary" type="submit" id="easysetup-next">{{.T "easysetup.next"}}</button></div>
+</form>
+</section>
+{{end}}
+</div>
+{{end}}

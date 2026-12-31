@@ -89,6 +89,7 @@ type FakeServer struct {
 	br         bridgeState // Local Bridges, adapters and caps, see bridges.go
 	l3         l3State     // Virtual Layer 3 Switches, see l3.go
 	serverType rpcapi.ServerType
+	cluster    clusterState // the clustering configuration and status, see cluster.go
 
 	logFiles   []FakeLogFile // see logfiles.go
 	logChanges []logChange
@@ -96,7 +97,15 @@ type FakeServer struct {
 
 	cfg configState // GetConfig and SetConfig, see config.go
 
+	// maxTLS is the highest TLS version the fake negotiates, 0 for any.
+	maxTLS uint16
+
 	inet internetState // DDNS, VPN Azure, NAT traversal, keep-alive and the special listeners, see internet.go
+
+	conns connState // the TCP/IP connections of the server, see connections.go
+
+	adminMsg         string               // what GetAdminMsg answers, see adminmsg.go
+	adminOptDefaults []rpcapi.AdminOption // the Admin Options the server knows, nil for the 41 of the real server
 
 	lastAuthHub string                      // Hub of the latest authenticated request, "" for the server administrator
 	hubStatus   map[string]rpcapi.HubStatus // counters GetHubStatus reports, by Hub name in ASCII lower case
@@ -213,8 +222,17 @@ func randomKey(t testing.TB) string {
 	return base64.StdEncoding.EncodeToString(b)
 }
 
-// initialProto is the protocol state of a freshly installed vpnserver 5.2.5189.
-func initialProto(t testing.TB) map[string][]protoOpt {
+// freshKey is randomKey for the keys of a server reset while a test runs: the
+// goroutine of a restart has no test to fail.
+func freshKey() string {
+	b := make([]byte, 32)
+	_, _ = rand.Read(b) // never fails (crypto/rand)
+	return base64.StdEncoding.EncodeToString(b)
+}
+
+// initialProto is the protocol state of a freshly installed vpnserver
+// 5.2.5189, with the two WireGuard keys it generated.
+func initialProto(psk, key string) map[string][]protoOpt {
 	return map[string][]protoOpt{
 		"OpenVPN": {
 			strOpt("DefaultClientOption", "dev-type tun,link-mtu 1500,tun-mtu 1500,cipher AES-128-CBC,auth SHA1,keysize 128,key-method 2,tls-client"),
@@ -228,8 +246,8 @@ func initialProto(t testing.TB) map[string][]protoOpt {
 		"SSTP": {boolOpt("Enabled", true)},
 		"WireGuard": {
 			boolOpt("Enabled", true),
-			strOpt("PresharedKey", randomKey(t)),
-			strOpt("PrivateKey", randomKey(t)),
+			strOpt("PresharedKey", psk),
+			strOpt("PrivateKey", key),
 		},
 	}
 }
@@ -241,7 +259,7 @@ func New(t testing.TB) *FakeServer {
 	cert, leaf := newCert(t)
 	f := &FakeServer{startTime: time.Now().UTC(), cfg: configState{rev: 1, delay: defaultRestartDelay}, cert: cert, leaf: leaf, listeners: map[uint32]bool{443: true, 992: true, 1194: true, 5555: true}, cipher: "AES128-SHA", cipherList: "AES128-SHA;AES256-SHA;ECDHE-RSA-AES256-GCM-SHA384", holds: make(map[string]*hold)}
 	f.udpPorts = []uint32{443, 992, 1194, 5555}
-	f.proto = initialProto(t)
+	f.proto = initialProto(randomKey(t), randomKey(t))
 	f.protoRaw = map[string]rpcapi.ProtoOptions{}
 	f.ipsec = rpcapi.IPsecServices{IPsec_Secret: "vpn", L2TP_DefaultHub: "DEFAULT"}
 	f.hubs = []FakeHub{newFakeHub(0, "DEFAULT", true, rpcapi.HubTypeStandalone, false, "")}
@@ -300,12 +318,26 @@ func (f *FakeServer) serve(ln net.Listener) {
 		ErrorLog:          log.New(io.Discard, "", 0), // silence TLS handshake noise
 		ReadHeaderTimeout: 10 * time.Second,
 	}
-	tlsLn := tls.NewListener(ln, &tls.Config{GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+	base := &tls.Config{GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		cert := f.cert
 		return &cert, nil
-	}, MinVersion: tls.VersionTLS12})
+	}, MinVersion: tls.VersionTLS12}
+	// SetMaxTLSVersion holds for the connections that come after it.
+	base.GetConfigForClient = func(*tls.ClientHelloInfo) (*tls.Config, error) {
+		f.mu.Lock()
+		max := f.maxTLS
+		f.mu.Unlock()
+		if max == 0 {
+			return nil, nil
+		}
+		c := base.Clone()
+		c.GetConfigForClient = nil
+		c.MaxVersion = max
+		return c, nil
+	}
+	tlsLn := tls.NewListener(ln, base)
 	f.mu.Lock()
 	if f.cfg.halted || f.srv != nil {
 		// Stopped by the test, or already listening (Start and a restart
@@ -317,6 +349,15 @@ func (f *FakeServer) serve(ln net.Listener) {
 	f.srv = srv
 	f.mu.Unlock()
 	go srv.Serve(tlsLn)
+}
+
+// SetMaxTLSVersion makes the fake negotiate at most the TLS version v
+// (tls.VersionTLS12: a server built without TLS 1.3) on the connections that
+// come after the call; 0 removes the limit.
+func (f *FakeServer) SetMaxTLSVersion(v uint16) {
+	f.mu.Lock()
+	f.maxTLS = v
+	f.mu.Unlock()
 }
 
 // Stop closes the listener and all connections. Calling it twice is a no-op.
@@ -685,6 +726,8 @@ func (f *FakeServer) handle(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	f.lastAuthHub = adminHub
 	f.mu.Unlock()
+	// The call is a connection of the server until its reply.
+	defer f.callStarted(r.RemoteAddr)()
 	if decodeErr != nil {
 		reply(w, nil, nil, 1, "parse error")
 		return
@@ -793,9 +836,9 @@ func (f *FakeServer) dispatch(w http.ResponseWriter, req request) {
 		}
 		out = rpcapi.Test{}
 	case "GetServerInfo":
-		out = rpcapi.ServerInfo{ServerProductName: "SoftEther VPN Server (Fake)", ServerVersionString: "Version 5.02 Build 5189 (English)", ServerBuildInfoString: "Compiled 2024/08/01 by fake", ServerHostName: "fake-vpnserver", OsProductName: "Linux (fake)"}
+		out = rpcapi.ServerInfo{ServerProductName: "SoftEther VPN Server (Fake)", ServerVersionString: "Version 5.02 Build 5189 (English)", ServerBuildInfoString: "Compiled 2024/08/01 by fake", ServerHostName: "fake-vpnserver", OsProductName: "Linux (fake)", OsType: f.osType(), ServerType: f.serverType}
 	case "GetServerStatus":
-		out = rpcapi.ServerStatus{NumHubTotal: 1, StartTime: rpcapi.Time{Time: f.startTime}, CurrentTime: rpcapi.Time{Time: time.Now().UTC()}}
+		out = rpcapi.ServerStatus{ServerType: f.serverType, NumHubTotal: 1, StartTime: rpcapi.Time{Time: f.startTime}, CurrentTime: rpcapi.Time{Time: time.Now().UTC()}}
 	case "SetServerPassword":
 		var p rpcapi.SetPassword
 		if json.Unmarshal(req.Params, &p) != nil {
@@ -1027,8 +1070,13 @@ func (f *FakeServer) dispatch(w http.ResponseWriter, req request) {
 		}
 		list.NumHub = uint32(len(list.HubList))
 		out = list
-	case "GetFarmSetting":
-		out = rpcapi.Farm{ServerType: f.serverType}
+	case "GetFarmSetting", "SetFarmSetting", "EnumFarmMember", "GetFarmInfo", "GetFarmConnectionStatus":
+		result, e := f.clusterCall(req)
+		if e != nil {
+			reply(w, req.ID, nil, e.code, e.msg)
+			return
+		}
+		out = result
 	case "CreateHub":
 		var p rpcapi.CreateHub
 		if json.Unmarshal(req.Params, &p) != nil {
@@ -1060,6 +1108,11 @@ func (f *FakeServer) dispatch(w http.ResponseWriter, req request) {
 		var p rpcapi.CreateHub
 		if json.Unmarshal(req.Params, &p) != nil {
 			invalid()
+			return
+		}
+		// StGetHub: a Cluster Member answers 46 before it looks at the name.
+		if f.serverType == rpcapi.ServerTypeFarmMember {
+			reply(w, req.ID, nil, errHubNotFarm.code, errHubNotFarm.msg)
 			return
 		}
 		i := f.hubIndex(p.HubName)
@@ -1149,7 +1202,7 @@ func (f *FakeServer) dispatch(w http.ResponseWriter, req request) {
 			return
 		}
 		out = result
-	case "GetBridgeSupport", "GetCaps", "EnumEthernet", "EnumLocalBridge", "AddLocalBridge", "DeleteLocalBridge":
+	case "GetBridgeSupport", "GetCaps", "EnumEthernet", "EnumLocalBridge", "AddLocalBridge", "DeleteLocalBridge", "EnumEthVLan", "SetEnableEthVLan":
 		result, e := f.bridgeCall(req)
 		if e != nil {
 			reply(w, req.ID, nil, e.code, e.msg)
@@ -1198,6 +1251,13 @@ func (f *FakeServer) dispatch(w http.ResponseWriter, req request) {
 			return
 		}
 		out = result
+	case "RebootServer":
+		result, e := f.rebootCall(req)
+		if e != nil {
+			reply(w, req.ID, nil, e.code, e.msg)
+			return
+		}
+		out = result
 	case "GetConfig", "SetConfig":
 		result, e := f.configCall(req)
 		if e != nil {
@@ -1223,6 +1283,20 @@ func (f *FakeServer) dispatch(w http.ResponseWriter, req request) {
 		out = result
 	case "GetSysLog", "SetSysLog":
 		result, e := f.syslogCall(req)
+		if e != nil {
+			reply(w, req.ID, nil, e.code, e.msg)
+			return
+		}
+		out = result
+	case "EnumConnection", "GetConnectionInfo", "DisconnectConnection":
+		result, e := f.connCall(req)
+		if e != nil {
+			reply(w, req.ID, nil, e.code, e.msg)
+			return
+		}
+		out = result
+	case "GetAdminMsg", "GetDefaultHubAdminOptions":
+		result, e := f.adminInfoCall(req)
 		if e != nil {
 			reply(w, req.ID, nil, e.code, e.msg)
 			return

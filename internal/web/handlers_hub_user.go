@@ -357,6 +357,9 @@ func (s *Server) saveHubUserStop(w http.ResponseWriter, r *http.Request, sess *S
 // there (NotFound, with the Hub as the server spells it), a form with errors
 // (Again), a write the server took (Saved) and one it refused (Refused). The
 // user pages and the Members tab of a group each have their own answers.
+// Uncertain, optional, is called for a write whose outcome is not known, with
+// the text the page is about to show (nil when the user could not be read),
+// and returns the one to show.
 type userWrite struct {
 	Name, Detail string
 	Edit         func(u *rpcapi.SetUser) map[string]string
@@ -365,6 +368,7 @@ type userWrite struct {
 	Again        func(d *hubUserData, errs map[string]string, status int)
 	Saved        func(hub string, want rpcapi.SetUser)
 	Refused      func(d *hubUserData, outcome WriteOutcome, err error)
+	Uncertain    func(display *WriteDisplay) *WriteDisplay
 }
 
 // writeHubUser is the core of every write of a user (see saveHubUser): the
@@ -409,6 +413,9 @@ func (s *Server) writeHubUser(w http.ResponseWriter, r *http.Request, sess *Sess
 			// The hashes the server keeps are not read back, so the page
 			// cannot say which password it has: it says it does not know.
 			display = s.passwordUnknown(r, display)
+		}
+		if uw.Uncertain != nil {
+			display = uw.Uncertain(display)
 		}
 		s.renderWriteResult(w, r, sess, "SetUser", outcome, err, display)
 	default:

@@ -26,7 +26,10 @@
 <div class="card-body"><div class="form">
 <div class="field"><label for="max_sessions">{{.T "hub.max_sessions"}}</label><input class="input" id="max_sessions" name="max_sessions" value="{{$d.MaxSessionValue}}" inputmode="numeric" required autocomplete="off"{{with index $d.Errors "max_sessions"}} aria-invalid="true" aria-describedby="max_sessions-e" autofocus{{else}} aria-describedby="max_sessions-h"{{end}}><span class="hint" id="max_sessions-h">{{.T "hub.max_sessions_hint"}}</span>{{with index $d.Errors "max_sessions"}}<span class="err" id="max_sessions-e">{{.}}</span>{{end}}</div>
 </div></div>
-<div class="toggle-row"><div><label for="no_enum"><strong>{{.T "hub.no_enum"}}</strong></label><div class="desc" id="no_enum-d">{{.T "hub.no_enum_desc"}}</div></div><input class="switch" type="checkbox" role="switch" id="no_enum" name="no_enum" value="1" aria-describedby="no_enum-d"{{if $d.NoEnumChecked}} checked{{end}}></div>
+{{if $d.Clustered}}<div class="card-body"><dl class="kv" id="hub-type">
+<dt>{{.T "hub.type"}}</dt><dd><strong>{{if $d.Dynamic}}{{.T "hub.type_dynamic"}}{{else}}{{.T "hub.type_static"}}{{end}}</strong><br><span class="muted">{{if $d.Dynamic}}{{.T "hub.type_dynamic_desc"}}{{else}}{{.T "hub.type_static_desc"}}{{end}} {{.T "hub.type_fixed"}}</span></dd>
+</dl></div>
+{{end}}<div class="toggle-row"><div><label for="no_enum"><strong>{{.T "hub.no_enum"}}</strong></label><div class="desc" id="no_enum-d">{{.T "hub.no_enum_desc"}}</div></div><input class="switch" type="checkbox" role="switch" id="no_enum" name="no_enum" value="1" aria-describedby="no_enum-d"{{if $d.NoEnumChecked}} checked{{end}}></div>
 <div class="card-foot"><button class="btn primary">{{icon "check"}}{{.T "hub.save"}}</button></div>
 </form>
 </section>

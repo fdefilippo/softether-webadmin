@@ -31,7 +31,9 @@ import (
 // DDnsClient folder and what the Internet services keep in the file (see
 // internet.go), and a folder per Virtual Hub. SetConfig answers at once, then restarts the server as the
 // real one does: after a delay it stops listening, loads the file, runs the
-// hook of OnRestart and listens again on the same address.
+// hook of OnRestart and listens again on the same address. RebootServer
+// restarts it the same way, with the state it has or, asked to reset it, with
+// the initial configuration (rebootCall).
 
 // configFileName is the FileName of GetConfig on 5.2.
 const configFileName = "$vpn_server.config"
@@ -56,15 +58,19 @@ type configState struct {
 	adminHash []byte
 	onRestart func()
 	restarts  int
+	resets    int // the restarts that were a "Restore to Factory Default"
 	last      []byte
+	// tlsOff are Tls_Disable1_0 to Tls_Disable1_3 of ServerConfiguration, which
+	// a real server reads only when it starts and no RPC call changes.
+	tlsOff [4]bool
 	// halted is set by Stop and cleared by Start: a restart under way does not
 	// reopen a server a test has stopped.
 	halted    bool
 	restartMu sync.Mutex // one restart at a time
 }
 
-// SetRestartDelay sets how long after the reply of SetConfig the fake keeps
-// answering before it restarts; the default is 50 ms. A delay too short for
+// SetRestartDelay sets how long after the reply of SetConfig or RebootServer
+// the fake keeps answering before it restarts; the default is 50 ms. A delay too short for
 // the reply to be written can cut it.
 func (f *FakeServer) SetRestartDelay(d time.Duration) {
 	f.mu.Lock()
@@ -73,9 +79,10 @@ func (f *FakeServer) SetRestartDelay(d time.Duration) {
 }
 
 // OnRestart sets a function that runs on every restart caused by SetConfig,
-// once the file is applied and while the server is stopped, before it listens
-// again: a test uses it to do what the file's contents would do on a real
-// server. It must not call SetConfig. nil removes it.
+// SetFarmSetting or RebootServer, once the file, the role or the reset is
+// applied and while the server is stopped, before it listens again: a test
+// uses it to do what the file's contents would do on a real server. It must
+// not call SetConfig or RebootServer. nil removes it.
 //
 // The fake keeps the administrator password in plain text, and a file holds
 // only its hash: a file whose HashedPassword is not the hash of the current
@@ -85,6 +92,23 @@ func (f *FakeServer) SetRestartDelay(d time.Duration) {
 func (f *FakeServer) OnRestart(fn func()) {
 	f.mu.Lock()
 	f.cfg.onRestart = fn
+	f.mu.Unlock()
+}
+
+// TLSDisabled returns Tls_Disable1_0 to Tls_Disable1_3 of the configuration,
+// in that order: true for a version the server does not accept.
+func (f *FakeServer) TLSDisabled() [4]bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.cfg.tlsOff
+}
+
+// SetTLSDisabled sets Tls_Disable1_0 to Tls_Disable1_3 of the configuration.
+// Called from OnRestart, it makes the restarted server hold other values than
+// those of the file it was sent.
+func (f *FakeServer) SetTLSDisabled(off [4]bool) {
+	f.mu.Lock()
+	f.cfg.tlsOff = off
 	f.mu.Unlock()
 }
 
@@ -111,12 +135,82 @@ func (f *FakeServer) LastConfig() []byte {
 	return slices.Clone(f.cfg.last)
 }
 
-// Restarts returns how many restarts SetConfig has caused, counted when the
-// file is applied.
+// Restarts returns how many restarts SetConfig, SetFarmSetting and
+// RebootServer have caused, counted when the file, the role or the reset is
+// applied.
 func (f *FakeServer) Restarts() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.cfg.restarts
+}
+
+// Resets returns how many times RebootServer with IntValue 1 has put the
+// server back to its initial configuration, counted when the state is reset.
+func (f *FakeServer) Resets() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.cfg.resets
+}
+
+// rebootCall serves RebootServer (Cedar/Admin.c: StRebootServer): the reply
+// comes at once, then the server restarts as it does after SetConfig. With
+// IntValue other than 0 it does not read its configuration file when it
+// starts (Cedar/Server.c: SiLoadConfigurationFile, server_reset_setting) and
+// comes back with the initial configuration: "Restore to Factory Default".
+// f.mu is held.
+func (f *FakeServer) rebootCall(req request) (any, *hubErr) {
+	var p rpcapi.Test
+	if json.Unmarshal(req.Params, &p) != nil {
+		return nil, &hubErr{1, "invalid parameters"}
+	}
+	reset := p.IntValue != 0
+	go f.restart(func() {
+		if reset {
+			f.factoryState()
+			f.cfg.resets++
+		}
+	})
+	return p, nil
+}
+
+// factoryState is the state of a server that starts without a configuration
+// file (Cedar/Server.c: SiLoadInitialConfiguration): no administrator
+// password, a new certificate, the four listeners, the Virtual Hub DEFAULT
+// alone, no Local Bridge, Virtual Layer 3 Switch, Cascade Connection or
+// WireGuard key, every TLS version accepted, a stand-alone server. What is
+// not in the configuration file stays: the log files, the adapters of the
+// machine, the edition. f.mu is held.
+func (f *FakeServer) factoryState() {
+	f.serverType = rpcapi.ServerTypeStandalone
+	f.cluster = clusterState{distinctIDs: f.cluster.distinctIDs}
+	f.freshConfig()
+	f.links = nil
+	f.br.list = nil
+	f.l3.list = nil
+	f.udpPorts = []uint32{443, 992, 1194, 5555}
+	f.proto = initialProto(freshKey(), freshKey())
+	f.ipsec = rpcapi.IPsecServices{IPsec_Secret: "vpn", L2TP_DefaultHub: "DEFAULT"}
+	f.etherIP = nil
+	f.wgk = rpcapi.WgkList{}
+	f.syslog = rpcapi.SyslogSetting{}
+	if f.stable {
+		f.openVPNPorts = "1194"
+	}
+}
+
+// freshConfig is what a server that could not use its configuration file
+// starts with, of the state a file holds: see applyConfig. f.mu is held.
+func (f *FakeServer) freshConfig() {
+	f.inet.reset()
+	f.cfg.rev = 1
+	f.cfg.adminHash = nil
+	f.cfg.tlsOff = [4]bool{}
+	f.password = ""
+	f.listeners = map[uint32]bool{443: true, 992: true, 1194: true, 5555: true}
+	f.hubs = []FakeHub{newFakeHub(0, "DEFAULT", true, f.newHubType(), false, "")}
+	f.hubStatus = nil
+	f.dropOrphanLinks()
+	f.newServerCert()
 }
 
 // configCall serves GetConfig and SetConfig. f.mu is held.
@@ -134,12 +228,15 @@ func (f *FakeServer) configCall(req request) (any, *hubErr) {
 	}
 	data := slices.Clone(p.FileData)
 	f.cfg.last = slices.Clone(data)
-	go f.restartWith(data)
+	go f.restart(func() { f.applyConfig(data) })
 	return p, nil
 }
 
-// restartWith is the restart SetConfig causes. f.mu must not be held.
-func (f *FakeServer) restartWith(data []byte) {
+// restart is the restart SetConfig, SetFarmSetting and RebootServer cause:
+// after the delay the server stops listening, apply changes its state (with
+// f.mu held), the hook of OnRestart runs and the server listens again. f.mu
+// must not be held.
+func (f *FakeServer) restart(apply func()) {
 	f.cfg.restartMu.Lock()
 	defer f.cfg.restartMu.Unlock()
 	f.mu.Lock()
@@ -162,7 +259,7 @@ func (f *FakeServer) restartWith(data []byte) {
 	cancel()
 
 	f.mu.Lock()
-	f.applyConfig(data)
+	apply()
 	hook := f.cfg.onRestart
 	f.mu.Unlock()
 	if hook != nil {
@@ -192,19 +289,15 @@ func (f *FakeServer) restartWith(data []byte) {
 func (f *FakeServer) applyConfig(data []byte) {
 	d, _, _, s, refusals := softcfg.Read(data)
 	if len(refusals) > 0 {
-		f.inet.reset()
-		f.cfg.rev = 1
-		f.cfg.adminHash = nil
-		f.password = ""
-		f.listeners = map[uint32]bool{443: true, 992: true, 1194: true, 5555: true}
-		f.hubs = []FakeHub{newFakeHub(0, "DEFAULT", true, f.newHubType(), false, "")}
-		f.hubStatus = nil
-		f.dropOrphanLinks()
-		f.newServerCert()
+		f.freshConfig()
 		return
 	}
 	f.cfg.rev = s.Revision
 	f.applyInternetConfig(d)
+	for i := range f.cfg.tlsOff {
+		it, _, _ := softcfg.Lookup(d, []string{"ServerConfiguration"}, fmt.Sprintf("Tls_Disable1_%d", i))
+		f.cfg.tlsOff[i] = strings.EqualFold(it.Value, "true")
+	}
 
 	// A Hub of the file that is already there, whichever way its name is
 	// spelled, keeps what the fake holds of it (the file has no more than
@@ -359,19 +452,24 @@ func (f *FakeServer) configText() ([]byte, error) {
 	line(2, "byte ServerCert %s", b64(f.cert.Certificate[0]))
 	line(2, "byte ServerKey %s", b64(key))
 	line(2, "uint ServerType %d", f.serverType)
-	line(2, "bool Tls_Disable1_2 false")
-	line(2, "bool Tls_Disable1_3 false")
-	line(1, "}")
-
-	line(1, "declare VirtualHUB")
-	line(1, "{")
-	for _, h := range f.hubs {
-		line(2, "declare %s", softcfg.Escape(h.Name))
-		line(2, "{")
-		line(3, "bool Online %t", h.Online)
-		line(2, "}")
+	for i, off := range f.cfg.tlsOff {
+		line(2, "bool Tls_Disable1_%d %t", i, off)
 	}
 	line(1, "}")
+
+	// A Cluster Member writes no VirtualHUB folder (observed on 5.2.5189 and
+	// 4.42): the Hubs it hosts are the controller's.
+	if f.serverType != rpcapi.ServerTypeFarmMember {
+		line(1, "declare VirtualHUB")
+		line(1, "{")
+		for _, h := range f.hubs {
+			line(2, "declare %s", softcfg.Escape(h.Name))
+			line(2, "{")
+			line(3, "bool Online %t", h.Online)
+			line(2, "}")
+		}
+		line(1, "}")
+	}
 	line(0, "}")
 	return []byte(b.String()), nil
 }

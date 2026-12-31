@@ -36,6 +36,8 @@ func (s *Server) loginForm(w http.ResponseWriter, r *http.Request) {
 		d.Notice = "config.restored_relogin"
 	case noticeSessionExpired:
 		d.Notice, d.NoticeWarn = "login.session_expired", true
+	case noticeFactoryRefused:
+		d.Notice, d.NoticeWarn = noticeFactoryRefused, true
 	}
 	s.rnd.Page(w, r, "login", d)
 }
@@ -128,6 +130,13 @@ func (s *Server) loginSubmit(w http.ResponseWriter, r *http.Request) {
 		d := formData{Error: "login.failed", Hub: shown}
 		if cred.Username != "" {
 			d.HubNote = "login.hub_nopassword"
+			// A Cluster Member refuses every Virtual Hub Administrator,
+			// whatever the password, and the answer is the same as for a
+			// wrong one: the note says so when the server is known to be
+			// one (serverRole). It does not say where the controller is.
+			if s.role.member() {
+				d.HubNote = "login.hub_member"
+			}
 		}
 		s.rnd.Page(w, r, "login", d)
 	default:
@@ -192,6 +201,8 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 		s.d.Sessions.Destroy(sess.ID)
 		s.pending.Drop(sess.ID)
 		s.backups.Drop(sess.ID)
+		s.certBundles.Drop(sess.ID)
+		s.clusterPending.Drop(sess.ID)
 		ev.Role, ev.Hub = roleOf(sess), sess.Hub
 	}
 	ClearSessionCookie(w)

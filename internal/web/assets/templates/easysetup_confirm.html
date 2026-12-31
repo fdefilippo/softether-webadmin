@@ -1,0 +1,37 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}{{$c := $d.Choice}}{{$st := $d.State}}
+<div class="page-head"><div>
+  <p class="breadcrumb">{{.T "nav.group.server"}} / <a href="/server/easysetup">{{.T "easysetup.title"}}</a> / {{.T "confirm.submit"}}</p>
+  <h1>{{.T "easysetup.confirm_title"}}</h1>
+</div></div>
+<div class="stack">
+{{with $d.Alert}}<div class="alert danger" role="alert" id="easysetup-e">{{icon "x"}}<div><p>{{.}}</p></div></div>{{end}}
+<section class="card">
+<div class="card-head"><div><h2>{{.T "easysetup.confirm_new_title"}}</h2></div></div>
+<div class="card-body"><dl class="kv" id="easysetup-choice">
+<dt>{{.T "easysetup.type"}}</dt><dd>{{if $c.Remote}}{{.T "easysetup.remote"}}{{end}}{{if and $c.Remote $c.Site}}<br>{{end}}{{if $c.Center}}{{.T "easysetup.site"}}: {{.T "easysetup.center"}}{{else if $c.Edge}}{{.T "easysetup.site"}}: {{.T "easysetup.edge"}}{{end}}</dd>
+<dt>{{.T "easysetup.hub"}}</dt><dd><strong><bdi>{{$c.Hub}}</bdi></strong></dd>
+</dl>
+<ul class="confirm-notes" id="easysetup-creates"><li>{{.T "easysetup.confirm_creates"}}</li>{{if $st.SecureNAT}}<li>{{.T "easysetup.confirm_securenat"}}</li>{{end}}</ul>
+</div>
+<div class="card-head"><div><h2>{{.T "easysetup.confirm_deletes_title"}}</h2>{{if $st.Empty}}<p>{{.T "easysetup.confirm_deletes_nothing"}}</p>{{else}}<p>{{.T "easysetup.confirm_deletes_help"}}</p>{{end}}</div></div>
+{{if not $st.Empty}}<div class="card-body"><dl class="kv" id="easysetup-deletes">
+<dt>{{.T "easysetup.n_hubs" (len $st.Hubs)}}</dt><dd>{{range $i, $h := $d.HubNames}}{{if $i}}, {{end}}<bdi>{{$h}}</bdi>{{else}}{{$.T "easysetup.none"}}{{end}}{{with $d.HubsMore}} {{$.T "easysetup.more" .}}{{end}}</dd>
+<dt>{{.T "easysetup.n_l3" (len $st.L3)}}</dt><dd>{{range $i, $n := $d.L3Names}}{{if $i}}, {{end}}<bdi>{{$n}}</bdi>{{else}}{{$.T "easysetup.none"}}{{end}}{{with $d.L3More}} {{$.T "easysetup.more" .}}{{end}}</dd>
+<dt>{{.T "easysetup.n_bridges" (len $st.Bridges)}}</dt><dd>{{range $i, $b := $d.BridgeNames}}{{if $i}}, {{end}}<bdi>{{$b.HubNameLB}}</bdi> / <bdi>{{$b.DeviceName}}</bdi>{{else}}{{$.T "easysetup.none"}}{{end}}{{with $d.BridgesMore}} {{$.T "easysetup.more" .}}{{end}}</dd>
+</dl>
+<ul class="confirm-notes" id="easysetup-notes"><li>{{.T "easysetup.confirm_hub_content"}}</li><li>{{.T "easysetup.confirm_hub_admins"}}</li><li>{{.T "easysetup.confirm_left"}}</li><li>{{.T "easysetup.confirm_no_undo"}}</li></ul>
+</div>{{end}}
+{{if not $st.New}}<div class="card-head"><div><h2>{{.T "easysetup.step_backup"}}</h2><p>{{.T "easysetup.confirm_backup"}}</p></div></div>
+<div class="card-body"><div class="actions"><a class="btn" id="easysetup-download" href="/server/config/download">{{icon "download"}}{{.T "easysetup.download"}}</a></div></div>{{end}}
+<form method="post" action="/server/easysetup/apply">
+<input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="once" value="{{$d.Token}}">
+<input type="hidden" name="remote" value="{{if $c.Remote}}1{{end}}"><input type="hidden" name="site" value="{{if $c.Site}}1{{end}}"><input type="hidden" name="role" value="{{$c.Site}}"><input type="hidden" name="hub" value="{{$c.Hub}}">
+{{if not $st.New}}<div class="card-body"><div class="form"><div class="field"><label class="check"><input type="checkbox" id="ack" name="ack" value="1" required> {{.T "easysetup.ack"}}</label></div></div></div>{{end}}
+<div class="card-foot"><a class="btn" href="/server/easysetup">{{.T "confirm.cancel"}}</a><button class="btn {{if $st.Empty}}primary{{else}}danger{{end}}" type="submit" id="easysetup-apply">{{.T "easysetup.apply"}}</button></div>
+</form>
+</section>
+</div>
+{{end}}

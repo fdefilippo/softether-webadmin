@@ -1,0 +1,34 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}{{$f := $d.Change.Farm}}
+<div class="page-head"><div>
+  <p class="breadcrumb">{{.T "nav.group.server"}} / <a href="/server/cluster">{{.T "nav.cluster"}}</a> / {{.T "confirm.submit"}}</p>
+  <h1>{{.T "cluster.confirm_title"}}</h1>
+</div></div>
+<div class="stack">
+{{with $d.Alert}}<div class="alert danger" role="alert" id="cluster-e">{{icon "x"}}<div><p>{{.}}</p></div></div>{{end}}
+<section class="card">
+<div class="card-head"><div><h2>{{.T "cluster.confirm_change_title"}}</h2></div></div>
+<div class="card-body"><dl class="kv" id="cluster-change">
+<dt>{{.T "cluster.current_mode"}}</dt><dd>{{.ClusterRole $d.Change.From}}</dd>
+<dt>{{.T "cluster.new_mode"}}</dt><dd><strong>{{.ClusterRole $f.ServerType}}</strong></dd>
+{{if $d.ToController}}<dt>{{.T "cluster.f_controller_only"}}</dt><dd>{{if $f.ControllerOnly}}{{.T "cert.yes"}}{{else}}{{.T "cert.no"}}{{end}}</dd>{{end}}
+{{if not $d.ToStandalone}}<dt>{{.T "cluster.f_weight"}}</dt><dd>{{$f.Weight}}</dd>{{end}}
+{{if $d.ToMember}}<dt>{{.T "cluster.f_controller"}}</dt><dd><code><bdi>{{$f.ControllerName}}</bdi></code>, {{.T "cluster.port" $f.ControllerPort}}</dd>
+<dt>{{.T "cluster.f_password"}}</dt><dd>{{if $d.PasswordTyped}}{{.T "cluster.password_typed"}}{{else}}{{.T "cluster.password_kept"}}{{end}}</dd>
+<dt>{{.T "cluster.f_ports"}}</dt><dd>{{$d.Ports}}</dd>
+<dt>{{.T "cluster.f_public_ip"}}</dt><dd>{{with $f.PublicIp}}<span class="mono">{{.}}</span>{{else}}{{$.T "cluster.public_ip_auto"}}{{end}}</dd>{{end}}
+</dl>
+<p>{{.T "cluster.confirm_restart"}}</p>
+{{with $d.NoteKeys}}<ul class="confirm-notes" id="cluster-notes">{{range .}}<li>{{$.T .}}</li>{{end}}</ul>{{end}}
+</div>
+<div class="card-head"><div><h2>{{.T "cluster.step_backup"}}</h2><p>{{.T "cluster.confirm_backup"}}</p></div></div>
+<div class="card-body"><div class="actions"><a class="btn" id="cluster-download" href="/server/config/download">{{icon "download"}}{{.T "cluster.download"}}</a></div></div>
+<div class="card-foot">
+<form method="post" action="/server/cluster/cancel"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn" type="submit">{{.T "confirm.cancel"}}</button></form>
+<form method="post" action="/server/cluster/apply"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="change" value="{{$d.Change.Token}}"><button class="btn danger" type="submit" id="cluster-apply">{{.T "cluster.confirm_submit"}}</button></form>
+</div>
+</section>
+</div>
+{{end}}

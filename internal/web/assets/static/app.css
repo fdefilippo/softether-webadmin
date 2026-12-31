@@ -282,6 +282,18 @@ legend { font-weight: 500; margin-bottom: .5rem; padding: 0; }
   .auth-form:has(#auth option[value="radius"]:checked) .auth-fields[data-auth="radius"],
   .auth-form:has(#auth option[value="nt"]:checked) .auth-fields[data-auth="nt"] { display: flex; }
 }
+/* The form that creates a certificate: the files of who signs, the password of the PKCS#12 and the user show only with the choice they belong to, with no script; they are still sent, and the server ignores those of another choice. Where the browser has no :has() all of them show. A group with a field error never hides. */
+@supports selector(:has(*)) {
+  .cert-form:not(:has(#kind option[value="signed"]:checked)) [data-cert="issuer"]:not(.has-err),
+  .cert-form:not(:has(#format option[value="p12"]:checked)) [data-cert="p12"]:not(.has-err),
+  .cert-form:not(:has(#use option[value="user"]:checked)) [data-cert="user"]:not(.has-err) { display: none; }
+}
+/* The Clustering Configuration form: the fields of a role show only with that role chosen, with no script; they are still sent, and the server ignores those of another role. Where the browser has no :has() all of them show. A group with a field error never hides. */
+@supports selector(:has(*)) {
+  .cluster-form:has(#role-standalone:checked) [data-cluster]:not(.has-err),
+  .cluster-form:has(#role-controller:checked) [data-cluster="member"]:not(.has-err),
+  .cluster-form:has(#role-member:checked) [data-cluster="controller"]:not(.has-err) { display: none; }
+}
 /* The rule form of the Access List: six sections of one form, with an index of links. The fields that do not apply to the choices made hide with no script; they are still sent, and where the browser has no :has() all of them show, each with its note. A part with a field error never hides. */
 .acl-index ul { display: flex; flex-wrap: wrap; gap: .35rem 1.25rem; list-style: none; margin: 0; padding: 0; }
 .acl-form .card { scroll-margin-top: calc(var(--header-h) + 1rem); }
@@ -335,6 +347,8 @@ legend { font-weight: 500; margin-bottom: .5rem; padding: 0; }
 .toggle-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; padding: .9rem 1.25rem; border-bottom: 1px solid var(--border); }
 .toggle-row:last-child { border-bottom: 0; }
 .toggle-row .desc { font-size: .875rem; color: var(--muted); margin-top: .15rem; }
+/* A switch among the fields of a form (first access), not a row of a card. */
+.form > .toggle-row { padding: 0; border-bottom: 0; }
 input.switch { appearance: none; flex: none; width: 2.6rem; height: 1.5rem; border-radius: 1rem; background: var(--switch-off); position: relative; cursor: pointer; margin: 0; transition: background .15s; }
 input.switch::after { content: ""; position: absolute; top: .1875rem; left: .1875rem; width: 1.125rem; height: 1.125rem; border-radius: 50%; background: var(--switch-knob); transition: transform .15s; box-shadow: 0 1px 2px var(--switch-knob-shadow); }
 input.switch:checked { background: var(--accent); }
@@ -346,6 +360,12 @@ input.switch:checked::after { transform: translateX(1.1rem); }
 .alert h2, .alert h3 { font-size: 1rem; margin-bottom: .2rem; }
 .alert p + p { margin-top: .4rem; }
 .alert .actions { margin-top: .75rem; }
+/* The text beside the icon shrinks with the page, and a button with a long label wraps instead of widening it (390 px). */
+.alert > div { min-width: 0; }
+.alert .actions .btn { white-space: normal; text-align: start; }
+/* The message of the VPN Server for the administrator (dashboard): the text of the server as it is, in the font of the page. */
+.admin-msg pre { font: inherit; margin: .4rem 0 0; }
+.admin-msg summary { cursor: pointer; margin-top: .4rem; }
 .alert.info { background: var(--info-bg); border-color: var(--info-border); border-left-color: var(--info); }
 .alert.info svg.icon { color: var(--info); }
 .alert.ok { background: var(--ok-bg); border-color: var(--ok-border); border-left-color: var(--ok); }

@@ -9,6 +9,7 @@
 </div><div class="actions"><a class="btn" href="{{$d.ListURL}}">{{.T "hubuser.back"}}</a></div></div>
 <div class="stack">
 {{template "tabs" .}}
+{{template "cert-bundle" .}}
 {{with $d.Notice}}{{if $d.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
 {{with $d.Block}}<p class="muted" id="user-block">{{$.T "hub.blocked_by" .}}</p>{{end}}
 {{if $d.IsStar}}<p class="muted" id="user-star">{{.T "hubuser.note_star"}}</p>{{end}}
@@ -36,6 +37,7 @@
 <dt>{{$.T "cert.fingerprint"}}</dt><dd class="fp">{{.SHA256}}</dd>
 </dl><p><a class="btn" href="{{$d.CertURL}}">{{icon "download"}}{{$.T "hubuser.cert_download"}}</a></p></div>{{else}}{{if $d.HasCert}}<div class="field"><span class="label">{{$.T "hubuser.cert_current"}}</span><p><a class="btn" href="{{$d.CertURL}}">{{icon "download"}}{{$.T "hubuser.cert_download"}}</a></p></div>{{end}}{{end}}
 <div class="field"><label for="cert">{{.T "hubuser.cert"}}</label><input class="input" id="cert" type="file" name="cert" accept=".pem,.crt,.cer,.der"{{with index $d.Errors "cert"}} aria-invalid="true" aria-describedby="cert-e" autofocus{{else}} aria-describedby="cert-h"{{end}}><span class="hint" id="cert-h">{{.T "hubuser.cert_hint"}}{{if $d.HasCert}} {{.T "hubuser.cert_keep"}}{{end}}</span>{{with index $d.Errors "cert"}}<span class="err" id="cert-e">{{.}}</span>{{end}}</div>
+{{if not (or $d.ReadOnly $d.IsStar)}}<p><a class="btn" id="cert-create" href="{{$d.CertCreateURL}}">{{icon "plus"}}{{.T "hubuser.cert_create"}}</a></p><p class="hint">{{.T "hubuser.cert_create_note"}}</p>{{end}}
 <p class="hint">{{.T "hubuser.note_crl"}} <a href="/hub/certs/crl?hub={{$d.Hub}}">{{.T "hubuser.note_crl_link"}}</a></p>
 </div>
 <div class="auth-fields" data-auth="rootcert">

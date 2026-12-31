@@ -259,3 +259,41 @@ func TestLangNextDropsNotice(t *testing.T) {
 		}
 	}
 }
+
+// langNext is where the language switch of the page r leads back to.
+func langNext(t *testing.T, r *httptest.ResponseRecorder) string {
+	t.Helper()
+	m := langNextRe.FindStringSubmatch(r.Body.String())
+	if m == nil {
+		t.Fatalf("no language link (%d)", r.Code)
+	}
+	got, err := url.QueryUnescape(strings.ReplaceAll(m[1], "&amp;", "&"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+// The language switch of a page rendered by a POST leads back where its
+// "Save now" does, the page the POST belongs to: the address of the POST has
+// lost what its form carried (the Hub), and a GET of it is an error page.
+func TestLangNextFromPost(t *testing.T) {
+	t.Run("the new WireGuard client", func(t *testing.T) {
+		e, b := listenerBrowser(t)
+		wgNewReady(t, e, nil)
+		r := wgNewPost(t, b)
+		if r.Code != 200 {
+			t.Fatalf("status %d", r.Code)
+		}
+		if got, want := langNext(t, r), clientsURL("DEFAULT"); got != want {
+			t.Errorf("language link next=%q, want %q", got, want)
+		}
+	})
+	t.Run("a form shown again", func(t *testing.T) {
+		_, b := listenerBrowser(t)
+		r := b.post("/hubs/new", hubForm(b, "name", "", "online", "1"))
+		if got := langNext(t, r); got != "/hubs/new" {
+			t.Errorf("language link next=%q, want /hubs/new (%d)", got, r.Code)
+		}
+	})
+}

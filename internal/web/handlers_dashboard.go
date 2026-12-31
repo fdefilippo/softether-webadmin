@@ -9,7 +9,9 @@ import (
 	"io/fs"
 	"net/http"
 	"runtime"
+	"strings"
 	"syscall"
+	"unicode"
 
 	"github.com/fdefilippo/softether-webadmin/internal/audit"
 	"github.com/fdefilippo/softether-webadmin/internal/config"
@@ -22,6 +24,75 @@ type dashboardData struct {
 	Status rpcapi.ServerStatus
 	// Notice is the localized result message of a POST, or "".
 	Notice string
+	// NoticeWarn shows Notice as a warning.
+	NoticeWarn bool
+	// AdminMsg is the message of the server for the administrator, on the
+	// first dashboard of the session; empty when there is none.
+	AdminMsg adminMsgView
+	// EasySetup offers Easy Setup: the server is new (easySetupOffer).
+	EasySetup bool
+}
+
+// adminMsgFold is how many lines of the message of the server the dashboard
+// shows before it folds the rest.
+const adminMsgFold = 10
+
+// adminMsgView is the message of the server for the administrator as the
+// dashboard shows it: Head is the first adminMsgFold lines, Rest the others
+// (folded), More how many lines Rest has. It is the text of the server, never
+// HTML.
+type adminMsgView struct {
+	Head, Rest string
+	More       int
+}
+
+// newAdminMsgView is the view of the message msg as the server sent it: the
+// line ends are made "\n", bytes that are not UTF-8 are replaced, and the
+// blank lines and spaces around the text are dropped. A message of spaces
+// alone is no message.
+func newAdminMsgView(msg string) adminMsgView {
+	msg = strings.ToValidUTF8(msg, "\uFFFD")
+	msg = strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(msg)
+	msg = strings.TrimRightFunc(msg, unicode.IsSpace)
+	// The indentation of the first line that has text is the message's.
+	for {
+		i := strings.IndexByte(msg, '\n')
+		if i < 0 || strings.TrimSpace(msg[:i]) != "" {
+			break
+		}
+		msg = msg[i+1:]
+	}
+	if strings.TrimSpace(msg) == "" {
+		return adminMsgView{}
+	}
+	lines := strings.Split(msg, "\n")
+	if len(lines) <= adminMsgFold {
+		return adminMsgView{Head: msg}
+	}
+	return adminMsgView{
+		Head: strings.Join(lines[:adminMsgFold], "\n"),
+		Rest: strings.Join(lines[adminMsgFold:], "\n"),
+		More: len(lines) - adminMsgFold,
+	}
+}
+
+// readAdminMsg reads the message of the server for the administrator
+// (GetAdminMsg, which Server Manager shows when it connects). A server that
+// does not answer it has no message to show: the failure is logged and the
+// dashboard goes on.
+func (s *Server) readAdminMsg(r *http.Request, sess *Session) adminMsgView {
+	var got rpcapi.Msg
+	gen, err := s.withRPC(r.Context(), func(ctx context.Context) error {
+		var err error
+		got, err = s.d.API.GetAdminMsg(ctx, sess.Cred)
+		return err
+	})
+	if err != nil {
+		s.observe(gen, err)
+		s.d.Audit.Slog().Debug("message for the administrator not read", "method", "GetAdminMsg", "err", err.Error())
+		return adminMsgView{}
+	}
+	return newAdminMsgView(string(got.Msg))
 }
 
 // hubAdminHome sends a Virtual Hub Administrator, who has no dashboard, to the
@@ -38,10 +109,13 @@ func (s *Server) hubAdminHome(next http.Handler) http.Handler {
 
 func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 	sess, _ := SessionFrom(r.Context())
-	s.renderDashboard(w, r, sess, "")
+	// The first access leads here with what became of its "TLS 1.3 only" box.
+	notice, warn := s.queryNotice(r, setupNotices)
+	s.renderDashboard(w, r, sess, notice, warn)
 }
 
-func (s *Server) renderDashboard(w http.ResponseWriter, r *http.Request, sess *Session, notice string) {
+// renderDashboard shows the dashboard with notice, as a warning if warn.
+func (s *Server) renderDashboard(w http.ResponseWriter, r *http.Request, sess *Session, notice string, warn bool) {
 	var info rpcapi.ServerInfo
 	var status rpcapi.ServerStatus
 	method := "GetServerInfo"
@@ -59,8 +133,19 @@ func (s *Server) renderDashboard(w http.ResponseWriter, r *http.Request, sess *S
 		s.failRPC(w, r, sess, method, callError(gen, err))
 		return
 	}
+	// The page a server administrator lands on tells the role of the server
+	// in a cluster to the login form (serverRole).
+	s.role.set(status.ServerType)
+	d := dashboardData{Info: info, Status: status, Notice: notice, NoticeWarn: warn}
+	// The message of the server is asked for once in a session, now that the
+	// dashboard is going to be shown: a dashboard that failed above has not
+	// used the session's one time.
+	if s.d.Sessions.TakeAdminMsg(sess.ID) {
+		d.AdminMsg = s.readAdminMsg(r, sess)
+	}
+	d.EasySetup = s.easySetupOffer(r, sess, status.ServerType)
 	// The adminip.txt warning comes from the layout (View.AdminIP).
-	s.rnd.Page(w, r, "dashboard", dashboardData{Info: info, Status: status, Notice: notice})
+	s.rnd.Page(w, r, "dashboard", d)
 }
 
 // restrictAdminIP rewrites adminip.txt so that only loopback may administer
@@ -89,10 +174,10 @@ func (s *Server) restrictAdminIP(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit(r, audit.Event{Action: "adminip_restricted", Role: roleServerAdmin, Result: "ok"})
 	if backup == "" {
-		s.renderDashboard(w, r, sess, s.text(r, "adminip.done_nobackup"))
+		s.renderDashboard(w, r, sess, s.text(r, "adminip.done_nobackup"), false)
 		return
 	}
-	s.renderDashboard(w, r, sess, s.text(r, "adminip.done", backup))
+	s.renderDashboard(w, r, sess, s.text(r, "adminip.done", backup), false)
 }
 
 // adminIPWriteFailed is the message of a failed write of adminip.txt: what

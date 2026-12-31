@@ -89,7 +89,32 @@ func (l *logBuffer) since(t *testing.T, off int) []map[string]string {
 // counts the bytes the panel sends through it: a count that does not move
 // over a request proves that the request sent the server nothing. The panel
 // has no background calls in these tests (no probe loop).
-type countingProxy struct{ sent atomic.Int64 }
+//
+// The count is read with settled, never while a connection is open: a call
+// that has returned has not sent its last bytes yet. The client makes one
+// connection for each call and closes it once the reply is read, in a
+// goroutine of the transport, and closing sends the close_notify of TLS (24
+// bytes with TLS 1.3), which the proxy then counts in a goroutine of its own.
+// Read at once, the count of the calls made before a measure may still grow
+// during it.
+type countingProxy struct {
+	sent atomic.Int64
+	open atomic.Int64 // the connections the panel has not closed yet
+}
+
+// settled waits until the panel has closed every connection it opened, so
+// that all it sent is counted, and returns the count.
+func (p *countingProxy) settled(t *testing.T) int64 {
+	t.Helper()
+	deadline := time.Now().Add(30 * time.Second)
+	for p.open.Load() != 0 {
+		if time.Now().After(deadline) {
+			t.Fatalf("the panel still has %d connections to the server open after 30 s", p.open.Load())
+		}
+		time.Sleep(time.Millisecond)
+	}
+	return p.sent.Load()
+}
 
 type countingWriter struct {
 	w io.Writer
@@ -150,9 +175,13 @@ func startCountingProxy(t *testing.T, apiURL string) (string, *countingProxy) {
 				return
 			}
 			wg.Add(2)
+			p.open.Add(1)
 			go func() {
 				defer wg.Done()
 				io.Copy(countingWriter{up, &p.sent}, c)
+				// The panel closed its side, or the connection broke: all
+				// it sent on it is counted.
+				p.open.Add(-1)
 				c.Close()
 				up.Close()
 			}()
@@ -770,7 +799,7 @@ func TestRealHubAdmin(t *testing.T) {
 		// HQ in another case is not another Hub.
 		h.get(h.hubAdmin, "/hub/properties?hub=hq")
 		csrf := h.hubAdmin.csrf("/hub/properties?hub=HQ")
-		sent := h.proxy.sent.Load()
+		sent := h.proxy.settled(t)
 		for _, c := range []struct {
 			method, path string
 			form         url.Values
@@ -788,13 +817,13 @@ func TestRealHubAdmin(t *testing.T) {
 				t.Errorf("%s %s: %s; want 403", c.method, c.path, brief(rec))
 			}
 		}
-		if now := h.proxy.sent.Load(); now != sent {
+		if now := h.proxy.settled(t); now != sent {
 			t.Errorf("the refused requests sent %d bytes to the server, want none", now-sent)
 		}
 		// Control: a page the Virtual Hub Administrator may see moves the
 		// count.
 		h.get(h.hubAdmin, "/hub/status?hub=HQ")
-		if h.proxy.sent.Load() == sent {
+		if h.proxy.settled(t) == sent {
 			t.Error("the byte count did not move for an allowed page: it proves nothing")
 		}
 		got, err := h.api.GetHub(h.ctx(), h.cred, rpcapi.CreateHub{HubName: otherHub})

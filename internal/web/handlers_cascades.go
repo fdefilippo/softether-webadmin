@@ -154,7 +154,7 @@ var errCascadeHubGone = errors.New("web: Virtual Hub of the list not found")
 func (s *Server) loadCascades(ctx context.Context, sess *Session, filter string, d *cascadesData) (string, error) {
 	*d = cascadesData{}
 	cred := sess.Cred
-	farm, err := s.d.API.GetFarmSetting(ctx, cred)
+	farm, err := s.farmSetting(ctx, cred)
 	if err != nil {
 		return "GetFarmSetting", err
 	}

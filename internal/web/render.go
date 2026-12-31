@@ -274,11 +274,15 @@ func (r Renderer) view(req *http.Request, page string, data any) View {
 	s, _ := SessionFrom(req.Context())
 	pre, _ := req.Context().Value(preCSRFKey{}).(string)
 	get := req.Method == http.MethodGet || req.Method == http.MethodHead
+	// The page of a POST leads back to the page the POST belongs to, for
+	// "Save now" and for the language switch alike: the address of the POST
+	// has lost what its form carried (the Hub, a name), and a GET of it is an
+	// error page or a 405.
 	back := backURL(req)
 	if get {
 		back = saveBack(req.URL)
 	}
-	return View{Path: req.URL.Path, Page: page, Host: r.host, Lang: Negotiate(req), Session: s, Next: saveBack(req.URL), SaveBack: back, SaveFailed: get && req.URL.Query().Get(saveFailedParam) == saveFailedValue, Data: data, PreCSRF: pre, Hub: viewHub(req), cat: r.cat}
+	return View{Path: req.URL.Path, Page: page, Host: r.host, Lang: Negotiate(req), Session: s, Next: back, SaveBack: back, SaveFailed: get && req.URL.Query().Get(saveFailedParam) == saveFailedValue, Data: data, PreCSRF: pre, Hub: viewHub(req), cat: r.cat}
 }
 
 // viewHub is the Virtual Hub the request is about: the one requireHubAccess

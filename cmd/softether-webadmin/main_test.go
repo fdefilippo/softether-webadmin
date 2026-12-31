@@ -521,6 +521,99 @@ func TestServeLogsAdminIPIsolation(t *testing.T) {
 
 func ptr(s string) *string { return &s }
 
+// Once serve has returned nothing writes to the state directory any more. The
+// VPN server here answers the first connection, the one of the probe, only
+// after the daemon has stopped: the handshake the shutdown cancelled goes on
+// in the transport, and with trust on first use it used to save the pin when
+// it completed, behind the back of whoever was removing or backing up the
+// directory.
+func TestServeLeavesStateDirAloneOnceReturned(t *testing.T) {
+	certSrv := httptest.NewTLSServer(http.NotFoundHandler())
+	cert := certSrv.TLS.Certificates[0]
+	certSrv.Close()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	accepted := make(chan struct{})
+	release := make(chan struct{})
+	stop := make(chan struct{})
+	handshake := make(chan error, 1)
+	t.Cleanup(func() { close(stop); ln.Close() })
+	go func() {
+		conn, err := ln.Accept()
+		if err != nil {
+			handshake <- err
+			return
+		}
+		defer conn.Close()
+		close(accepted)
+		select {
+		case <-release:
+		case <-stop:
+			handshake <- errors.New("never released")
+			return
+		}
+		// The server has its side of the result only once the client has
+		// judged the certificate, that is after the pin was saved or refused.
+		handshake <- tls.Server(conn, &tls.Config{Certificates: []tls.Certificate{cert}}).Handshake()
+	}()
+
+	dir := t.TempDir()
+	cfg := config.Default()
+	cfg.Listen = "127.0.0.1:0"
+	cfg.SoftEtherURL = "https://" + ln.Addr().String() + "/api/"
+	cfg.StateDir = filepath.Join(dir, "state")
+	cfg.RuntimeDir = filepath.Join(dir, "run")
+	cfg.AdminIPPath = filepath.Join(dir, "adminip.txt")
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	logs := &lockedBuffer{}
+	done := make(chan error, 1)
+	go func() { done <- serve(ctx, cfg, logs, nil) }()
+	select {
+	case <-accepted: // the probe is waiting for the server's certificate
+	case err := <-done:
+		t.Fatalf("serve returned early: %v\nlogs: %s", err, logs.String())
+	case <-time.After(10 * time.Second):
+		t.Fatal("the probe did not connect to the VPN server")
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("serve: %v", err)
+	}
+	before := stateDirFiles(t, cfg.StateDir)
+
+	close(release)
+	if err := <-handshake; err == nil {
+		t.Error("a handshake completed after serve returned")
+	}
+	if after := stateDirFiles(t, cfg.StateDir); after != before {
+		t.Errorf("state directory changed after serve returned:\nbefore: %s\nafter:  %s", before, after)
+	}
+	if _, err := os.Stat(filepath.Join(cfg.StateDir, pinFileName)); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the pin was saved after serve returned (stat: %v)", err)
+	}
+}
+
+// stateDirFiles lists the files and directories under dir, sorted.
+func stateDirFiles(t *testing.T, dir string) string {
+	t.Helper()
+	var names []string
+	err := filepath.WalkDir(dir, func(p string, _ fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		names = append(names, p)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Join(names, " ")
+}
+
 // T8: credentials never go in softether_url (they would be sent and logged
 // with every request): a URL with userinfo is refused, by serve and by
 // trust-server-cert, without echoing the secret.

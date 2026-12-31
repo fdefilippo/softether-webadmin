@@ -9,8 +9,18 @@
 </div></div>
 <div class="stack">
 {{template "tabs" .}}
-{{with $d.Notice}}{{if $d.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
-{{if $d.Unsupported}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.T "bridges.unsupported"}}</p></div></div>
+{{with $d.Notice}}{{if $d.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p>{{range $d.VLanNotice}}<p>{{.}}</p>{{end}}</div></div>{{end}}{{end}}
+{{if .TabCurrent "/bridges/vlan"}}
+{{if $d.VLanUnsupported}}<div class="alert info" role="status" id="vlan-unsupported">{{icon "info"}}<div><p>{{.T "bridges.vlan_unsupported"}}</p></div></div>
+{{else}}
+<section class="card">
+<div class="card-head"><div><h2>{{.T "bridges.vlan_title"}}</h2><p>{{.T "bridges.vlan_lead"}}</p></div></div>
+{{if not $d.VLan}}<div class="card-body"><p id="vlan-none">{{.T "bridges.vlan_nothing"}}</p></div>{{else}}<div class="card-body flush"><div class="table-wrap"><table class="data" id="vlan-list"><caption class="sr-only">{{.T "bridges.vlan_title"}}</caption><thead><tr><th scope="col">{{.T "bridges.vlan_device"}}</th><th scope="col">{{.T "bridges.vlan_driver_type"}}</th><th scope="col">{{.T "bridges.vlan_driver_file"}}</th><th scope="col">{{.T "bridges.vlan_setting"}}</th><th scope="col">{{.T "bridges.vlan_guid"}}</th><th scope="col">{{.T "bridges.vlan_instance"}}</th><th scope="col" class="act-end">{{.T "bridges.actions"}}</th></tr></thead><tbody>
+{{range $d.VLan}}<tr><td><strong><bdi>{{.Device}}</bdi></strong></td><td><bdi>{{.DriverType}}</bdi></td><td><span class="mono"><bdi>{{.DriverName}}</bdi></span></td><td>{{if .Enabled}}<span class="pill ok">{{$.T "bridges.vlan_yes"}}</span>{{else}}<span class="pill off">{{$.T "bridges.vlan_no"}}</span>{{end}}</td><td><span class="mono">{{.GUID}}</span></td><td><span class="mono">{{.InstanceID}}</span></td><td class="act act-end"><div class="actions"><form method="post" action="/bridges/vlan"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="device" value="{{.Device}}"><input type="hidden" name="enable" value="{{if .Enabled}}0{{else}}1{{end}}"><button class="btn link sm">{{if .Enabled}}{{$.T "bridges.vlan_disable"}}{{else}}{{$.T "bridges.vlan_enable"}}{{end}}</button></form></div></td></tr>{{end}}</tbody></table></div></div>{{end}}
+</section>
+<div class="alert info">{{icon "info"}}<div><p>{{.T "bridges.vlan_about"}}</p><p>{{.T "bridges.vlan_about_others"}}</p></div></div>
+{{end}}
+{{else if $d.Unsupported}}<div class="alert warn" role="status" id="bridges-unsupported">{{icon "warn"}}<div><p>{{if $d.PcapNeeded}}{{.T "bridges.pcap_needed"}}{{else}}{{.T "bridges.unsupported"}}{{end}}</p></div></div>
 {{else if .TabCurrent "/bridges/new"}}
 {{with $d.Warnings}}<div class="alert warn" role="alert">{{icon "warn"}}<div>{{range .}}<p>{{.}}</p>{{end}}<p>{{$.T "bridges.warn_confirm"}}</p></div></div>{{end}}
 <section class="card">

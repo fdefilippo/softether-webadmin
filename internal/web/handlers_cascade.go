@@ -214,7 +214,7 @@ func cascadeGone(err error) bool {
 // returns errCascadeNotStandalone or errCascadeGone, or the failed method with
 // its error. The caller holds an RPC gate mode.
 func (s *Server) cascadeFind(ctx context.Context, cred rpc.Credential, hub, name string) (rpcapi.EnumLinkItem, string, error) {
-	farm, err := s.d.API.GetFarmSetting(ctx, cred)
+	farm, err := s.farmSetting(ctx, cred)
 	if err != nil {
 		return rpcapi.EnumLinkItem{}, "GetFarmSetting", err
 	}

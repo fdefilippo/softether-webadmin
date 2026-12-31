@@ -389,3 +389,157 @@ func TestFakeConfigStartTimeMoves(t *testing.T) {
 		prev = got
 	}
 }
+
+// startTimeAs is startTime of a server that has a password.
+func startTimeAs(t *testing.T, f *rpctest.FakeServer, cred rpc.Credential) time.Time {
+	t.Helper()
+	st, err := api(t, f).GetServerStatus(context.Background(), cred)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return st.StartTime.Time
+}
+
+// waitRestarted waits until the fake has restarted n times and listens
+// again, whatever password it has by then.
+func waitRestarted(t *testing.T, f *rpctest.FakeServer, n int) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if f.Restarts() == n {
+			if _, err := api(t, f).GetServerStatus(context.Background(), rpc.Credential{}); err == nil || errors.Is(err, rpc.ErrUnauthorized) {
+				return
+			}
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("no restart: Restarts() = %d, want %d", f.Restarts(), n)
+}
+
+// RebootServer with IntValue 1 is "Restore to Factory Default": the reply
+// comes from the server as it was, which then restarts with the initial
+// configuration.
+func TestFakeRebootServerReset(t *testing.T) {
+	ctx := context.Background()
+	f := rpctest.New(t)
+	a := api(t, f)
+	cred := rpc.Credential{Password: "secret"}
+	f.SetPassword("secret")
+	f.SetHubs("DEFAULT", "HQ")
+	f.SetHubPassword("HQ", "hqpw")
+	f.SetServerType(rpcapi.ServerTypeFarmController)
+	f.SetTLSDisabled([4]bool{true, true, true, false})
+	f.AddBridgeRaw(rpctest.FakeBridge{Hub: "HQ", Device: "eth0"})
+	f.AddL3SwitchRaw(rpctest.FakeL3Switch{Name: "core"})
+	f.SetSyslogState(rpcapi.SyslogSetting{SaveType: 1, Hostname: "log.example", Port: 514})
+	for _, err := range []error{
+		func() error {
+			_, err := a.CreateListener(ctx, cred, rpcapi.Listener{Port: 8443, Enable: true})
+			return err
+		}(),
+		func() error {
+			_, err := a.AddWgk(ctx, cred, rpcapi.WgkList{Key: []string{"k"}, Hub: []string{"HQ"}, User: []string{"u"}})
+			return err
+		}(),
+		func() error { _, err := a.SetPortsUDP(ctx, cred, rpcapi.UDPPorts{Ports: []uint32{4500}}); return err }(),
+	} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	oldCert, oldStart := rpc.Fingerprint(f.Cert().Raw), startTimeAs(t, f, cred)
+	_, psk, _ := f.ProtoOption("WireGuard", "PresharedKey")
+
+	// A Virtual Hub Administrator may not restart the server.
+	if _, err := a.RebootServer(ctx, rpc.Credential{Username: "HQ", Password: "hqpw"}, rpcapi.Test{IntValue: 1}); apiCode(err) != 52 {
+		t.Fatalf("RebootServer of a Virtual Hub Administrator: %v, want code 52", err)
+	}
+	if _, err := a.RebootServer(ctx, rpc.Credential{Password: "wrong"}, rpcapi.Test{IntValue: 1}); !errors.Is(err, rpc.ErrUnauthorized) {
+		t.Fatalf("RebootServer with a wrong password: %v", err)
+	}
+
+	f.SetRestartDelay(200 * time.Millisecond)
+	if _, err := a.RebootServer(ctx, cred, rpcapi.Test{IntValue: 1}); err != nil {
+		t.Fatalf("RebootServer: %v", err)
+	}
+	// For the delay the server is still the old one.
+	if _, err := a.GetServerStatus(ctx, rpc.Credential{Password: "wrong"}); !errors.Is(err, rpc.ErrUnauthorized) {
+		t.Errorf("before the restart a wrong password gets %v", err)
+	}
+	if rpc.Fingerprint(f.Cert().Raw) != oldCert || f.Resets() != 0 {
+		t.Error("the state was reset before the restart")
+	}
+	waitRestarted(t, f, 1)
+
+	if f.Resets() != 1 {
+		t.Errorf("Resets() = %d", f.Resets())
+	}
+	if rpc.Fingerprint(f.Cert().Raw) == oldCert {
+		t.Error("the certificate is the old one")
+	}
+	if !startTimeAs(t, f, rpc.Credential{}).After(oldStart) {
+		t.Error("StartTime did not move")
+	}
+	// The client of before pinned the old certificate.
+	if _, err := a.GetServerStatus(ctx, cred); err == nil {
+		t.Error("the client that pinned the old certificate still gets an answer")
+	}
+	a = api(t, f)
+	// No password: any credential is the administrator's.
+	if _, err := a.GetServerStatus(ctx, rpc.Credential{Password: "anything"}); err != nil {
+		t.Errorf("after the reset: %v", err)
+	}
+	if got := hubNames(t, f); !slices.Equal(got, []string{"DEFAULT"}) {
+		t.Errorf("hubs %q", got)
+	}
+	if h := f.Hubs()[0]; h.Type != rpcapi.HubTypeStandalone || h.Password != "" {
+		t.Errorf("DEFAULT is %+v", h)
+	}
+	ls, err := a.EnumListener(ctx, rpc.Credential{})
+	if err != nil || len(ls.ListenerList) != 4 || slices.ContainsFunc(ls.ListenerList, func(l rpcapi.ListenerListItem) bool { return l.Ports == 8443 || !l.Enables }) {
+		t.Errorf("listeners %+v, %v", ls.ListenerList, err)
+	}
+	farm, err := a.GetFarmSetting(ctx, rpc.Credential{})
+	if err != nil || farm.ServerType != rpcapi.ServerTypeStandalone {
+		t.Errorf("server type %v, %v", farm.ServerType, err)
+	}
+	if len(f.Bridges()) != 0 || len(f.L3Switches()) != 0 || len(f.Links()) != 0 || len(f.Wgk().Key) != 0 || len(f.EtherIP()) != 0 {
+		t.Errorf("left: %d bridges, %d switches, %d links, %d keys", len(f.Bridges()), len(f.L3Switches()), len(f.Links()), len(f.Wgk().Key))
+	}
+	if f.TLSDisabled() != [4]bool{} {
+		t.Errorf("TLS versions off: %v", f.TLSDisabled())
+	}
+	if f.Syslog() != (rpcapi.SyslogSetting{}) {
+		t.Errorf("syslog %+v", f.Syslog())
+	}
+	if !slices.Equal(f.PortsUDP(), []uint32{443, 992, 1194, 5555}) {
+		t.Errorf("UDP ports %v", f.PortsUDP())
+	}
+	if _, now, _ := f.ProtoOption("WireGuard", "PresharedKey"); bytes.Equal(now, psk) || len(now) == 0 {
+		t.Error("the WireGuard preshared key is the old one")
+	}
+}
+
+// RebootServer with IntValue 0 only restarts the server.
+func TestFakeRebootServerPlain(t *testing.T) {
+	ctx := context.Background()
+	f := rpctest.New(t)
+	a := api(t, f)
+	cred := rpc.Credential{Password: "secret"}
+	f.SetPassword("secret")
+	f.SetHubs("DEFAULT", "HQ")
+	oldCert, oldStart := rpc.Fingerprint(f.Cert().Raw), startTimeAs(t, f, cred)
+	if _, err := a.RebootServer(ctx, cred, rpcapi.Test{}); err != nil {
+		t.Fatalf("RebootServer: %v", err)
+	}
+	waitRestarted(t, f, 1)
+	if f.Resets() != 0 || rpc.Fingerprint(f.Cert().Raw) != oldCert || !startTimeAs(t, f, cred).After(oldStart) {
+		t.Errorf("resets %d, same certificate %v", f.Resets(), rpc.Fingerprint(f.Cert().Raw) == oldCert)
+	}
+	if _, err := a.GetServerStatus(ctx, rpc.Credential{Password: "wrong"}); !errors.Is(err, rpc.ErrUnauthorized) {
+		t.Errorf("the password is gone: %v", err)
+	}
+	if hubs := f.Hubs(); len(hubs) != 2 || hubs[1].Name != "HQ" {
+		t.Errorf("hubs %+v", hubs)
+	}
+}

@@ -75,6 +75,8 @@ func (s *Server) hubUserAuth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.userNotice(r, &d)
+	// A certificate created for this user waits for the download of its key.
+	d.CertBundle = s.certBundleURL(sess, d.Hub, func(b certBundle) bool { return b.Use == certUseUser && b.User == d.User.Name })
 	s.rnd.Page(w, r, "hub_user_auth", d)
 }
 

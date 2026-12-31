@@ -213,6 +213,7 @@ func (s *Server) l3TabPage(w http.ResponseWriter, r *http.Request, status int, p
 	u.Path, u.RawPath, u.RawQuery = path, "", url.Values{"name": {d.Name}}.Encode()
 	page := r.Clone(r.Context())
 	page.URL = &u
+	page = withBack(page, u.RequestURI())
 	s.rnd.PageStatus(w, page, status, "l3switches", d)
 }
 

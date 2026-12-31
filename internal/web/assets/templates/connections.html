@@ -1,0 +1,18 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  <p class="breadcrumb">{{.T "nav.group.server"}} / {{.T "nav.connections"}}</p>
+  <h1>{{.T "conn.title"}}</h1>
+  <p>{{.T "conn.lead"}}</p>
+</div><div class="actions"><a class="btn" id="connections-refresh" href="{{$d.Refresh}}">{{icon "refresh"}}{{.T "conn.refresh"}}</a></div></div>
+<div class="stack">
+{{with $d.Notice}}{{if $d.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
+<section class="card">
+<div class="card-body flush"><div class="table-wrap"><table class="data"><caption class="sr-only">{{.T "conn.title"}}</caption><thead><tr><th scope="col">{{.T "conn.col_name"}}</th><th scope="col">{{.T "conn.col_origin"}}</th><th scope="col">{{.T "conn.col_start"}}</th><th scope="col">{{.T "conn.col_type"}}</th><th scope="col" class="act-end">{{.T "conn.col_actions"}}</th></tr></thead><tbody>
+{{range $r := $d.Rows}}<tr><td class="nowrap"><a href="{{$r.URL}}"><strong><bdi>{{$r.Name}}</bdi></strong></a></td><td>{{if $r.IP}}<span class="mono">{{$r.IP}}</span>{{with $r.Host}} <bdi>{{.}}</bdi>{{end}}{{else}}{{with $r.Host}}<bdi>{{.}}</bdi>{{else}}&ndash;{{end}}{{end}}<br><span class="muted">{{$.T "conn.port" $r.Port}}</span></td><td class="nowrap">{{if $r.Started.IsZero}}&ndash;{{else}}{{$r.Started.UTC.Format "2006-01-02"}}<br><span class="muted">{{$r.Started.UTC.Format "15:04:05"}} UTC</span>{{end}}</td><td class="nowrap">{{$.ConnType $r.Type}}{{if $r.Own}}<br><span class="tag">{{$.T "conn.own"}}</span>{{end}}</td><td class="act act-end">{{if $r.Own}}&ndash;{{else}}<div class="actions"><form method="post" action="/server/connections/disconnect"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="name" value="{{$r.Name}}"><button class="btn link danger-text sm">{{$.T "conn.disconnect"}}</button></form></div>{{end}}</td></tr>{{else}}<tr><td colspan="5">{{.T "conn.empty"}}</td></tr>{{end}}</tbody></table></div></div>
+<p class="muted card-note">{{.T "conn.rpc_note"}}</p>
+</section>
+</div>
+{{end}}

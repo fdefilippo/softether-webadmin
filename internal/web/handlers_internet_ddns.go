@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/fdefilippo/softether-webadmin/internal/audit"
+	"github.com/fdefilippo/softether-webadmin/internal/certutil"
 	"github.com/fdefilippo/softether-webadmin/internal/rpc"
 	"github.com/fdefilippo/softether-webadmin/internal/rpcapi"
 )
@@ -78,10 +80,22 @@ type ddnsData struct {
 	Errors       map[string]string
 	Notice       string
 	NoticeWarn   bool
+	// CertName is the full name of the DDNS client when the page proposes to
+	// put it on the certificate of the server (ddnsCertName), "" when it does
+	// not. CertChanged says that the page follows a change of the hostname
+	// that was verified: the proposal is then an invitation, a note otherwise.
+	CertName    string
+	CertChanged bool
 }
 
 // Fqdn is the full name of the DDNS client.
 func (d ddnsData) Fqdn() string { return ddnsFqdn(d.Status) }
+
+// CertURL is the page of the certificate of the server with CertName in the
+// common name of its "generate" form.
+func (d ddnsData) CertURL() string {
+	return "/server/certificate?" + url.Values{"cn": {d.CertName}}.Encode() + "#generate"
+}
 
 // ddnsFqdn is the full name of the DDNS client of status st: the one the
 // server says, or the hostname with the suffix.
@@ -265,7 +279,57 @@ func (s *Server) ddnsPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d.Notice, d.NoticeWarn = s.queryNotice(r, ddnsNotices)
+	// After a change that was not applied or not verified the page says that
+	// the name is not the one asked for, or is in doubt: it proposes no
+	// certificate for it.
+	if d.On && !d.NoticeWarn {
+		d.CertName = s.ddnsCertName(r, sess, d.Fqdn())
+		d.CertChanged = d.Notice != "" && r.URL.Query().Get("notice") == "internet.ddns_hostname_saved"
+	}
 	s.rnd.Page(w, r, "server_internet_ddns", d)
+}
+
+// ddnsCertName is fqdn, the full name of the DDNS client, when the page is to
+// propose it for the certificate of the server, and "" when it is not: as
+// Server Manager does when its DDNS window closes (SmDDnsDlg), the proposal
+// is for a self-signed certificate whose CN is another name, since a client
+// of MS-SSTP that connects to the DDNS name needs the certificate to bear
+// it. A certificate that has the name among its DNS names bears it too, and
+// one a certificate authority issued is not to be replaced by a self-signed
+// one. A name the "generate" form would refuse is not proposed. The read of
+// the certificate is one more call for the page: when it fails the page has
+// no proposal and is otherwise as it was, so the failure is only logged.
+func (s *Server) ddnsCertName(r *http.Request, sess *Session, fqdn string) string {
+	if !validCN(fqdn) || len(fqdn) > maxCertCN {
+		return ""
+	}
+	var pair rpcapi.KeyPair
+	gen, err := s.withRPC(r.Context(), func(ctx context.Context) error {
+		var err error
+		pair, err = s.d.API.GetServerCert(ctx, sess.Cred)
+		return err
+	})
+	if err != nil {
+		s.observe(gen, err)
+		s.d.Audit.Slog().Debug("server certificate not read for the DDNS tab", "method", "GetServerCert", "err", err.Error())
+		return ""
+	}
+	sum, err := certutil.Summarize(pair.Cert)
+	if err != nil {
+		s.d.Audit.Slog().Debug("server certificate not read for the DDNS tab", "method", "GetServerCert", "err", err.Error())
+		return ""
+	}
+	if !sum.SelfSigned || certBearsName(sum, fqdn) {
+		return ""
+	}
+	return fqdn
+}
+
+// certBearsName reports whether the certificate has name as its CN or among
+// its DNS names, compared without regard to case as host names are.
+func certBearsName(sum certutil.Summary, name string) bool {
+	return strings.EqualFold(sum.CommonName, name) ||
+		slices.ContainsFunc(sum.DNSNames, func(n string) bool { return strings.EqualFold(n, name) })
 }
 
 // ddnsFieldErrors puts the messages of errs (catalog keys by field) into d.

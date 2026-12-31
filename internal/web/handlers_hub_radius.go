@@ -97,12 +97,11 @@ func (s *Server) radiusMember(w http.ResponseWriter, r *http.Request, err error)
 // server into d, and returns the RADIUS server as read, secret included. When
 // ok is false it has answered the request.
 func (s *Server) loadHubRadius(w http.ResponseWriter, r *http.Request, sess *Session, d *hubRadiusData) (cur rpcapi.Radius, ok bool) {
-	// openHubPage, but with the cluster member answered as such: on a member
-	// the read of the Admin Options of the Hub is the first call to be refused
-	// with 33, before GetHubRadius is made.
+	// openHubPage, but with a server that does not take the RADIUS server of
+	// a Hub (33) answered as such too.
 	found, method, gen, err := s.loadHubPage(r, sess, &d.hubPage)
 	switch {
-	case s.radiusMember(w, r, err):
+	case s.hubOnMember(w, r, sess, err), s.radiusMember(w, r, err):
 		return cur, false
 	case err != nil:
 		s.readFailed(w, r, sess, method, gen, err)

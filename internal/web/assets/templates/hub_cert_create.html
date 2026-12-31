@@ -1,0 +1,57 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  {{template "hub-crumb" .}}
+  <h1>{{.T "hubcerts.title"}}</h1>
+  <p>{{.T "hubcertcreate.lead"}}</p>
+</div></div>
+<div class="stack">
+{{template "tabs" .}}
+{{template "cert-bundle" .}}
+<section class="card">
+<form class="cert-form" method="post" action="/hub/certs/create" enctype="multipart/form-data">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="hub" value="{{$d.Hub}}">
+<div class="card-head"><div><h2>{{.T "hubcertcreate.subject_head"}}</h2></div></div>
+<div class="card-body"><div class="form">
+<div class="field"><label for="cn">{{.T "hubcertcreate.cn"}}</label><input class="input" id="cn" name="cn" value="{{$d.Value "cn"}}" maxlength="64" autocomplete="off" spellcheck="false"{{with index $d.Errors "cn"}} aria-invalid="true" aria-describedby="cn-e" autofocus{{else}} aria-describedby="cn-h"{{end}}><span class="hint" id="cn-h">{{.T "hubcertcreate.cn_hint"}}</span>{{with index $d.Errors "cn"}}<span class="err" id="cn-e">{{.}}</span>{{end}}</div>
+<p class="muted">{{.T "cert.optional"}}</p>
+<div class="field"><label for="o">{{.T "cert.o"}}</label><input class="input" id="o" name="o" value="{{$d.Value "o"}}" maxlength="64" autocomplete="off" spellcheck="false"{{with index $d.Errors "o"}} aria-invalid="true" aria-describedby="o-e" autofocus{{end}}>{{with index $d.Errors "o"}}<span class="err" id="o-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="ou">{{.T "cert.ou"}}</label><input class="input" id="ou" name="ou" value="{{$d.Value "ou"}}" maxlength="64" autocomplete="off" spellcheck="false"{{with index $d.Errors "ou"}} aria-invalid="true" aria-describedby="ou-e" autofocus{{end}}>{{with index $d.Errors "ou"}}<span class="err" id="ou-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="l">{{.T "cert.l"}}</label><input class="input" id="l" name="l" value="{{$d.Value "l"}}" maxlength="128" autocomplete="off" spellcheck="false"{{with index $d.Errors "l"}} aria-invalid="true" aria-describedby="l-e" autofocus{{end}}>{{with index $d.Errors "l"}}<span class="err" id="l-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="st">{{.T "cert.st"}}</label><input class="input" id="st" name="st" value="{{$d.Value "st"}}" maxlength="128" autocomplete="off" spellcheck="false"{{with index $d.Errors "st"}} aria-invalid="true" aria-describedby="st-e" autofocus{{end}}>{{with index $d.Errors "st"}}<span class="err" id="st-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="c">{{.T "cert.c"}}</label><input class="input" id="c" name="c" value="{{$d.Value "c"}}" maxlength="2" autocomplete="off" spellcheck="false"{{with index $d.Errors "c"}} aria-invalid="true" aria-describedby="c-e" autofocus{{else}} aria-describedby="c-h"{{end}}><span class="hint" id="c-h">{{.T "cert.c_hint"}}</span>{{with index $d.Errors "c"}}<span class="err" id="c-e">{{.}}</span>{{end}}</div>
+</div></div>
+<div class="card-head"><div><h2>{{.T "hubcertcreate.cert_head"}}</h2></div></div>
+<div class="card-body"><div class="form">
+<div class="field"><label for="serial">{{.T "hubuser.serial"}}</label><input class="input mono" id="serial" name="serial" value="{{$d.Value "serial"}}" maxlength="64" autocomplete="off" spellcheck="false"{{with index $d.Errors "serial"}} aria-invalid="true" aria-describedby="serial-e" autofocus{{else}} aria-describedby="serial-h"{{end}}><span class="hint" id="serial-h">{{.T "hubcertcreate.serial_hint"}}</span>{{with index $d.Errors "serial"}}<span class="err" id="serial-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="days">{{.T "cert.days"}}</label><input class="input" id="days" name="days" value="{{$d.Value "days"}}" maxlength="5" autocomplete="off" spellcheck="false"{{with index $d.Errors "days"}} aria-invalid="true" aria-describedby="days-e" autofocus{{else}} aria-describedby="days-h"{{end}}><span class="hint" id="days-h">{{.T "cert.days_hint"}}</span>{{with index $d.Errors "days"}}<span class="err" id="days-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="bits">{{.T "hubcertcreate.bits"}}</label><select class="input" id="bits" name="bits" aria-describedby="bits-h">{{range $d.KeyBits}}<option value="{{.}}"{{if $d.Is "bits" .}} selected{{end}}>{{$.T "hubcertcreate.bits_option" .}}</option>{{end}}</select><span class="hint" id="bits-h">{{.T "hubcertcreate.bits_hint"}}</span></div>
+<div class="field"><label for="kind">{{.T "hubcertcreate.kind"}}</label><select class="input" id="kind" name="kind"><option value="root"{{if $d.Is "kind" "root"}} selected{{end}}>{{.T "hubcertcreate.kind_root"}}</option><option value="signed"{{if $d.Is "kind" "signed"}} selected{{end}}>{{.T "hubcertcreate.kind_signed"}}</option></select></div>
+<div class="auth-fields{{if $d.ErrIn "issuer_cert" "issuer_key" "issuer_p12" "issuer_password"}} has-err{{end}}" data-cert="issuer">
+<p class="hint">{{.T "hubcertcreate.issuer_note"}}</p>
+<div class="field"><label for="issuer_cert">{{.T "hubcertcreate.issuer_cert"}}</label><input class="input" id="issuer_cert" type="file" name="issuer_cert" accept=".pem,.crt,.cer"{{with index $d.Errors "issuer_cert"}} aria-invalid="true" aria-describedby="issuer_cert-e" autofocus{{end}}>{{with index $d.Errors "issuer_cert"}}<span class="err" id="issuer_cert-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="issuer_key">{{.T "hubcertcreate.issuer_key"}}</label><input class="input" id="issuer_key" type="file" name="issuer_key" accept=".pem,.key"{{with index $d.Errors "issuer_key"}} aria-invalid="true" aria-describedby="issuer_key-e" autofocus{{end}}>{{with index $d.Errors "issuer_key"}}<span class="err" id="issuer_key-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="issuer_p12">{{.T "hubcertcreate.issuer_p12"}}</label><input class="input" id="issuer_p12" type="file" name="issuer_p12" accept=".p12,.pfx"{{with index $d.Errors "issuer_p12"}} aria-invalid="true" aria-describedby="issuer_p12-e" autofocus{{end}}>{{with index $d.Errors "issuer_p12"}}<span class="err" id="issuer_p12-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="issuer_password">{{.T "hubcertcreate.issuer_password"}}</label><input class="input" id="issuer_password" name="issuer_password" type="password" value="" maxlength="255" autocomplete="new-password"{{with index $d.Errors "issuer_password"}} aria-invalid="true" aria-describedby="issuer_password-e" autofocus{{end}}>{{with index $d.Errors "issuer_password"}}<span class="err" id="issuer_password-e">{{.}}</span>{{end}}</div>
+</div>
+</div></div>
+<div class="card-head"><div><h2>{{.T "hubcertcreate.delivery_head"}}</h2></div></div>
+<div class="card-body"><div class="form">
+<div class="field"><label for="format">{{.T "hubcertcreate.format"}}</label><select class="input" id="format" name="format" aria-describedby="format-h"><option value="zip"{{if $d.Is "format" "zip"}} selected{{end}}>{{.T "hubcertcreate.format_zip"}}</option><option value="p12"{{if $d.Is "format" "p12"}} selected{{end}}>{{.T "hubcertcreate.format_p12"}}</option></select><span class="hint" id="format-h">{{.T "hubcertcreate.format_hint"}}</span></div>
+<div class="auth-fields{{if $d.ErrIn "p12_password" "p12_password2"}} has-err{{end}}" data-cert="p12">
+<div class="field"><label for="p12_password">{{.T "hubcertcreate.p12_password"}}</label><input class="input" id="p12_password" name="p12_password" type="password" value="" maxlength="255" autocomplete="new-password"{{with index $d.Errors "p12_password"}} aria-invalid="true" aria-describedby="p12_password-e" autofocus{{else}} aria-describedby="p12_password-h"{{end}}><span class="hint" id="p12_password-h">{{.T "hubcertcreate.p12_password_hint"}}</span>{{with index $d.Errors "p12_password"}}<span class="err" id="p12_password-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="p12_password2">{{.T "hubuser.password_repeat"}}</label><input class="input" id="p12_password2" name="p12_password2" type="password" value="" maxlength="255" autocomplete="new-password"{{with index $d.Errors "p12_password2"}} aria-invalid="true" aria-describedby="p12_password2-e" autofocus{{end}}>{{with index $d.Errors "p12_password2"}}<span class="err" id="p12_password2-e">{{.}}</span>{{end}}</div>
+</div>
+<div class="field"><label for="use">{{.T "hubcertcreate.use"}}</label><select class="input" id="use" name="use"{{with index $d.Errors "use"}} aria-invalid="true" aria-describedby="use-e" autofocus{{else}} aria-describedby="use-h"{{end}}><option value="download"{{if $d.Is "use" "download"}} selected{{end}}>{{.T "hubcertcreate.use_download"}}</option><option value="ca"{{if $d.Is "use" "ca"}} selected{{end}}{{if $d.CABlock}} disabled{{end}}>{{.T "hubcertcreate.use_ca"}}</option><option value="user"{{if $d.Is "use" "user"}} selected{{end}}{{if $d.UserBlock}} disabled{{end}}>{{.T "hubcertcreate.use_user"}}</option></select><span class="hint" id="use-h">{{.T "hubcertcreate.use_hint"}}</span>{{with $d.CABlock}}<span class="hint" id="use-ca-why">{{$.T "hubcertcreate.ca_blocked" .}}</span>{{end}}{{with $d.UserBlock}}<span class="hint" id="use-user-why">{{$.T "hubcertcreate.user_blocked" .}}</span>{{end}}{{with index $d.Errors "use"}}<span class="err" id="use-e">{{.}}</span>{{end}}</div>
+<div class="auth-fields{{if $d.ErrIn "user"}} has-err{{end}}" data-cert="user">
+<div class="field"><label for="user">{{.T "hubcertcreate.user"}}</label><input class="input" id="user" name="user" value="{{$d.Value "user"}}" maxlength="255" autocomplete="off" spellcheck="false"{{with index $d.Errors "user"}} aria-invalid="true" aria-describedby="user-e" autofocus{{else}} aria-describedby="user-h"{{end}}><span class="hint" id="user-h">{{.T "hubcertcreate.user_hint"}}</span>{{with index $d.Errors "user"}}<span class="err" id="user-e">{{.}}</span>{{end}}</div>
+</div>
+</div></div>
+<div class="card-foot"><button class="btn primary">{{icon "cert"}}{{.T "hubcertcreate.submit"}}</button></div>
+</form>
+</section>
+</div>
+{{end}}

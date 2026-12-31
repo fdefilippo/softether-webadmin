@@ -33,6 +33,12 @@ type Session struct {
 	Lang     string
 	Created  time.Time
 	LastSeen time.Time
+	// adminMsgDue says that the message of the server for the administrator
+	// has not been asked for yet in this session (TakeAdminMsg).
+	adminMsgDue bool
+	// pwChange is there while the session changes the password of its own
+	// Hub (BeginPasswordChange) and is closed when the change is over.
+	pwChange chan struct{}
 }
 
 // String, GoString and LogValue never include the credential password, the
@@ -87,7 +93,8 @@ func (st *SessionStore) Create(cred rpc.Credential, lang string) *Session {
 // name as the server spells it).
 func (st *SessionStore) CreateWithHub(cred rpc.Credential, hub, lang string) *Session {
 	now := st.now()
-	s := &Session{ID: randomToken(), CSRF: randomToken(), Cred: cred, Hub: hub, Lang: lang, Created: now, LastSeen: now}
+	// The message is for the server administrator alone.
+	s := &Session{ID: randomToken(), CSRF: randomToken(), Cred: cred, Hub: hub, Lang: lang, Created: now, LastSeen: now, adminMsgDue: cred.Username == ""}
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	st.sweepLocked(now)
@@ -129,6 +136,61 @@ func (st *SessionStore) SetPassword(id, password string) bool {
 	return ok
 }
 
+// BeginPasswordChange marks the session as changing the password of its own
+// Hub, from before the request reaches the server until end is called, when
+// the session holds the new password (SetPassword) or the change is known to
+// have failed. In between, the server may already refuse the password the
+// session holds: a request that got 401 with it waits for the end
+// (PasswordChanging) before the session is judged. end may be called more
+// than once; for a session that is not there it does nothing.
+func (st *SessionStore) BeginPasswordChange(id string) (end func()) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	s, ok := st.sessions[id]
+	if !ok {
+		return func() {}
+	}
+	ch := make(chan struct{})
+	s.pwChange = ch
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			st.mu.Lock()
+			if cur, ok := st.sessions[id]; ok && cur.pwChange == ch {
+				cur.pwChange = nil
+			}
+			st.mu.Unlock()
+			close(ch)
+		})
+	}
+}
+
+// PasswordChanging returns a channel closed when the password change the
+// session is making is over, or nil when it is making none.
+func (st *SessionStore) PasswordChanging(id string) <-chan struct{} {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if s, ok := st.sessions[id]; ok && s.pwChange != nil {
+		return s.pwChange
+	}
+	return nil
+}
+
+// TakeAdminMsg reports whether the message of the server for the
+// administrator is still to be asked for in the session, and marks it as
+// asked: it is true once for each session of the server administrator, and
+// never for a session that is not there or is a Virtual Hub Administrator's.
+func (st *SessionStore) TakeAdminMsg(id string) bool {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	s, ok := st.sessions[id]
+	if !ok || !s.adminMsgDue {
+		return false
+	}
+	s.adminMsgDue = false
+	return true
+}
+
 // DestroyIfPassword removes the session if its credential still has
 // password, and reports whether the session is gone (removed now, or not
 // there anymore). A session that holds another password by now is kept: the
@@ -156,6 +218,22 @@ func (st *SessionStore) DestroyOthers(keep string) int {
 	n := 0
 	for id := range st.sessions {
 		if id != keep {
+			delete(st.sessions, id)
+			n++
+		}
+	}
+	return n
+}
+
+// DestroyHubAdmins removes the sessions of the Virtual Hub Administrators, and
+// returns how many it removed: after a change of the role of the server in a
+// cluster their Virtual Hub may be gone, or out of their reach.
+func (st *SessionStore) DestroyHubAdmins() int {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	n := 0
+	for id, s := range st.sessions {
+		if s.Hub != "" {
 			delete(st.sessions, id)
 			n++
 		}

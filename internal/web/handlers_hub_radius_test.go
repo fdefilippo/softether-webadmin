@@ -141,19 +141,25 @@ func TestHubRadiusPageNotInUse(t *testing.T) {
 func TestHubRadiusPageClusterMember(t *testing.T) {
 	e, server, hub := propsEnv(t)
 	e.fake.SetServerType(rpcapi.ServerTypeFarmMember)
-	for name, b := range map[string]*browser{"server": server, "hub": hub} {
-		t.Run(name, func(t *testing.T) {
-			r := b.get("/hub/properties/radius?hub=HQ")
-			if r.Code != http.StatusConflict {
-				t.Fatalf("code %d\n%s", r.Code, r.Body.String())
-			}
-			wantErrorPage(t, r, propsHQ)
-			wantBody(t, r, e.tr("hubradius.member"))
-			if strings.Contains(r.Body.String(), "<form") && strings.Contains(r.Body.String(), `action="/hub/properties/radius"`) {
-				t.Error("a form on the page of a cluster member")
-			}
-		})
-	}
+	t.Run("server", func(t *testing.T) {
+		// A Cluster Member refuses GetHub (46) before anything about the
+		// RADIUS server is read: the page of every Virtual Hub page there.
+		r := server.get("/hub/properties/radius?hub=HQ")
+		if r.Code != http.StatusConflict {
+			t.Fatalf("code %d\n%s", r.Code, r.Body.String())
+		}
+		wantBody(t, r, `id="hub-member"`, e.tr("hubmember.title"))
+		if strings.Contains(r.Body.String(), `action="/hub/properties/radius"`) {
+			t.Error("a form on the page of a cluster member")
+		}
+		if n := e.fake.MethodCount("GetHubRadius"); n != 0 {
+			t.Errorf("GetHubRadius called %d times on a member", n)
+		}
+	})
+	t.Run("hub", func(t *testing.T) {
+		// The member refuses the Virtual Hub Administrator: the session ends.
+		wantRedirect(t, hub.get("/hub/properties/radius?hub=HQ"), "/login?notice="+noticeSessionExpired)
+	})
 }
 
 func TestHubRadiusPageGetRefusedMember(t *testing.T) {
@@ -677,7 +683,7 @@ func TestHubRadiusSaveRefused(t *testing.T) {
 		if r.Code != http.StatusConflict {
 			t.Fatalf("member: code %d", r.Code)
 		}
-		wantBody(t, r, e.tr("hubradius.member"))
+		wantBody(t, r, `id="hub-member"`)
 		if e.fake.MethodCount("SetHubRadius") != sets {
 			t.Error("SetHubRadius sent on a member")
 		}

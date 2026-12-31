@@ -225,15 +225,15 @@ func TestHubAccessList(t *testing.T) {
 	t.Run("Cluster Member by server type", func(t *testing.T) {
 		e, server, _ := accessEnv(t)
 		e.fake.SetServerType(rpcapi.ServerTypeFarmMember)
-		// The same error as the other pages of the Hub.
+		// The same answer as the other pages of the Hub: the page of a
+		// Cluster Member.
 		r, other := server.get(accessHQ), server.get("/hub/sessions?hub=HQ")
-		if r.Code == http.StatusOK || r.Code != other.Code {
+		if r.Code != http.StatusConflict || r.Code != other.Code {
 			t.Fatalf("code %d, the Sessions page %d", r.Code, other.Code)
 		}
-		wantErrorPage(t, r, "")
-		msg := regexp.MustCompile(`(?s)<div class="alert danger" role="alert">.*?</div></div>`)
+		msg := regexp.MustCompile(`(?s)<div class="alert info" role="status" id="hub-member">.*?</div></div>`)
 		if got, want := msg.FindString(r.Body.String()), msg.FindString(other.Body.String()); got == "" || got != want {
-			t.Errorf("error %q, the Sessions page %q", got, want)
+			t.Errorf("answer %q, the Sessions page %q", got, want)
 		}
 		if e.fake.MethodCount("SetAccessList") != 0 {
 			t.Error("SetAccessList called")

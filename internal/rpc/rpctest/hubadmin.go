@@ -111,6 +111,11 @@ func (f *FakeServer) authenticate(r *http.Request) (adminHub string, ok bool) {
 	if (user == "" || asciiEq(user, "administrator")) && subtle.ConstantTimeCompare([]byte(pass), []byte(f.password)) == 1 {
 		return "", true
 	}
+	// A Cluster Member has no Virtual Hub Administrator: it refuses the
+	// password of a Hub it had, and of one of the controller it hosts.
+	if f.serverType == rpcapi.ServerTypeFarmMember {
+		return "", false
+	}
 	for _, h := range f.hubs {
 		if asciiEq(h.Name, user) {
 			if h.Password != "" && subtle.ConstantTimeCompare([]byte(pass), []byte(h.Password)) == 1 {
@@ -235,7 +240,8 @@ func onlineOption(online bool) string {
 // serverOnly are the methods the real server refuses to a Virtual Hub
 // Administrator (SERVER_ADMIN_ONLY), among the ones the fake knows.
 var serverOnly = map[string]bool{
-	"CreateHub": true, "DeleteHub": true, "Flush": true, "GetConfig": true, "SetConfig": true, "EnumConnection": true,
+	"CreateHub": true, "DeleteHub": true, "Flush": true, "GetConfig": true, "SetConfig": true, "RebootServer": true,
+	"EnumConnection": true, "GetConnectionInfo": true, "DisconnectConnection": true,
 	"EnumEthernet": true, "SetServerPassword": true, "SetSysLog": true,
 	"CreateListener": true, "DeleteListener": true, "EnableListener": true,
 	"SetServerCert": true, "SetServerCipher": true, "SetPortsUDP": true,
@@ -251,6 +257,7 @@ var serverOnly = map[string]bool{
 	"GetDDnsInternetSettng": true, "SetDDnsInternetSettng": true,
 	"GetAzureStatus": true, "SetAzureStatus": true, "GetKeep": true, "SetKeep": true,
 	"GetSpecialListener": true, "SetSpecialListener": true,
+	"SetFarmSetting": true,
 }
 
 // cascadeWrites are the methods no_cascade closes to a Virtual Hub Administrator.
@@ -267,7 +274,9 @@ func (f *FakeServer) hubAdminGate(req request) *hubErr {
 	if serverOnly[req.Method] {
 		return errRight
 	}
-	if name, ok := requestHub(req.Params); ok && !asciiEq(name, req.adminHub) {
+	// GetDefaultHubAdminOptions carries a Hub name the server never looks at
+	// (StGetDefaultHubAdminOptions has no CHECK_RIGHT).
+	if name, ok := requestHub(req.Params); ok && !asciiEq(name, req.adminHub) && req.Method != "GetDefaultHubAdminOptions" {
 		return errRight
 	}
 	if cascadeWrites[req.Method] {
@@ -398,7 +407,11 @@ func (f *FakeServer) hubCall(req request) (any, *hubErr) {
 		}
 		out := rpcapi.RpcAdminOption{HubName: f.hubs[i].Name, AdminOptionList: make([]rpcapi.AdminOption, 0, len(opts))}
 		for _, o := range opts {
-			out.AdminOptionList = append(out.AdminOptionList, rpcapi.AdminOption{Name: o.Name, Value: o.Value, Descrption: optDescription(o.Name)})
+			descr := optDescription(o.Name)
+			if req.Method == "GetHubAdminOptions" {
+				descr = f.adminOptionDescription(o.Name)
+			}
+			out.AdminOptionList = append(out.AdminOptionList, rpcapi.AdminOption{Name: o.Name, Value: o.Value, Descrption: descr})
 		}
 		return out, nil
 
@@ -431,9 +444,9 @@ func (f *FakeServer) hubCall(req request) (any, *hubErr) {
 			for _, o := range p.AdminOptionList {
 				next = append(next, FakeOpt{o.Name, o.Value})
 			}
-			for _, o := range hubAdminOptionSpecs {
-				if optIndex(next, o.name) < 0 {
-					next = append(next, FakeOpt{o.name, o.def})
+			for _, o := range f.defaultAdminOptions() {
+				if optIndex(next, o.Name) < 0 {
+					next = append(next, FakeOpt{o.Name, o.Value})
 				}
 			}
 			sortOpts(next)

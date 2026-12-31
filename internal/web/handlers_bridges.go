@@ -52,10 +52,14 @@ type bridgeRow struct {
 // bridgesData is the model of the Local Bridge page, whichever tab it shows.
 // Hubs and Devices are what the creation form offers (read with form set);
 // TapSupported and InVM are two capabilities of the server. Unsupported is a
-// server that cannot use Local Bridges: nothing else is read.
+// server that cannot use Local Bridges: nothing else is read. PcapNeeded says
+// why, when the reason is that a Windows server lacks its packet capture
+// driver (GetBridgeSupport). VLan, VLanUnsupported and VLanNotice are the
+// VLAN tab's (handlers_bridges_vlan.go).
 type bridgesData struct {
 	Rows               []bridgeRow
 	Unsupported        bool
+	PcapNeeded         bool
 	Hubs, Devices      []string
 	TapSupported, InVM bool
 	Notice             string
@@ -64,14 +68,42 @@ type bridgesData struct {
 	Warnings           []string
 	ConfirmDevice      string // the name the Warnings are about, echoed by "Create anyway"
 	Tabs               []Tab
+	VLan               []vlanRow
+	VLanUnsupported    bool
+	VLanNotice         []string
 }
 
-// bridgesTabs are the tabs of the page: the list and the creation form.
-func bridgesTabs() []Tab {
-	return []Tab{
+// bridgesTabs are the tabs of the page: the list, the creation form and, when
+// the server runs on Windows, the VLAN Transparency Setting Tool.
+func bridgesTabs(windows bool) []Tab {
+	tabs := []Tab{
 		{Path: "/bridges", Key: "bridges.tab_list"},
 		{Path: "/bridges/new", Key: "bridges.tab_new"},
 	}
+	if windows {
+		tabs = append(tabs, Tab{Path: bridgesVLanPath, Key: "bridges.tab_vlan"})
+	}
+	return tabs
+}
+
+// osIsWindows is OS_IS_WINDOWS of SoftEther (Mayaqua/MayaType.h): the
+// thousands digit of the OsType of GetServerInfo is 1 (Windows 9x) or 2
+// (Windows NT). Linux is 3100.
+func osIsWindows(t rpcapi.OsType) bool {
+	k := uint32(t) / 1000 % 10
+	return k == 1 || k == 2
+}
+
+// serverIsWindows asks the server which system it runs on. A server that
+// does not say is not taken for Windows: the page stays as it is without the
+// answer. The caller holds an RPC gate mode.
+func (s *Server) serverIsWindows(ctx context.Context, cred rpc.Credential) bool {
+	info, err := s.d.API.GetServerInfo(ctx, cred)
+	if err != nil {
+		s.d.Audit.Slog().Debug("system of the server not read", "method", "GetServerInfo", "err", err.Error())
+		return false
+	}
+	return osIsWindows(info.OsType)
 }
 
 // bridgeState is the catalog key of the state of a Local Bridge. A bridge that
@@ -116,14 +148,23 @@ func capsBool(c rpcapi.Capslist, name string) bool {
 // d is then Unsupported and nothing else is asked. The caller holds an RPC gate
 // mode.
 func (s *Server) loadBridges(ctx context.Context, cred rpc.Credential, d *bridgesData, form bool) (string, error) {
-	*d = bridgesData{Tabs: bridgesTabs()}
+	*d = bridgesData{}
 	list, err := s.d.API.EnumLocalBridge(ctx, cred)
-	if err != nil {
-		if isBridgesUnsupported(err) {
-			d.Unsupported = true
-			return "", nil
-		}
+	if err != nil && !isBridgesUnsupported(err) {
 		return "EnumLocalBridge", err
+	}
+	// The system of the server decides only whether the VLAN tab is offered.
+	d.Tabs = bridgesTabs(s.serverIsWindows(ctx, cred))
+	if err != nil {
+		d.Unsupported = true
+		// A Windows server that could use Local Bridges and lacks its packet
+		// capture driver answers 84 too (StEnumLocalBridge asks IsEthSupported):
+		// GetBridgeSupport tells the two apart, as the VPN Server Manager asks
+		// it. Without its answer the notice is the general one.
+		if sup, err := s.d.API.GetBridgeSupport(ctx, cred); err == nil {
+			d.PcapNeeded = sup.IsBridgeSupportedOs && sup.IsWinPcapNeeded
+		}
+		return "", nil
 	}
 	hubs, err := s.d.API.EnumHub(ctx, cred)
 	if err != nil {
@@ -213,6 +254,11 @@ func (s *Server) bridgesNew(w http.ResponseWriter, r *http.Request) {
 	if !d.Unsupported && len(d.Hubs) == 0 {
 		s.redirect(w, r, "/bridges")
 		return
+	}
+	// A link may name the Virtual Hub to bridge (the tasks of Easy Setup): the
+	// form shows it chosen, as the server spells it, if the server has it.
+	if hub := d.hubSpelled(r.URL.Query().Get("hub")); hub != "" {
+		d.Input = map[string]string{"hub": hub}
 	}
 	s.rnd.Page(w, r, "bridges", d)
 }

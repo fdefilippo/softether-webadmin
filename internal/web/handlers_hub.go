@@ -8,8 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"mime"
+	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"time"
 
 	"github.com/fdefilippo/softether-webadmin/internal/rpc"
@@ -174,6 +176,9 @@ func (o hubOpts) allows(sess *Session, name string) bool {
 // notice of the previous action, and the errors and input of a form. read is
 // what GetHub answered, for the handlers (a SetHub sends back what it does
 // not change); optList is the list of Admin Options as the server sent it.
+// CertBundle is the URL of the download of a certificate just created with
+// its key, on the pages that offer it (the "cert-bundle" partial), "" when
+// there is none.
 type hubPage struct {
 	Hub           string
 	Opts          hubOpts
@@ -181,6 +186,7 @@ type hubPage struct {
 	Notice        string
 	NoticeWarn    bool
 	Errors, Input map[string]string
+	CertBundle    string
 	read          rpcapi.CreateHub
 	optList       []rpcapi.AdminOption
 }
@@ -238,12 +244,55 @@ func (s *Server) hubNotFound(w http.ResponseWriter, r *http.Request, sess *Sessi
 	s.errorText(w, r, http.StatusNotFound, "hub.not_found", back)
 }
 
+// errNotFarmController is ERR_NOT_FARM_CONTROLLER: what a Cluster Member
+// answers to GetHub, whatever the name, and to the writes of a Virtual Hub.
+const errNotFarmController = 46
+
+// isNotFarmController reports whether err is the server saying that it is not
+// the Cluster Controller.
+func isNotFarmController(err error) bool {
+	var api *rpc.APIError
+	return errors.As(err, &api) && api.Code == errNotFarmController
+}
+
+// hubMemberData is the model of the page that answers for every page of a
+// Virtual Hub on a Cluster Member. Controller is the Cluster Controller the
+// server is a member of, "host:port", "" when it could not be read.
+type hubMemberData struct {
+	Controller string
+}
+
+// hubOnMember answers, if err is a Cluster Member refusing to read a Virtual
+// Hub (GetHub answers 46 there, before it looks at the name), with the page
+// that says where the Virtual Hubs are managed: the Cluster Controller, which
+// GetFarmSetting names. It reports whether it did. The status is the one of
+// the other pages that explain a limit of the server (hubs.member).
+func (s *Server) hubOnMember(w http.ResponseWriter, r *http.Request, sess *Session, err error) bool {
+	if !isNotFarmController(err) {
+		return false
+	}
+	setHubName(r.Context(), "") // no menu group: the Hub cannot be managed here
+	var d hubMemberData
+	// Best effort: the page says what it must without the address too.
+	_, _ = s.withRPC(r.Context(), func(ctx context.Context) error {
+		farm, err := s.farmSetting(ctx, sess.Cred)
+		if err == nil && farm.ServerType == rpcapi.ServerTypeFarmMember && farm.ControllerName != "" {
+			d.Controller = net.JoinHostPort(farm.ControllerName, strconv.FormatUint(uint64(farm.ControllerPort), 10))
+		}
+		return err
+	})
+	s.rnd.PageStatus(w, r, http.StatusConflict, "hub_member", d)
+	return true
+}
+
 // openHubPage loads the Hub of the request into d (loadHubPage). When it
-// returns false it has answered the request: the failed read, or the Hub that
-// is not there.
+// returns false it has answered the request: the failed read, the Hub that
+// is not there, or the Cluster Member that has none to manage (hubOnMember).
 func (s *Server) openHubPage(w http.ResponseWriter, r *http.Request, sess *Session, d *hubPage) bool {
 	found, method, gen, err := s.loadHubPage(r, sess, d)
 	switch {
+	case s.hubOnMember(w, r, sess, err):
+		return false
 	case err != nil:
 		s.readFailed(w, r, sess, method, gen, err)
 		return false
@@ -267,13 +316,13 @@ func (s *Server) hubGone(w http.ResponseWriter, r *http.Request, sess *Session, 
 }
 
 // hubReadErr answers the failed read of a page of a Hub: the Hub that is not
-// there (hubGone) or readFailed. It reports whether err was one, that is
+// there (hubGone), the Cluster Member (hubOnMember) or readFailed. It reports whether err was one, that is
 // whether the handler has to stop; with no error it does nothing.
 func (s *Server) hubReadErr(w http.ResponseWriter, r *http.Request, sess *Session, method string, gen uint64, err error) bool {
 	if err == nil {
 		return false
 	}
-	if !s.hubGone(w, r, sess, err) {
+	if !s.hubGone(w, r, sess, err) && !s.hubOnMember(w, r, sess, err) {
 		s.readFailed(w, r, sess, method, gen, err)
 	}
 	return true

@@ -43,6 +43,8 @@ const (
 
 // configData is the model of the Backup page.
 type configData struct {
+	// Tabs are the tabs of the configuration page (configTabs).
+	Tabs []Tab
 	// Pending is the session's restore awaiting confirmation, nil if none.
 	Pending *pendingRestore
 	// Refused are why the file just uploaded is not restored.
@@ -216,7 +218,7 @@ func (s *Server) configRefuse(w http.ResponseWriter, r *http.Request, sess *Sess
 // configPageData is the model of the Backup page of the session.
 func (s *Server) configPageData(sess *Session) configData {
 	p, _ := s.pending.Get(sess.ID)
-	return configData{Pending: p}
+	return configData{Tabs: configTabs(), Pending: p}
 }
 
 // configRefuseUpload refuses a file whose upload passed the CSRF check: the
@@ -267,7 +269,7 @@ func (s *Server) configRestoreUpload(w http.ResponseWriter, r *http.Request) {
 		Name: up.Name, Size: len(up.Data), Created: s.d.Now(),
 	}
 	s.pending.Put(sess.ID, p)
-	s.rnd.Page(w, r, "server_config", configData{Pending: p})
+	s.rnd.Page(w, r, "server_config", configData{Tabs: configTabs(), Pending: p})
 }
 
 // configRestoreCancel drops the session's restore awaiting confirmation.
@@ -545,9 +547,9 @@ func (s *Server) applyRestore(w http.ResponseWriter, r *http.Request, sess *Sess
 	s.rnd.Page(w, r, "server_config", d)
 }
 
-// configWrite is what writeConfigRestart did.
+// configWrite is what writeRestart did.
 type configWrite struct {
-	// Refused: SetConfig was refused, nothing changed and nothing was
+	// Refused: the write was refused, nothing changed and nothing was
 	// waited for. Detail is the SoftEther error, for the page, when the
 	// server refused it; Err is the error otherwise (not sent, not
 	// authorized), for failRPC.
@@ -561,28 +563,36 @@ type configWrite struct {
 	Waited              time.Duration
 }
 
-// writeConfigRestart forgets every session's downloaded copy (the marks of
-// backupMarks and pendingStore), sends d to the server with SetConfig, once, and follows
-// the restart it causes. The caller holds exclusiveRPC; before is the
-// StartTime of the server before SetConfig, old and certFP are waitRestart's.
-// Everything is detached from the request and bounded by restoreDeadline: a
-// browser that goes away does not stop the wait or the check. Unless
-// SetConfig was refused, check runs once the wait is over, in that context
-// and with what the wait found; then the server is probed directly, under
-// the exclusive gate as rotateCertificate does, and its state published.
+// writeConfigRestart sends d to the server with SetConfig, once, and follows
+// the restart it causes: writeRestart, with that write.
 func (s *Server) writeConfigRestart(ctx context.Context, r *http.Request, cred rpc.Credential, d []byte, before time.Time, old, certFP string, check func(context.Context, configWrite)) configWrite {
+	return s.writeRestart(ctx, r, cred, before, old, certFP, func(wctx context.Context) error {
+		_, err := s.d.API.SetConfig(wctx, cred, rpcapi.Config{FileData: d})
+		return err
+	}, check)
+}
+
+// writeRestart forgets every session's downloaded copy (the marks of
+// backupMarks and pendingStore), runs write, the one call that makes the
+// server restart (SetConfig, SetFarmSetting), once, and follows the restart
+// it causes. The caller holds exclusiveRPC; before is the StartTime of the
+// server before the write, old and certFP are waitRestart's. Everything is
+// detached from the request and bounded by restoreDeadline: a browser that
+// goes away does not stop the wait or the check. Unless the write was
+// refused, check runs once the wait is over, in that context and with what
+// the wait found; then the server is probed directly, under the exclusive
+// gate as rotateCertificate does, and its state published.
+func (s *Server) writeRestart(ctx context.Context, r *http.Request, cred rpc.Credential, before time.Time, old, certFP string, write func(context.Context) error, check func(context.Context, configWrite)) configWrite {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), restoreDeadline)
 	defer cancel()
 	var cw configWrite
 	// The restarted server keeps the ConfigRevision of the file it was
-	// sent: from now on no downloaded copy, of any session, is known to
-	// hold the configuration a later change would replace.
+	// sent, or starts again from the one of the file it wrote: from now on
+	// no downloaded copy, of any session, is known to hold the configuration
+	// a later change would replace.
 	s.backups.Reset()
 	s.pending.ClearBackups()
-	outcome, err := s.execWriteLocked(ctx, func(wctx context.Context) error {
-		_, err := s.d.API.SetConfig(wctx, cred, rpcapi.Config{FileData: d})
-		return err
-	})
+	outcome, err := s.execWriteLocked(ctx, write)
 	if outcome == WriteRefused {
 		cw.Refused = true
 		var api *rpc.APIError

@@ -318,21 +318,23 @@ func TestCascadesServerNav(t *testing.T) {
 // cascades still names their Hub: the breadcrumb, the menu group and the note
 // on saving the configuration.
 func TestCascadesNotStandaloneHubAdmin(t *testing.T) {
-	for _, st := range []rpcapi.ServerType{rpcapi.ServerTypeFarmController, rpcapi.ServerTypeFarmMember} {
-		e := hubAdminEnv(t)
-		b := e.browser()
-		b.mustHubLogin()
-		e.fake.SetServerType(st)
-		r := b.get("/cascades")
-		if r.Code != http.StatusOK {
-			t.Fatalf("%v: code %d\n%s", st, r.Code, r.Body.String())
-		}
-		wantBody(t, r, e.tr("cascades.not_standalone"), e.tr("hub.autosave_note"))
-		if crumb := breadcrumb(r.Body.String()); !strings.Contains(crumb, e.tr("hub.crumb")+" / <bdi>HQ</bdi> / ") {
-			t.Errorf("%v: breadcrumb %q", st, crumb)
-		}
-		if side := sidebar(r.Body.String()); !strings.Contains(side, hubGroupTitle("HQ")) {
-			t.Errorf("%v: sidebar\n%s", st, side)
-		}
+	e := hubAdminEnv(t)
+	b := e.browser()
+	b.mustHubLogin()
+	e.fake.SetServerType(rpcapi.ServerTypeFarmController)
+	r := b.get("/cascades")
+	if r.Code != http.StatusOK {
+		t.Fatalf("code %d\n%s", r.Code, r.Body.String())
 	}
+	wantBody(t, r, e.tr("cascades.not_standalone"), e.tr("hub.autosave_note"))
+	if crumb := breadcrumb(r.Body.String()); !strings.Contains(crumb, e.tr("hub.crumb")+" / <bdi>HQ</bdi> / ") {
+		t.Errorf("breadcrumb %q", crumb)
+	}
+	if side := sidebar(r.Body.String()); !strings.Contains(side, hubGroupTitle("HQ")) {
+		t.Errorf("sidebar\n%s", side)
+	}
+	// A Cluster Member refuses every Virtual Hub Administrator: the session
+	// opened before the server became one ends at its next request.
+	e.fake.SetServerType(rpcapi.ServerTypeFarmMember)
+	wantRedirect(t, b.get("/cascades"), "/login?notice="+noticeSessionExpired)
 }

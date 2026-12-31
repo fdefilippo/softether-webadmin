@@ -172,11 +172,14 @@ func TestHubAccessIPList(t *testing.T) {
 	t.Run("Cluster Member", func(t *testing.T) {
 		e, server, _ := acEnv(t)
 		e.fake.SetServerType(rpcapi.ServerTypeFarmMember)
+		// The same answer as the other pages of the Hub: the page of a
+		// Cluster Member.
 		r, other := server.get(acHQ), server.get("/hub/sessions?hub=HQ")
-		if r.Code == http.StatusOK || r.Code != other.Code {
+		if r.Code != http.StatusConflict || r.Code != other.Code {
 			t.Fatalf("code %d, the Sessions page %d", r.Code, other.Code)
 		}
-		wantErrorPage(t, r, "")
+		wantBody(t, r, `id="hub-member"`)
+		wantBody(t, other, `id="hub-member"`)
 		noACWrite(t, e)
 	})
 }

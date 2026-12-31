@@ -1,0 +1,52 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  <p class="breadcrumb">{{.T "nav.group.server"}} / {{.T "nav.cluster"}}</p>
+  <h1>{{.T "nav.cluster"}}</h1>
+  <p>{{.T "cluster.lead"}}</p>
+</div></div>
+<div class="stack">
+{{template "tabs" .}}
+{{with $d.Notice}}{{if $d.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
+<section class="card">
+<div class="card-head"><div><h2>{{.T "cluster.current_title"}}</h2></div></div>
+<div class="card-body"><dl class="kv" id="cluster-current">
+<dt>{{.T "cluster.current_mode"}}</dt><dd><strong>{{.ClusterRole $d.Farm.ServerType}}</strong></dd>
+{{if $d.Member}}<dt>{{.T "cluster.f_controller"}}</dt><dd><code><bdi>{{$d.Farm.ControllerName}}</bdi></code>, {{.T "cluster.port" $d.Farm.ControllerPort}} <a href="/server/cluster/status">{{.T "cluster.tab_status"}}</a></dd>{{end}}
+</dl></div>
+</section>
+{{if not $d.Supported}}<div class="alert info" role="status" id="cluster-unsupported">{{icon "info"}}<div><p>{{.T "cluster.unsupported"}}</p></div></div>{{else}}
+<section class="card">
+<form class="cluster-form" method="post" action="/server/cluster">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<div class="card-head"><div><h2>{{.T "cluster.settings_title"}}</h2><p>{{.T "cluster.settings_help"}}</p></div></div>
+<div class="card-body"><div class="form">
+<fieldset class="field"><legend>{{.T "cluster.role"}}</legend>
+<label class="choice"><input type="radio" id="role-standalone" name="role" value="standalone"{{if $d.Is "role" "standalone"}} checked{{end}}><span><strong>{{.T "cluster.role_standalone"}}</strong><br><span class="desc">{{.T "cluster.role_standalone_desc"}}</span></span></label>
+<label class="choice"><input type="radio" id="role-controller" name="role" value="controller"{{if $d.Is "role" "controller"}} checked{{end}}><span><strong>{{.T "cluster.role_controller"}}</strong><br><span class="desc">{{.T "cluster.role_controller_desc"}}</span></span></label>
+<label class="choice"><input type="radio" id="role-member" name="role" value="member"{{if $d.Is "role" "member"}} checked{{end}}><span><strong>{{.T "cluster.role_member"}}</strong><br><span class="desc">{{.T "cluster.role_member_desc"}}</span></span></label>
+</fieldset>
+<div class="auth-fields" data-cluster="controller">
+<div class="field"><label class="check"><input type="checkbox" id="controller_only" name="controller_only" value="1"{{if $d.Is "controller_only" "1"}} checked{{end}} aria-describedby="controller_only-h"> {{.T "cluster.f_controller_only"}}</label><span class="hint" id="controller_only-h">{{.T "cluster.f_controller_only_hint"}}</span></div>
+</div>
+<div class="auth-fields{{if $d.ErrIn "weight"}} has-err{{end}}" data-cluster="weight">
+<div class="field"><label for="weight">{{.T "cluster.f_weight"}}</label><input class="input" id="weight" name="weight" value="{{$d.Value "weight"}}" inputmode="numeric" maxlength="10" autocomplete="off"{{with index $d.Errors "weight"}} aria-invalid="true" aria-describedby="weight-h weight-e" autofocus{{else}} aria-describedby="weight-h"{{end}}><span class="hint" id="weight-h">{{.T "cluster.f_weight_hint"}}</span>{{with index $d.Errors "weight"}}<span class="err" id="weight-e">{{.}}</span>{{end}}</div>
+</div>
+<div class="auth-fields{{if $d.ErrIn "public_ip" "ports" "controller_host" "controller_port" "password"}} has-err{{end}}" data-cluster="member">
+<p class="hint">{{.T "cluster.member_note"}}</p>
+<div class="field"><label for="controller_host">{{.T "cluster.f_controller_host"}}</label><input class="input" id="controller_host" name="controller_host" value="{{$d.Value "controller_host"}}" maxlength="255" autocomplete="off" autocapitalize="none" spellcheck="false"{{with index $d.Errors "controller_host"}} aria-invalid="true" aria-describedby="controller_host-e" autofocus{{end}}>{{with index $d.Errors "controller_host"}}<span class="err" id="controller_host-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="controller_port">{{.T "cluster.f_controller_port"}}</label><input class="input" id="controller_port" name="controller_port" value="{{$d.Value "controller_port"}}" inputmode="numeric" maxlength="5" autocomplete="off"{{with index $d.Errors "controller_port"}} aria-invalid="true" aria-describedby="controller_port-h controller_port-e" autofocus{{else}} aria-describedby="controller_port-h"{{end}}><span class="hint" id="controller_port-h">{{.T "cluster.f_controller_port_hint"}}</span>{{with index $d.Errors "controller_port"}}<span class="err" id="controller_port-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="password">{{.T "cluster.f_password"}}</label><input class="input" id="password" name="password" type="password" value="" maxlength="255" autocomplete="new-password"{{with index $d.Errors "password"}} aria-invalid="true" aria-describedby="password-h password-e" autofocus{{else}} aria-describedby="password-h"{{end}}><span class="hint" id="password-h">{{if $d.Member}}{{.T "cluster.f_password_keep"}}{{else}}{{.T "cluster.f_password_hint"}}{{end}}</span>{{with index $d.Errors "password"}}<span class="err" id="password-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="ports">{{.T "cluster.f_ports"}}</label><input class="input" id="ports" name="ports" value="{{$d.Value "ports"}}" maxlength="1024" autocomplete="off" spellcheck="false"{{with index $d.Errors "ports"}} aria-invalid="true" aria-describedby="ports-h ports-e" autofocus{{else}} aria-describedby="ports-h"{{end}}><span class="hint" id="ports-h">{{.T "cluster.f_ports_hint"}}</span>{{with index $d.Errors "ports"}}<span class="err" id="ports-e">{{.}}</span>{{end}}</div>
+<div class="field"><label for="public_ip">{{.T "cluster.f_public_ip"}}</label><input class="input" id="public_ip" name="public_ip" value="{{$d.Value "public_ip"}}" maxlength="64" autocomplete="off" spellcheck="false"{{with index $d.Errors "public_ip"}} aria-invalid="true" aria-describedby="public_ip-h public_ip-e" autofocus{{else}} aria-describedby="public_ip-h"{{end}}><span class="hint" id="public_ip-h">{{.T "cluster.f_public_ip_hint"}}</span>{{with index $d.Errors "public_ip"}}<span class="err" id="public_ip-e">{{.}}</span>{{end}}</div>
+</div>
+<p class="muted">{{.T "cluster.restart_note"}}</p>
+</div></div>
+<div class="card-foot"><button class="btn primary" type="submit">{{.T "cluster.submit"}}</button></div>
+</form>
+</section>
+{{end}}
+</div>
+{{end}}

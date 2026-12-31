@@ -37,6 +37,9 @@ type certificateData struct {
 	// UploadError and CNError are validation errors of the upload form and of
 	// the common-name field of the generate form.
 	UploadError, CNError string
+	// CNProposed says that CN is the name the link to the page carried
+	// (proposedCN), not the host name of the server.
+	CNProposed bool
 	// Gen and GenErrors are the other fields of the generate form (see
 	// certGenFields) as posted, and their validation errors, by field name.
 	Gen, GenErrors map[string]string
@@ -217,7 +220,27 @@ func (s *Server) certificate(w http.ResponseWriter, r *http.Request) {
 		s.failRPC(w, r, sess, method, callError(gen, err))
 		return
 	}
+	if cn, ok := proposedCN(r.URL.Query()); ok {
+		d.CN, d.CNProposed = cn, true
+	}
 	s.rnd.Page(w, r, "certificate", d)
+}
+
+// proposedCN is the common name a link to the certificate page proposes for
+// the "generate" form, in its cn parameter (the DDNS tab links here with the
+// name of the DDNS client). The page only shows it in the field: nothing is
+// generated until the form is sent and confirmed. It passes the checks of the
+// field itself; ok is false for a name that does not, or given twice, which
+// the page ignores.
+func proposedCN(q url.Values) (cn string, ok bool) {
+	if len(q["cn"]) != 1 {
+		return "", false
+	}
+	cn = strings.TrimSpace(q["cn"][0])
+	if !validCN(cn) || len(cn) > maxCertCN {
+		return "", false
+	}
+	return cn, true
 }
 func (s *Server) certificateDownload(w http.ResponseWriter, r *http.Request) {
 	sess, _ := SessionFrom(r.Context())
@@ -508,6 +531,8 @@ func (s *Server) rotateCertificate(w http.ResponseWriter, r *http.Request, orig 
 				} else if errors.Is(testErr, rpc.ErrUnauthorized) {
 					s.d.Sessions.Destroy(sess.ID)
 					s.pending.Drop(sess.ID)
+					s.certBundles.Drop(sess.ID)
+					s.clusterPending.Drop(sess.ID)
 					expired = true
 				}
 				// Only now that the new certificate is pinned can the Flush reach

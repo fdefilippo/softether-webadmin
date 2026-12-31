@@ -17,7 +17,23 @@ package web
 // .Data.Tabs, so only pages whose data has Tabs may include it.
 type Tab struct{ Path, Key, Href string }
 
+// tabFormPages are the paths the forms of a tab post to that are not the
+// path of the tab itself, by the tab they belong to: the page they render is
+// that tab's.
+var tabFormPages = map[string]string{
+	configRestorePath:             configPath,
+	configRestorePath + "/apply":  configPath,
+	configRestorePath + "/cancel": configPath,
+}
+
 // TabCurrent reports whether the tab at path is the one shown: the request
-// is for that path. A POST that fails shows the page of its own path again,
-// so the tab of its form stays current.
-func (v View) TabCurrent(path string) bool { return v.Path == path }
+// is for that path, or for a path its forms post to (tabFormPages). A POST
+// that fails shows the page of its own path again, so the tab of its form
+// stays current.
+func (v View) TabCurrent(path string) bool {
+	p := v.Path
+	if page, ok := tabFormPages[p]; ok {
+		p = page
+	}
+	return p == path
+}

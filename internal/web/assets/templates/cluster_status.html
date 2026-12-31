@@ -1,0 +1,44 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  <p class="breadcrumb">{{.T "nav.group.server"}} / {{.T "nav.cluster"}}</p>
+  <h1>{{.T "nav.cluster"}}</h1>
+  <p>{{.T "cluster.lead"}}</p>
+</div><div class="actions"><a class="btn" id="cluster-refresh" href="{{$d.Refresh}}">{{icon "refresh"}}{{.T "conn.refresh"}}</a></div></div>
+<div class="stack">
+{{template "tabs" .}}
+{{with $d.Notice}}{{if $d.NoticeWarn}}<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.}}</p></div></div>{{else}}<div class="alert ok" role="status">{{icon "check"}}<div><p>{{.}}</p></div></div>{{end}}{{end}}
+{{if $d.Controller}}
+<section class="card" id="cluster-members">
+<div class="card-head"><div><h2>{{.T "cluster.members_title"}}</h2><p>{{.T "cluster.members_help"}}</p></div></div>
+<div class="card-body flush"><div class="table-wrap"><table class="data"><caption class="sr-only">{{.T "cluster.members_title"}}</caption><thead><tr><th scope="col">{{.T "cluster.col_host"}}</th><th scope="col">{{.T "cluster.col_type"}}</th><th scope="col" class="key">{{.T "cluster.col_connected"}}</th><th scope="col" class="num">{{.T "cluster.col_point"}}</th><th scope="col" class="num key">{{.T "cluster.col_sessions"}}</th><th scope="col" class="num key">{{.T "cluster.col_tcp"}}</th><th scope="col" class="num key">{{.T "cluster.col_hubs"}}</th><th scope="col" class="num key">{{.T "cluster.col_client_lic"}}</th><th scope="col" class="num key">{{.T "cluster.col_bridge_lic"}}</th></tr></thead><tbody>
+{{range $r := $d.Members}}<tr><td>{{if $r.URL}}<a href="{{$r.URL}}"><strong><bdi>{{if $r.Host}}{{$r.Host}}{{else}}{{$r.IP}}{{end}}</bdi></strong></a>{{else}}<strong><bdi>{{if $r.Host}}{{$r.Host}}{{else}}{{$r.IP}}{{end}}</bdi></strong>{{end}}{{if and $r.Host $r.IP}}<br><span class="mono muted">{{$r.IP}}</span>{{end}}</td><td class="nowrap">{{if $r.Controller}}{{$.T "cluster.type_controller"}}{{else}}{{$.T "cluster.type_member"}}{{end}}</td><td class="nowrap">{{if $r.Connected.IsZero}}&ndash;{{else}}{{$r.Connected.UTC.Format "2006-01-02"}}<br><span class="muted">{{$r.Connected.UTC.Format "15:04:05"}} UTC</span>{{end}}</td><td class="num">{{$r.Point}}</td><td class="num">{{$r.Sessions}}</td><td class="num">{{$r.TCP}}</td><td class="num">{{$r.Hubs}}</td><td class="num">{{$r.ClientLicenses}}</td><td class="num">{{$r.BridgeLicenses}}</td></tr>{{else}}<tr><td colspan="9">{{.T "cluster.members_empty"}}</td></tr>{{end}}</tbody></table></div></div>
+{{if $d.Unlinked}}<p class="muted card-note" id="cluster-same-id">{{.T "cluster.same_id_note"}}</p>{{end}}
+</section>
+{{else if $d.Member}}{{with $d.Conn}}
+<section class="card" id="cluster-connection">
+<div class="card-head"><div><h2>{{$.T "cluster.conn_title"}}</h2></div></div>
+<div class="card-body"><dl class="kv">
+<dt>{{$.T "cluster.conn_status"}}</dt><dd>{{if .Online}}<span class="pill ok" id="cluster-online">{{$.T "cluster.online"}}</span>{{else}}<span class="pill danger" id="cluster-offline">{{$.T "cluster.offline"}}</span>{{end}}</dd>
+<dt>{{$.T "cluster.f_controller"}}</dt><dd><code><bdi>{{.Host}}</bdi></code>, {{$.T "cluster.port" .HostPort}}</dd>
+<dt>{{$.T "cluster.conn_ip"}}</dt><dd>{{with .IP}}<span class="mono">{{.}}</span>{{else}}{{$.T "cluster.not_connected"}}{{end}}</dd>
+<dt>{{$.T "cluster.conn_port"}}</dt><dd>{{if .Port}}{{.Port}}{{else}}{{$.T "cluster.not_connected"}}{{end}}</dd>
+{{if not .Online}}<dt>{{$.T "cluster.conn_last_error"}}</dt><dd id="cluster-last-error">{{if .LastError}}{{with .ErrorText}}{{.}} {{end}}{{$.T "cluster.error_code" .LastError}}{{else}}&ndash;{{end}}</dd>{{end}}
+<dt>{{$.T "cluster.conn_started"}}</dt><dd class="nowrap">{{if .Started.IsZero}}&ndash;{{else}}{{.Started.UTC.Format "2006-01-02 15:04:05"}} UTC{{end}}</dd>
+<dt>{{$.T "cluster.conn_first"}}</dt><dd class="nowrap">{{if .First.IsZero}}{{$.T "cluster.not_connected"}}{{else}}{{.First.UTC.Format "2006-01-02 15:04:05"}} UTC{{end}}</dd>
+<dt>{{$.T "cluster.conn_current"}}</dt><dd class="nowrap">{{if .Current.IsZero}}{{$.T "cluster.not_connected"}}{{else}}{{.Current.UTC.Format "2006-01-02 15:04:05"}} UTC{{end}}</dd>
+<dt>{{$.T "cluster.conn_tries"}}</dt><dd>{{.Tries}}</dd>
+<dt>{{$.T "cluster.conn_connected"}}</dt><dd>{{.Connected}}</dd>
+<dt>{{$.T "cluster.conn_failed"}}</dt><dd>{{.Failed}}</dd>
+</dl></div>
+<p class="muted card-note">{{$.T "cluster.conn_note"}}</p>
+</section>
+{{end}}{{else if $d.Standalone}}
+<div class="alert info" role="status" id="cluster-standalone">{{icon "info"}}<div><p>{{.T "cluster.standalone_status"}} <a href="/server/cluster">{{.T "cluster.tab_config"}}</a></p></div></div>
+{{else}}
+<div class="alert warn" role="status">{{icon "warn"}}<div><p>{{.ClusterRole $d.Role}}</p></div></div>
+{{end}}
+</div>
+{{end}}

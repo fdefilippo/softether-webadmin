@@ -8,6 +8,7 @@
   <p>{{.T "config.intro"}}</p>
 </div></div>
 <div class="stack">
+{{template "tabs" .}}
 {{with $d.Result}}<div class="alert {{.Alert}}" role="{{if eq .Alert "ok"}}status{{else}}alert{{end}}" id="config-result">{{if eq .Alert "ok"}}{{icon "check"}}{{else if eq .Alert "warn"}}{{icon "warn"}}{{else}}{{icon "x"}}{{end}}<div>
 <p><strong>{{$.T "config.result_title"}}</strong></p>
 <p>{{$.T .Key}}</p>{{with .Detail}}<p>{{.}}</p>{{end}}

@@ -45,7 +45,7 @@ func runEdits(e *env, sess *Session, wantRev *uint32, edits ...softcfg.Edit) (co
 	r := httptest.NewRequest(http.MethodPost, "/server/internet", nil)
 	unlock := e.srv.objects.Lock("server-config")
 	defer unlock()
-	return e.srv.applyConfigEdits(r, sess, edits, wantRev)
+	return e.srv.applyConfigEdits(r, sess.Cred, edits, wantRev)
 }
 
 // fakeConfig is the file the fake's GetConfig returns now.

@@ -5,6 +5,7 @@ package rpctest_test
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 
@@ -398,4 +399,100 @@ func TestFakeRefuseAfter(t *testing.T) {
 	if _, err := a.EnumLocalBridge(ctx, c); apiCode(err) != 53 {
 		t.Errorf("RefuseOnce after RefuseAfter: %v", err)
 	}
+}
+
+// The answers of a Linux server are those of vpnserver 5.2.5189 and of Stable
+// 4.42-9798, with and without NET_RAW; those of a Windows server are read in
+// Cedar/Admin.c (StGetBridgeSupport, StEnumEthVLan, StSetEnableEthVLan).
+func TestFakeBridgeSupportAndVLan(t *testing.T) {
+	ctx, c := context.Background(), rpc.Credential{}
+	code := func(err error) int {
+		var api *rpc.APIError
+		if errors.As(err, &api) {
+			return api.Code
+		}
+		return -1
+	}
+
+	t.Run("a Linux server", func(t *testing.T) {
+		f := rpctest.New(t)
+		a := api(t, f)
+		if info, err := a.GetServerInfo(ctx, c); err != nil || info.OsType != rpcapi.OsTypeLINUX {
+			t.Fatalf("GetServerInfo = %v, %v", info.OsType, err)
+		}
+		if _, err := a.EnumEthVLan(ctx, c); code(err) != 33 {
+			t.Fatalf("EnumEthVLan: %v", err)
+		}
+		if _, err := a.SetEnableEthVLan(ctx, c, rpcapi.Test{StrValue: "eth0", IntValue: 1}); code(err) != 33 {
+			t.Fatalf("SetEnableEthVLan: %v", err)
+		}
+		// Without the permissions of the network GetBridgeSupport says no, and
+		// nothing about a capture driver.
+		f.SetBridgeSupported(false)
+		f.SetWinPcapNeeded(true)
+		if sup, err := a.GetBridgeSupport(ctx, c); err != nil || sup.IsBridgeSupportedOs || sup.IsWinPcapNeeded {
+			t.Fatalf("GetBridgeSupport = %+v, %v", sup, err)
+		}
+	})
+
+	t.Run("a Windows server without its capture driver", func(t *testing.T) {
+		f := rpctest.New(t)
+		a := api(t, f)
+		f.SetOsType(rpcapi.OsTypeWINDOWS_SERVER_10)
+		f.SetWinPcapNeeded(true)
+		if sup, err := a.GetBridgeSupport(ctx, c); err != nil || !sup.IsBridgeSupportedOs || !sup.IsWinPcapNeeded {
+			t.Fatalf("GetBridgeSupport = %+v, %v", sup, err)
+		}
+		if _, err := a.EnumLocalBridge(ctx, c); code(err) != 84 {
+			t.Fatalf("EnumLocalBridge: %v", err)
+		}
+		if _, err := a.AddLocalBridge(ctx, c, rpcapi.LocalBridge{HubNameLB: "DEFAULT", DeviceName: "eth0"}); code(err) != 84 {
+			t.Fatalf("AddLocalBridge: %v", err)
+		}
+		if caps := capsMap(t, a); caps["b_local_bridge"] != 1 {
+			t.Fatalf("b_local_bridge = %d", caps["b_local_bridge"])
+		}
+	})
+
+	t.Run("VLAN transparency on Windows", func(t *testing.T) {
+		f := rpctest.New(t)
+		a := api(t, f)
+		f.SetOsType(rpcapi.OsTypeWINDOWS_10)
+		if list, err := a.EnumEthVLan(ctx, c); err != nil || len(list.Devices) != 0 {
+			t.Fatalf("EnumEthVLan on a server without adapters = %+v, %v", list, err)
+		}
+		f.SetEthVLan(
+			rpcapi.EnumEthVLanItem{DeviceName: "Intel(R) I350", Guid: "{A}", DeviceInstanceId: `PCI\VEN_8086`, DriverName: "e1r65x64.sys", DriverType: "Intel", Support: true},
+			rpcapi.EnumEthVLanItem{DeviceName: "Realtek", Support: false},
+		)
+		list, err := a.EnumEthVLan(ctx, c)
+		if err != nil || len(list.Devices) != 2 || list.Devices[0].DriverType != "Intel" || list.Devices[0].Enabled {
+			t.Fatalf("EnumEthVLan = %+v, %v", list, err)
+		}
+		if _, err := a.SetEnableEthVLan(ctx, c, rpcapi.Test{StrValue: "Intel(R) I350", IntValue: 1}); err != nil {
+			t.Fatal(err)
+		}
+		if got := f.EthVLan(); !got[0].Enabled || got[1].Enabled {
+			t.Fatalf("after enabling: %+v", got)
+		}
+		if _, err := a.SetEnableEthVLan(ctx, c, rpcapi.Test{StrValue: "Intel(R) I350"}); err != nil || f.EthVLan()[0].Enabled {
+			t.Fatalf("disabling: %v, %+v", err, f.EthVLan())
+		}
+		// An adapter the tool does not support, or does not know: internal error.
+		for _, name := range []string{"Realtek", "nope"} {
+			if _, err := a.SetEnableEthVLan(ctx, c, rpcapi.Test{StrValue: name, IntValue: 1}); code(err) != 23 {
+				t.Fatalf("SetEnableEthVLan(%q): %v", name, err)
+			}
+		}
+		// EthVLan() is a copy.
+		f.EthVLan()[0].DeviceName = "x"
+		if f.EthVLan()[0].DeviceName != "Intel(R) I350" {
+			t.Fatal("EthVLan() is not a copy")
+		}
+		// Without the capability the methods are not there.
+		f.SetCaps("b_support_eth_vlan", 0)
+		if _, err := a.EnumEthVLan(ctx, c); code(err) != 33 {
+			t.Fatalf("EnumEthVLan without the capability: %v", err)
+		}
+	})
 }

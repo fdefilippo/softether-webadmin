@@ -1,0 +1,5 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{/* The download of a certificate just created, with its key, on the pages of
+     a Hub that offer it: the data has the CertBundle field of hubPage. */ -}}
+{{define "cert-bundle"}}{{with .Data.CertBundle}}<div class="alert ok" role="status" id="cert-bundle">{{icon "check"}}<div><p>{{$.T "hubcertcreate.ready"}}</p><div class="actions"><a class="btn" href="{{.}}">{{icon "download"}}{{$.T "hubcertcreate.download"}}</a></div></div></div>{{end}}{{end}}

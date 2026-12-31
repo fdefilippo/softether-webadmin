@@ -36,7 +36,9 @@ var (
 const timeLayout = "2006-01-02 15:04 UTC"
 
 type Summary struct {
-	Subject, Issuer     string
+	Subject, Issuer string
+	// CommonName is the CN of the subject, "" when it has none.
+	CommonName          string
 	NotBefore, NotAfter time.Time
 	DNSNames, IPs       []string
 	SHA256              string
@@ -59,7 +61,7 @@ func Summarize(der []byte) (Summary, error) {
 	if err != nil {
 		return Summary{}, err
 	}
-	s := Summary{Subject: c.Subject.String(), Issuer: c.Issuer.String(), NotBefore: c.NotBefore, NotAfter: c.NotAfter, DNSNames: append([]string(nil), c.DNSNames...), SHA256: rpc.Fingerprint(der), SHA1: sha1Hex(der), IsCA: c.BasicConstraintsValid && c.IsCA, SelfSigned: bytes.Equal(c.RawSubject, c.RawIssuer) && c.CheckSignature(c.SignatureAlgorithm, c.RawTBSCertificate, c.Signature) == nil}
+	s := Summary{Subject: c.Subject.String(), Issuer: c.Issuer.String(), CommonName: c.Subject.CommonName, NotBefore: c.NotBefore, NotAfter: c.NotAfter, DNSNames: append([]string(nil), c.DNSNames...), SHA256: rpc.Fingerprint(der), SHA1: sha1Hex(der), IsCA: c.BasicConstraintsValid && c.IsCA, SelfSigned: bytes.Equal(c.RawSubject, c.RawIssuer) && c.CheckSignature(c.SignatureAlgorithm, c.RawTBSCertificate, c.Signature) == nil}
 	s.Serial = SerialText(c.SerialNumber.Bytes())
 	for _, ip := range c.IPAddresses {
 		s.IPs = append(s.IPs, ip.String())

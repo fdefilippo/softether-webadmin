@@ -131,7 +131,7 @@ func (s *Server) loadHubs(ctx context.Context, cred rpc.Credential, d *hubsData)
 	if err != nil {
 		return "EnumHub", err
 	}
-	farm, err := s.d.API.GetFarmSetting(ctx, cred)
+	farm, err := s.farmSetting(ctx, cred)
 	if err != nil {
 		return "GetFarmSetting", err
 	}

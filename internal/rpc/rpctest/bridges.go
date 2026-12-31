@@ -39,6 +39,9 @@ type bridgeState struct {
 	hidden      []string // adapters that exist, but EnumEthernet does not list (spec 3.9)
 	caps        []capEntry
 	startDelay  int
+	pcapNeeded  bool                     // a Windows server without its packet capture driver
+	os          rpcapi.OsType            // 0 is Linux
+	vlan        []rpcapi.EnumEthVLanItem // what EnumEthVLan lists on a Windows server
 }
 
 // initBridges sets the defaults of a server with working Local Bridge support
@@ -52,6 +55,8 @@ func (s *bridgeState) initBridges() {
 		{"i_max_access_lists", 32768},
 		{"b_support_securenat", 1}, {"b_suppport_push_route", 1}, {"b_suppport_push_route_config", 1},
 		{"i_max_secnat_tables", 4096}, {"b_support_syslog", 1},
+		{"b_support_cluster", 1}, {"b_cluster_hub_type_fixed", 1},
+		{"b_support_eth_vlan", 1}, {"b_support_ipsec", 1},
 	}
 }
 
@@ -84,6 +89,62 @@ func (f *FakeServer) SetBridgeSupported(ok bool) {
 	f.mu.Unlock()
 }
 
+// SetWinPcapNeeded makes the server a Windows one that could use Local
+// Bridges but lacks its packet capture driver (IsNeedWinPcap): GetBridgeSupport
+// answers IsBridgeSupportedOs and IsWinPcapNeeded both true, EnumLocalBridge and
+// AddLocalBridge answer 84 as on a server without support (StEnumLocalBridge
+// asks IsEthSupported) and GetCaps keeps b_local_bridge 1.
+func (f *FakeServer) SetWinPcapNeeded(v bool) {
+	f.mu.Lock()
+	f.br.pcapNeeded = v
+	f.mu.Unlock()
+}
+
+// SetOsType sets the OsType GetServerInfo reports; the default is Linux
+// (3100). EnumEthVLan and SetEnableEthVLan answer ERR_NOT_SUPPORTED (33) on a
+// server that is not Windows, as vpnserver 5.2.5189 and Stable 4.42 do on Linux.
+func (f *FakeServer) SetOsType(t rpcapi.OsType) {
+	f.mu.Lock()
+	f.br.os = t
+	f.mu.Unlock()
+}
+
+// SetEthVLan replaces the network adapters EnumEthVLan lists on a Windows
+// server; the default is none.
+func (f *FakeServer) SetEthVLan(items ...rpcapi.EnumEthVLanItem) {
+	f.mu.Lock()
+	f.br.vlan = slices.Clone(items)
+	f.mu.Unlock()
+}
+
+// EthVLan returns a copy of the network adapters of EnumEthVLan.
+func (f *FakeServer) EthVLan() []rpcapi.EnumEthVLanItem {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.br.vlan)
+}
+
+// osType is the OsType of the server. f.mu is held.
+func (f *FakeServer) osType() rpcapi.OsType {
+	if f.br.os == 0 {
+		return rpcapi.OsTypeLINUX
+	}
+	return f.br.os
+}
+
+// isWindows is OS_IS_WINDOWS of the OsType of the server: its thousands digit
+// is 1 or 2. f.mu is held.
+func (f *FakeServer) isWindows() bool {
+	k := f.osType() / 1000 % 10
+	return k == 1 || k == 2
+}
+
+// vlanSupported reports whether the VLAN methods answer at all: a Windows
+// server with the capability b_support_eth_vlan. f.mu is held.
+func (f *FakeServer) vlanSupported() bool {
+	return f.isWindows() && slices.ContainsFunc(f.br.caps, func(c capEntry) bool { return c.name == "b_support_eth_vlan" && c.value != 0 })
+}
+
 // SetEthernet replaces the adapters EnumEthernet lists; the default is eth0 and
 // eth1. A physical bridge works on a listed or a hidden adapter only.
 func (f *FakeServer) SetEthernet(listed ...string) {
@@ -106,8 +167,11 @@ func (f *FakeServer) SetHiddenEthernet(names ...string) {
 // b_support_redirect_url_acl, b_support_acl_group) 1 and i_max_access_lists
 // 32768, and the SecureNAT ones: b_support_securenat, b_suppport_push_route and
 // b_suppport_push_route_config 1 (the server spells them with three p) and
-// i_max_secnat_tables 4096, and b_support_syslog 1; a server without Local Bridge support
-// reports b_local_bridge 0 whatever is set.
+// i_max_secnat_tables 4096, b_support_syslog 1, the clustering ones,
+// b_support_cluster and b_cluster_hub_type_fixed 1, b_support_eth_vlan 1 (a
+// 5.x server reports it on every system, Stable 4.42 on Linux 0) and
+// b_support_ipsec 1; a server without Local Bridge support reports
+// b_local_bridge 0 whatever is set.
 func (f *FakeServer) SetCaps(name string, v uint32) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -138,6 +202,8 @@ var (
 	errBridgeNotFound     = &bridgeErr{29, "object not found"}
 	errBridgeInvalid      = &bridgeErr{38, "invalid parameter"}
 	errBridgeNotSupported = &bridgeErr{84, "Local Bridge cannot be used by the destination VPN Server"}
+	errVLanNotSupported   = &bridgeErr{33, "Unsupported."}
+	errVLanInternal       = &bridgeErr{23, "Internal error"}
 )
 
 // asciiEq compares two names like StrCmpi: ASCII letters fold, anything else
@@ -233,12 +299,35 @@ func (f *FakeServer) capsList() rpcapi.Capslist {
 	return out
 }
 
-// bridgeCall answers one of the six Local Bridge methods and GetCaps; the
-// permissions are not modelled. f.mu is held.
+// bridgeCall answers one of the six Local Bridge methods, the two of the VLAN
+// Transparency Setting Tool and GetCaps; the permissions are not modelled.
+// f.mu is held.
 func (f *FakeServer) bridgeCall(req request) (any, *bridgeErr) {
 	switch req.Method {
 	case "GetBridgeSupport":
-		return rpcapi.BridgeSupport{IsBridgeSupportedOs: !f.br.unsupported}, nil
+		return rpcapi.BridgeSupport{IsBridgeSupportedOs: !f.br.unsupported, IsWinPcapNeeded: !f.br.unsupported && f.br.pcapNeeded}, nil
+	case "EnumEthVLan":
+		if !f.vlanSupported() {
+			return nil, errVLanNotSupported
+		}
+		// The key is absent when there is no adapter, as for every list.
+		return omitEmpty(map[string]any{"Devices": slices.Clone(f.br.vlan)}), nil
+	case "SetEnableEthVLan":
+		var p rpcapi.Test
+		if json.Unmarshal(req.Params, &p) != nil {
+			return nil, errBridgeParams
+		}
+		if !f.vlanSupported() {
+			return nil, errVLanNotSupported
+		}
+		// SetVLanEnableStatus fails for an adapter it does not find or cannot
+		// set: ERR_INTERNAL_ERROR.
+		i := slices.IndexFunc(f.br.vlan, func(e rpcapi.EnumEthVLanItem) bool { return asciiEq(e.DeviceName, p.StrValue) })
+		if i < 0 || !f.br.vlan[i].Support {
+			return nil, errVLanInternal
+		}
+		f.br.vlan[i].Enabled = p.IntValue != 0
+		return p, nil
 	case "GetCaps":
 		return f.capsList(), nil
 	case "EnumEthernet":
@@ -250,7 +339,7 @@ func (f *FakeServer) bridgeCall(req request) (any, *bridgeErr) {
 		}
 		return omitEmpty(map[string]any{"EthList": list}), nil
 	case "EnumLocalBridge":
-		if f.br.unsupported {
+		if f.br.unsupported || f.br.pcapNeeded {
 			return nil, errBridgeNotSupported
 		}
 		rows := []rpcapi.LocalBridge{}
@@ -271,7 +360,7 @@ func (f *FakeServer) bridgeCall(req request) (any, *bridgeErr) {
 		if json.Unmarshal(req.Params, &p) != nil {
 			return nil, errBridgeParams
 		}
-		if f.br.unsupported {
+		if f.br.unsupported || f.br.pcapNeeded {
 			return nil, errBridgeNotSupported
 		}
 		if p.DeviceName == "" || p.HubNameLB == "" {

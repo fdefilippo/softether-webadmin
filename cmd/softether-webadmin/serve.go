@@ -120,6 +120,11 @@ func serveWithRestricted(ctx context.Context, cfg config.Config, logOut io.Write
 	pins := rpc.PinStore{Path: filepath.Join(cfg.StateDir, pinFileName)}
 	logAdminIPIsolation(aud.Always(), cfg.AdminIPPath)
 	client := rpc.NewClient(cfg.SoftEtherURL, pins, true)
+	// Nothing may write to StateDir once serve has returned. Waiting for the
+	// probe loop and the handlers is not enough: the handshake of a call that
+	// the shutdown cancelled goes on in the transport, and would save the pin
+	// of a first connection when it completes.
+	defer client.Close()
 	client.SetLogger(logger)
 	api := rpcapi.New(client)
 	prober := softether.Prober{API: api}

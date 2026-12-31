@@ -70,6 +70,7 @@ func (s *Server) cascadeTabPage(w http.ResponseWriter, r *http.Request, status i
 	u.Path, u.RawQuery = "/cascades/"+tab, url.Values{"hub": {d.View.Hub}, "name": {d.View.Name}}.Encode()
 	page := r.Clone(r.Context())
 	page.URL = &u
+	page = withBack(page, u.RequestURI())
 	s.rnd.PageStatus(w, page, status, "cascade", d)
 }
 

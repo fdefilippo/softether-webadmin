@@ -124,6 +124,15 @@ type Server struct {
 	// backups are the copies of the configuration each session downloaded,
 	// which a change of the Internet services needs (handlers_internet.go).
 	backups *backupMarks
+	// certBundles are the certificates just created, each with its key,
+	// awaiting download, one per session (handlers_hub_cert_create.go).
+	certBundles *certBundleStore
+	// clusterPending are the changes of the clustering configuration awaiting
+	// confirmation, one per session, each with the password of the controller
+	// (handlers_cluster.go).
+	clusterPending *clusterPendingStore
+	// role is the role in a cluster the server last reported (serverRole).
+	role serverRole
 	// restart is the wait for the restart of the server after a restore.
 	restart restartTiming
 	// ddnsChangeTimeout is how long the change of the DDNS hostname may take
@@ -179,6 +188,8 @@ func NewServer(d Deps) *Server {
 		once:              newOnceTokens(d.Now),
 		pending:           newPendingStore(d.Now),
 		backups:           &backupMarks{},
+		certBundles:       newCertBundleStore(d.Now),
+		clusterPending:    newClusterPendingStore(d.Now),
 		restart:           restartTiming{wait: restartWait, poll: restartPoll},
 		ddnsChangeTimeout: ddnsChangeTimeout,
 	}
@@ -306,6 +317,9 @@ func NewServer(d Deps) *Server {
 	mux.Handle("GET /hub/certs/crl/edit", hubSection(s.hubCRLEdit))
 	mux.Handle("POST /hub/certs/crl/save", hubSectionMultipart(s.crlMultipart(), s.hubCRLSave))
 	mux.Handle("POST /hub/certs/crl/delete", hubSection(s.hubCRLDelete))
+	mux.Handle("GET "+certCreatePath, hubSection(s.hubCertCreatePage))
+	mux.Handle("POST "+certCreatePath, hubSectionMultipart(s.certCreateMultipart(), s.hubCertCreate))
+	mux.Handle("GET "+certCreatePath+"/download", hubSection(s.hubCertCreateDownload))
 	mux.Handle("GET /hub/access", hubSection(s.hubAccessList))
 	mux.Handle("POST /hub/access/toggle", hubSection(s.hubAccessToggle))
 	mux.Handle("POST /hub/access/delete", hubSection(s.hubAccessDelete))
@@ -328,6 +342,9 @@ func NewServer(d Deps) *Server {
 		mux.Handle("POST /server/listeners/"+action, admin(s.listenerAction))
 	}
 	mux.Handle("POST /server/listeners/udp", admin(s.listenersUDP))
+	mux.Handle("GET "+connectionsPath, admin(s.connections))
+	mux.Handle("GET "+connectionsPath+"/info", admin(s.connectionInfo))
+	mux.Handle("POST "+connectionsPath+"/disconnect", admin(s.connectionDisconnect))
 	mux.Handle("GET /server/cipher", admin(s.cipher))
 	mux.Handle("POST /server/cipher", admin(s.cipherSubmit))
 	mux.Handle("GET /server/protocols", admin(s.protocols))
@@ -340,6 +357,15 @@ func NewServer(d Deps) *Server {
 	mux.Handle("POST "+configRestorePath, adminMultipart(s.configMultipart, s.configRestoreUpload))
 	mux.Handle("POST "+configRestorePath+"/apply", admin(s.configRestoreApply))
 	mux.Handle("POST "+configRestorePath+"/cancel", admin(s.configRestoreCancel))
+	mux.Handle("GET "+configFactoryPath, admin(s.factoryPage))
+	mux.Handle("POST "+configFactoryPath, admin(s.factoryApply))
+	mux.Handle("GET "+clusterPath, admin(s.clusterPage))
+	mux.Handle("POST "+clusterPath, admin(s.clusterPost))
+	mux.Handle("POST "+clusterPath+"/apply", admin(s.clusterApply))
+	mux.Handle("POST "+clusterPath+"/cancel", admin(s.clusterCancel))
+	mux.Handle("GET "+clusterStatusPath, admin(s.clusterStatus))
+	mux.Handle("GET "+clusterMemberPath, admin(s.clusterMember))
+	mux.Handle("GET "+clusterMemberPath+"/cert", admin(s.clusterMemberCert))
 	mux.Handle("GET "+internetPath, admin(s.internetPage))
 	mux.Handle("POST "+internetPath, admin(s.internetPost))
 	mux.Handle("POST "+internetPath+"/apply", admin(s.internetApply))
@@ -401,6 +427,12 @@ func NewServer(d Deps) *Server {
 	mux.Handle("GET /bridges/new", admin(s.bridgesNew))
 	mux.Handle("POST /bridges/new", admin(s.bridgesCreate))
 	mux.Handle("POST /bridges/delete", admin(s.bridgesDelete))
+	mux.Handle("GET "+bridgesVLanPath, admin(s.bridgesVLan))
+	mux.Handle("POST "+bridgesVLanPath, admin(s.bridgesVLanSet))
+	mux.Handle("GET "+easySetupPath, admin(s.easySetupPage))
+	mux.Handle("POST "+easySetupPath, admin(s.easySetupPost))
+	mux.Handle("POST "+easySetupPath+"/apply", admin(s.easySetupApply))
+	mux.Handle("GET "+easySetupTasksPath, admin(s.easySetupTasks))
 	mux.Handle("GET /l3switches", admin(s.l3List))
 	mux.Handle("GET /l3switches/status", admin(s.l3Status))
 	mux.Handle("GET /l3switches/interfaces", admin(s.l3Interfaces))
@@ -743,7 +775,13 @@ func (s *Server) failRPC(w http.ResponseWriter, r *http.Request, sess *Session, 
 		if back == "" && sess != nil {
 			back = homePath(sess)
 		}
-		s.errorText(w, r, http.StatusNotImplemented, "error.not_supported", back, method)
+		key := "error.not_supported"
+		if s.role.clustered() {
+			// In a cluster the server refuses with the same code the functions
+			// of a Standalone Server: the page names that reason too.
+			key = "error.not_supported_cluster"
+		}
+		s.errorText(w, r, http.StatusNotImplemented, key, back, method)
 		return
 	}
 	s.d.Audit.Slog().Error("rpc call failed", "method", method, "err", err.Error())
@@ -762,6 +800,18 @@ func (s *Server) expireSession(w http.ResponseWriter, r *http.Request, sess *Ses
 	if !errors.Is(err, rpc.ErrUnauthorized) || sess == nil {
 		return false, false
 	}
+	// The session is changing the password of its own Hub right now: the
+	// server may refuse the old one before the session has the new one. The
+	// verdict waits for the end of the change, within passwordChangeWait.
+	if changing := s.d.Sessions.PasswordChanging(sess.ID); changing != nil {
+		t := time.NewTimer(passwordChangeWait)
+		select {
+		case <-changing:
+		case <-r.Context().Done():
+		case <-t.C:
+		}
+		t.Stop()
+	}
 	// Only the decision is taken while the RPC gate is held; the response
 	// is written after publishCurrent has released it.
 	gone := false
@@ -769,6 +819,7 @@ func (s *Server) expireSession(w http.ResponseWriter, r *http.Request, sess *Ses
 		if gone = s.d.Sessions.DestroyIfPassword(sess.ID, sess.Cred.Password); gone {
 			s.pending.Drop(sess.ID)
 			s.backups.Drop(sess.ID)
+			s.clusterPending.Drop(sess.ID)
 		}
 	}
 	published := false
@@ -825,6 +876,8 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, cred rpc.C
 		s.d.Sessions.Destroy(c.Value)
 		s.pending.Drop(c.Value)
 		s.backups.Drop(c.Value)
+		s.certBundles.Drop(c.Value)
+		s.clusterPending.Drop(c.Value)
 	}
 	sess := s.d.Sessions.CreateWithHub(cred, hub, Negotiate(r))
 	SetSessionCookie(w, sess.ID)

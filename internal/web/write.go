@@ -44,12 +44,13 @@ func (o WriteOutcome) Result() string {
 // not followed by a Flush: the server refuses Flush to them (52) and saves
 // the change by itself (design 5.9), so there is no Flush, no config_flush
 // event and no change to the global "not saved" warning. It is decided on
-// the credential, so that no caller can forget it.
+// the credential, so that no caller can forget it. Nor is a write that says it
+// changes nothing of the configuration (writeReq.NoFlush).
 func (s *Server) execWrite(ctx context.Context, wr writeReq, do func(context.Context) error) (outcome WriteOutcome, err error) {
 	gen, err := s.withRPC(ctx, func(ctx context.Context) error {
 		var err error
 		outcome, err = s.execWriteLocked(ctx, do)
-		if outcome != WriteRefused && wr.Cred.Username == "" {
+		if outcome != WriteRefused && wr.Cred.Username == "" && !wr.NoFlush {
 			s.flushConfig(ctx, wr)
 		}
 		return err
@@ -81,7 +82,7 @@ const writeTimeout = 30 * time.Second
 // that follows a write not refused takes the gate, shared, for its own time.
 func (s *Server) execWriteOutsideGate(ctx context.Context, wr writeReq, timeout time.Duration, do func(context.Context) error) (WriteOutcome, error) {
 	outcome, err := s.execWriteLockedWithin(ctx, timeout, do)
-	if outcome != WriteRefused && wr.Cred.Username == "" {
+	if outcome != WriteRefused && wr.Cred.Username == "" && !wr.NoFlush {
 		// flushConfig reports nothing to the gate: the callback never fails.
 		_, _ = s.withRPC(ctx, func(ctx context.Context) error { s.flushConfig(ctx, wr); return nil })
 	}

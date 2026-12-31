@@ -1,0 +1,30 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}{{$c := $d.Choice}}{{$r := $d.Result}}
+<div class="page-head"><div>
+  <p class="breadcrumb">{{.T "nav.group.server"}} / <a href="/server/easysetup">{{.T "easysetup.title"}}</a></p>
+  <h1>{{.T "easysetup.result_title"}}</h1>
+</div></div>
+<div class="stack">
+{{if eq $r.Outcome "unverified"}}<div class="alert warn" role="alert" id="easysetup-result">{{icon "warn"}}<div><p>{{.T "easysetup.outcome_unverified"}}</p></div></div>
+{{else}}<div class="alert danger" role="alert" id="easysetup-result">{{icon "x"}}<div><p>{{if eq $r.Outcome "uncertain"}}{{.T "easysetup.outcome_uncertain" $r.Method}}{{else if $r.Code}}{{.T "easysetup.outcome_stopped_code" $r.Method $r.Code}}{{else}}{{.T "easysetup.outcome_stopped" $r.Method}}{{end}}</p>{{with $d.Detail}}<p>{{.}}</p>{{end}}<p>{{.T "easysetup.outcome_no_repeat"}}</p></div></div>{{end}}
+<section class="card">
+<div class="card-head"><div><h2>{{.T "easysetup.result_done_title"}}</h2></div></div>
+<div class="card-body"><dl class="kv" id="easysetup-counts">
+<dt>{{.T "nav.l3switches"}}</dt><dd>{{.T "easysetup.deleted_of" $r.L3Deleted (len $r.State.L3)}}</dd>
+<dt>{{.T "nav.hubs"}}</dt><dd>{{.T "easysetup.deleted_of" $r.HubsDeleted (len $r.State.Hubs)}}</dd>
+<dt>{{.T "nav.bridges"}}</dt><dd>{{.T "easysetup.deleted_of" $r.BridgesDeleted (len $r.State.Bridges)}}</dd>
+<dt>{{.T "easysetup.hub"}}</dt><dd><bdi>{{$c.Hub}}</bdi>: {{if $r.Created}}{{.T "easysetup.created_yes"}}{{else}}{{.T "easysetup.created_no"}}{{end}}</dd>
+{{if $r.SecureNAT}}<dt>{{.T "nav.hub_securenat"}}</dt><dd>{{if eq $r.SecureNAT "on"}}{{.T "easysetup.state_on"}}{{else}}{{.T "easysetup.securenat_failed"}}{{end}}</dd>{{end}}
+</dl></div>
+<div class="card-head"><div><h2>{{.T "easysetup.result_now_title"}}</h2>{{if not $r.AfterKnown}}<p>{{.T "easysetup.result_now_unknown"}}</p>{{end}}</div></div>
+{{if $r.AfterKnown}}<div class="card-body"><dl class="kv" id="easysetup-now">
+<dt>{{.T "easysetup.n_hubs" (len $r.After.Hubs)}}</dt><dd>{{range $i, $h := $d.HubsNow}}{{if $i}}, {{end}}<bdi>{{$h}}</bdi>{{else}}{{$.T "easysetup.none"}}{{end}}{{with $d.HubsMore}} {{$.T "easysetup.more" .}}{{end}}</dd>
+<dt>{{.T "easysetup.n_l3" (len $r.After.L3)}}</dt><dd>{{range $i, $n := $d.L3Now}}{{if $i}}, {{end}}<bdi>{{$n}}</bdi>{{else}}{{$.T "easysetup.none"}}{{end}}{{with $d.L3More}} {{$.T "easysetup.more" .}}{{end}}</dd>
+<dt>{{.T "easysetup.n_bridges" (len $r.After.Bridges)}}</dt><dd>{{range $i, $b := $d.BridgesNow}}{{if $i}}, {{end}}<bdi>{{$b.HubNameLB}}</bdi> / <bdi>{{$b.DeviceName}}</bdi>{{else}}{{$.T "easysetup.none"}}{{end}}{{with $d.BridgesMore}} {{$.T "easysetup.more" .}}{{end}}</dd>
+</dl></div>{{end}}
+<div class="card-foot wrap"><a class="btn" href="/hubs">{{.T "nav.hubs"}}</a><a class="btn" href="/server/easysetup">{{.T "easysetup.again"}}</a>{{if $r.Created}}<a class="btn primary" id="easysetup-tasks" href="{{$c.TasksURL}}">{{.T "easysetup.tasks_title"}}</a>{{end}}</div>
+</section>
+</div>
+{{end}}

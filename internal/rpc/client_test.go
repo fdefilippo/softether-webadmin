@@ -6,6 +6,7 @@ package rpc
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -15,6 +16,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -356,6 +358,28 @@ func TestTrustServerCertSaves(t *testing.T) {
 	}
 }
 
+// PresentedFingerprint tells what the server presents and touches nothing:
+// no pin is written, no request is sent.
+func TestPresentedFingerprint(t *testing.T) {
+	srv := newFakeAPI(t)
+	got, err := PresentedFingerprint(context.Background(), srv.url())
+	if want := Fingerprint(srv.Certificate().Raw); err != nil || got != want {
+		t.Fatalf("got (%q, %v), want %q", got, err, want)
+	}
+	if srv.hits.Load() != 0 {
+		t.Error("PresentedFingerprint sent an HTTP request")
+	}
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := l.Addr().String()
+	l.Close()
+	if _, err := PresentedFingerprint(context.Background(), "https://"+addr+"/api/"); !errors.Is(err, ErrUnreachable) {
+		t.Fatalf("err = %v, want ErrUnreachable", err)
+	}
+}
+
 func TestTrustServerCertExpectedMatchCaseInsensitive(t *testing.T) {
 	srv := newFakeAPI(t)
 	pins := newPins(t)
@@ -523,5 +547,249 @@ func TestCallTimeout(t *testing.T) {
 	err = c.Call(WithCallTimeout(context.Background(), 0), Credential{}, "Test", nil, nil)
 	if !errors.Is(err, ErrUnreachable) {
 		t.Fatalf("zero WithCallTimeout: err = %v, want ErrUnreachable", err)
+	}
+}
+
+func TestObservedTLSVersion(t *testing.T) {
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"jsonrpc":"2.0","id":"1","result":{}}`)
+	}))
+	var max atomic.Uint32
+	srv.TLS = &tls.Config{}
+	srv.TLS.GetConfigForClient = func(*tls.ClientHelloInfo) (*tls.Config, error) {
+		c := srv.TLS.Clone()
+		c.GetConfigForClient = nil
+		c.MaxVersion = uint16(max.Load())
+		return c, nil
+	}
+	srv.StartTLS()
+	defer srv.Close()
+	c := NewClient(srv.URL, PinStore{Path: filepath.Join(t.TempDir(), "pin")}, true)
+	if v := c.ObservedTLSVersion(); v != 0 {
+		t.Fatalf("version before any call = %#x", v)
+	}
+	call := func() {
+		t.Helper()
+		var out map[string]any
+		if err := c.Call(context.Background(), Credential{}, "Test", map[string]any{}, &out); err != nil {
+			t.Fatal(err)
+		}
+	}
+	call()
+	if v := c.ObservedTLSVersion(); v != tls.VersionTLS13 {
+		t.Errorf("version = %#x, want TLS 1.3", v)
+	}
+	max.Store(tls.VersionTLS12)
+	call()
+	if v := c.ObservedTLSVersion(); v != tls.VersionTLS12 {
+		t.Errorf("version = %#x, want TLS 1.2", v)
+	}
+}
+
+func TestOwnConn(t *testing.T) {
+	var c *Client
+	if c.OwnConn("127.0.0.1", 1) {
+		t.Error("a nil client has a connection")
+	}
+	var (
+		mu     sync.Mutex
+		remote string
+		during [5]bool
+	)
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ap, err := net.ResolveTCPAddr("tcp", r.RemoteAddr)
+		if err != nil {
+			t.Errorf("remote address %q: %v", r.RemoteAddr, err)
+			return
+		}
+		ip, port := ap.IP.String(), uint32(ap.Port)
+		mu.Lock()
+		remote = r.RemoteAddr
+		// The connection of the call, the same over an IPv4-mapped address,
+		// and what is not it: another port, another address, no port.
+		during = [5]bool{c.OwnConn(ip, port), c.OwnConn("::ffff:"+ip, port), c.OwnConn(ip, port+1), c.OwnConn("192.0.2.1", port), c.OwnConn(ip, 0)}
+		mu.Unlock()
+		io.WriteString(w, `{"jsonrpc":"2.0","id":"1","result":{}}`)
+	}))
+	t.Cleanup(srv.Close)
+	c = NewClient(srv.URL, newPins(t), true)
+	c.own.linger = 300 * time.Millisecond
+	if err := c.Call(context.Background(), Credential{}, "Test", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	ap, err := net.ResolveTCPAddr("tcp", remote)
+	got := during
+	mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := [5]bool{true, true, false, false, false}; got != want {
+		t.Errorf("during the call OwnConn = %v, want %v", got, want)
+	}
+	ip, port := ap.IP.String(), uint32(ap.Port)
+	// The reply is read and the connection closed: the caller that reads the
+	// list of connections from the reply still finds its own.
+	if !c.OwnConn(ip, port) {
+		t.Error("the connection is forgotten as soon as the call returns")
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for c.OwnConn(ip, port) {
+		if time.Now().After(deadline) {
+			t.Fatal("the connection is still the client's long after its end")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	c.own.mu.Lock()
+	n := len(c.own.addrs)
+	c.own.mu.Unlock()
+	if n != 0 {
+		t.Errorf("%d addresses kept after the end of the connection", n)
+	}
+}
+
+// A connection over IPv6 is listed by the server with the address 0.0.0.0:
+// its port alone tells that it is the client's.
+func TestOwnConnIPv6(t *testing.T) {
+	var c Client
+	local := netip.MustParseAddrPort("[2001:db8::1]:40000")
+	c.own.opened(local)
+	if !c.OwnConn("0.0.0.0", 40000) {
+		t.Error("the port of an IPv6 connection is not enough")
+	}
+	if c.OwnConn("0.0.0.0", 40001) {
+		t.Error("another port is the client's")
+	}
+	c.own.opened(netip.MustParseAddrPort("192.0.2.7:40002"))
+	if c.OwnConn("0.0.0.0", 40002) || !c.OwnConn("192.0.2.7", 40002) {
+		t.Error("an IPv4 connection is told by its port alone, or not at all")
+	}
+}
+
+// A connection whose handshake fails is closed by the transport: nothing of
+// it stays for good.
+func TestOwnConnAfterFailedHandshake(t *testing.T) {
+	srv := newFakeAPI(t)
+	pins := newPins(t)
+	if err := pins.Save(strings.Repeat("0", 64)); err != nil {
+		t.Fatal(err)
+	}
+	c := NewClient(srv.url(), pins, false)
+	c.own.linger = 0
+	var mm *CertMismatchError
+	if err := c.Call(context.Background(), Credential{}, "Test", nil, nil); !errors.As(err, &mm) {
+		t.Fatalf("err = %v, want a certificate mismatch", err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		c.own.mu.Lock()
+		c.own.prune(time.Now())
+		n := len(c.own.addrs)
+		c.own.mu.Unlock()
+		if n == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%d addresses kept after a failed handshake", n)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// stalledTLS is a TLS server that accepts one connection and starts the
+// handshake only when release is closed. accepted is closed when the
+// connection arrives; handshake receives the server's side of the result,
+// which the server has only once the client has judged the certificate.
+type stalledTLS struct {
+	addr      string
+	accepted  chan struct{}
+	release   chan struct{}
+	handshake chan error
+}
+
+func newStalledTLS(t *testing.T) *stalledTLS {
+	t.Helper()
+	cert := newFakeAPI(t).TLS.Certificates[0]
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &stalledTLS{
+		addr:      ln.Addr().String(),
+		accepted:  make(chan struct{}),
+		release:   make(chan struct{}),
+		handshake: make(chan error, 1),
+	}
+	stop := make(chan struct{})
+	t.Cleanup(func() { close(stop); ln.Close() })
+	go func() {
+		conn, err := ln.Accept()
+		if err != nil {
+			s.handshake <- err
+			return
+		}
+		defer conn.Close()
+		close(s.accepted)
+		select {
+		case <-s.release:
+		case <-stop:
+			s.handshake <- errors.New("never released")
+			return
+		}
+		s.handshake <- tls.Server(conn, &tls.Config{Certificates: []tls.Certificate{cert}}).Handshake()
+	}()
+	return s
+}
+
+// The transport goes on with the handshake of a cancelled call. With trust on
+// first use that handshake saves the pin when it completes: after Close it
+// must fail instead, and leave the directory of the pin as it was.
+func TestCloseStopsALateHandshakeFromSavingThePin(t *testing.T) {
+	srv := newStalledTLS(t)
+	pins := newPins(t)
+	c := NewClient("https://"+srv.addr+"/api/", pins, true)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	callErr := make(chan error, 1)
+	go func() { callErr <- c.Call(ctx, Credential{}, "Test", nil, nil) }()
+	<-srv.accepted
+	cancel()
+	if err := <-callErr; !errors.Is(err, ErrUnreachable) {
+		t.Fatalf("cancelled call: %v, want ErrUnreachable", err)
+	}
+
+	c.Close()
+	close(srv.release)
+	if err := <-srv.handshake; err == nil {
+		t.Error("the handshake of a closed client completed")
+	}
+	if fp, ok, err := pins.Load(); ok || err != nil {
+		t.Errorf("pin after Close = (%q, %v, %v), want none", fp, ok, err)
+	}
+	if entries, _ := os.ReadDir(filepath.Dir(pins.Path)); len(entries) != 0 {
+		t.Errorf("%d files written next to the pin after Close", len(entries))
+	}
+	if c.ObservedFingerprint() != "" {
+		t.Errorf("ObservedFingerprint after Close = %q, want none", c.ObservedFingerprint())
+	}
+}
+
+// A closed client makes no call: the handshake is refused before the request
+// (and its Authorization header) is sent, and no pin is saved.
+func TestCallAfterCloseIsNotSent(t *testing.T) {
+	srv := newFakeAPI(t)
+	pins := newPins(t)
+	c := NewClient(srv.url(), pins, true)
+	c.Close()
+	err := c.Call(context.Background(), Credential{"", "secret"}, "Test", nil, nil)
+	if !errors.Is(err, ErrNotSent) || !errors.Is(err, ErrUnreachable) {
+		t.Fatalf("err = %v, want ErrNotSent and ErrUnreachable", err)
+	}
+	if srv.hits.Load() != 0 {
+		t.Error("a closed client sent a request")
+	}
+	if _, ok, _ := pins.Load(); ok {
+		t.Error("a closed client saved a pin")
 	}
 }

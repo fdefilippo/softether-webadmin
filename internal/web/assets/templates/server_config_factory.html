@@ -1,0 +1,49 @@
+{{/* Copyright (C) 2026 Francesco Defilippo <francesco@defilippo.org>
+     SPDX-License-Identifier: GPL-3.0-or-later */ -}}
+{{define "content"}}
+{{$d := .Data}}
+<div class="page-head"><div>
+  <p class="breadcrumb">{{.T "nav.group.server"}} / {{.T "nav.config"}}</p>
+  <h1>{{.T "config.title"}}</h1>
+  <p>{{.T "config.intro"}}</p>
+</div></div>
+<div class="stack">
+{{template "tabs" .}}
+{{with $d.Result}}<div class="alert {{.Alert}}" role="{{if eq .Alert "ok"}}status{{else}}alert{{end}}" id="factory-result">{{if eq .Alert "ok"}}{{icon "check"}}{{else if eq .Alert "warn"}}{{icon "warn"}}{{else}}{{icon "x"}}{{end}}<div>
+<p><strong>{{$.T "factory.result_title"}}</strong></p>
+<p>{{$.T .Key}}</p>{{with .Detail}}<p>{{.}}</p>{{end}}
+{{with .Fingerprint}}<p>{{$.T "factory.cert_new"}} <code class="fp">{{.}}</code></p>{{end}}
+{{if .Unsaved}}<p><strong>{{$.T "factory.password_unsaved"}}</strong></p>{{end}}
+{{with .TLSKey}}<p>{{$.T .}}</p>{{end}}
+{{if .Closed}}<p>{{$.T "config.sessions_closed" .Closed}}</p>{{end}}
+</div></div>{{end}}
+{{with $d.Alert}}<div class="alert danger" role="alert" id="factory-e">{{icon "x"}}<div><p>{{.}}</p></div></div>{{end}}
+<section class="card" aria-labelledby="factory-title">
+<div class="card-head"><div><h2 id="factory-title">{{.T "factory.title"}}</h2><p>{{.T "factory.help"}}</p></div></div>
+<div class="card-body stack">
+<div><h3>{{.T "factory.erased_title"}}</h3>
+<ul class="confirm-notes">{{range $d.Erased}}<li>{{$.T .}}</li>{{end}}</ul></div>
+<div><h3>{{.T "factory.kept_title"}}</h3>
+<ul class="confirm-notes">{{range $d.Kept}}<li>{{$.T .}}</li>{{end}}</ul></div>
+</div>
+</section>
+<section class="card" aria-labelledby="factory-backup">
+<div class="card-head"><div><h2 id="factory-backup">{{.T "factory.step_backup"}}</h2><p>{{.T "factory.step_backup_help"}}</p></div></div>
+<div class="card-foot wrap"><a class="btn" href="/server/config/download">{{icon "download"}}{{.T "config.download"}}</a>{{if $d.BackupDone}}<span class="pill ok">{{.T "factory.backup_done"}}</span>{{else}}<span class="pill off">{{.T "config.backup_none"}}</span>{{end}}</div>
+</section>
+<section class="card" aria-labelledby="factory-confirm">
+<div class="card-head"><div><h2 id="factory-confirm">{{.T "factory.step_confirm"}}</h2></div></div>
+<div class="card-body stack">
+{{if $d.PanelPort}}<div class="alert danger" role="note" id="factory-port">{{icon "warn"}}<div><p>{{.T "factory.port_warning" $d.PanelPort $d.Ports}}</p></div></div>{{end}}
+<form class="form" method="post" action="/server/config/factory" autocomplete="off">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<div class="field"><label for="confirm">{{if $d.HostKnown}}{{.T "factory.confirm_host"}}{{else}}{{.T "factory.confirm_word"}}{{end}} <code class="fp">{{$d.Confirm}}</code></label>
+<input class="input mono" id="confirm" type="text" name="confirm" required autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="confirm-h{{if $d.ConfirmError}} confirm-e{{end}}"{{if $d.ConfirmError}} aria-invalid="true" autofocus{{end}}>
+<span class="hint" id="confirm-h">{{.T "factory.confirm_hint"}}</span>{{with $d.ConfirmError}}<span class="err" id="confirm-e">{{.}}</span>{{end}}</div>
+<div class="toggle-row"><div><label for="tls13only"><strong>{{.T "setup.tls13"}}</strong></label><div class="desc" id="tls13only-d">{{.T "factory.tls13_desc"}}</div></div><input class="switch" type="checkbox" role="switch" id="tls13only" name="tls13only" value="on" aria-describedby="tls13only-d"{{if not $d.NoTLS13}} checked{{end}}></div>
+<div><button class="btn danger" type="submit">{{.T "factory.submit"}}</button></div>
+</form>
+</div>
+</section>
+</div>
+{{end}}

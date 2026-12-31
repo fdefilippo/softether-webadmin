@@ -87,7 +87,7 @@ func TestAllStubMethodsGenerated(t *testing.T) {
 	if len(names) != 135 {
 		t.Fatalf("pinned stub count changed: %d", len(names))
 	}
-	if got := bytes.Count(b, []byte("func (a API) ")); got != len(names)+10 {
+	if got := bytes.Count(b, []byte("func (a API) ")); got != len(names)+12 {
 		t.Fatalf("got %d wrappers for %d stubs plus supplement", got, len(names))
 	}
 }
@@ -204,8 +204,9 @@ func TestAllTypesAndFieldsGenerated(t *testing.T) {
 		return true
 	})
 	wantTypes := regexp.MustCompile(`public (?:class|enum) (\w+)`).FindAllSubmatch(types, -1)
-	// Three more types come from extra.json: UDPPorts, ProtoOptions, WgkList.
-	if len(names) != len(wantTypes)+3 || len(wantTypes) != 118 {
+	// Five more types come from extra.json: UDPPorts, ProtoOptions, WgkList,
+	// EnumEthVLanItem, EnumEthVLan.
+	if len(names) != len(wantTypes)+5 || len(wantTypes) != 118 {
 		t.Fatalf("generated %d types for %d stubs", len(names), len(wantTypes))
 	}
 	for _, m := range wantTypes {
@@ -218,9 +219,9 @@ func TestAllTypesAndFieldsGenerated(t *testing.T) {
 			t.Errorf("missing type %s", m[1])
 		}
 	}
-	wantFields := len(regexp.MustCompile(`(?m)^\s*public [\w\[\]]+ \w+(?: = [^;]+)?;`).FindAll(types, -1)) + 2 + 8 + 28 + 2 + 2 + 1
+	wantFields := len(regexp.MustCompile(`(?m)^\s*public [\w\[\]]+ \w+(?: = [^;]+)?;`).FindAll(types, -1)) + 2 + 8 + 28 + 2 + 2 + 1 + 8
 	if fieldCount != wantFields {
-		t.Fatalf("generated %d fields, want %d including corrections, the extra types, the 28 CreateLink keys, the 2 CreateHub keys, the 2 SetUser hashes and the InternetSetting header the stubs lack", fieldCount, wantFields)
+		t.Fatalf("generated %d fields, want %d including corrections, the extra types, the 28 CreateLink keys, the 2 CreateHub keys, the 2 SetUser hashes, the InternetSetting header and the 8 fields of the two EnumEthVLan types the stubs lack", fieldCount, wantFields)
 	}
 }
 

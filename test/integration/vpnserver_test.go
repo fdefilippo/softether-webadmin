@@ -6,10 +6,13 @@
 package integration
 
 import (
+	"bytes"
 	"context"
+	"crypto/tls"
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -25,6 +28,7 @@ import (
 	"github.com/fdefilippo/softether-webadmin/internal/rpc"
 	"github.com/fdefilippo/softether-webadmin/internal/rpcapi"
 	"github.com/fdefilippo/softether-webadmin/internal/setup"
+	"github.com/fdefilippo/softether-webadmin/internal/softcfg"
 	"github.com/fdefilippo/softether-webadmin/internal/softether"
 	"github.com/fdefilippo/softether-webadmin/internal/web"
 )
@@ -203,6 +207,98 @@ func TestRealFirstAccess(t *testing.T) {
 	// The setup token is gone together with the first-access phase.
 	if _, err := setup.ReadTokenFile(d.cfg.RuntimeDir); err == nil {
 		t.Error("setup token file still present after setup")
+	}
+}
+
+// tlsHandshake reports whether the server at apiURL completes a TLS handshake
+// with a client that offers the versions from min to max. The certificate is
+// not checked: only the version matters here.
+func tlsHandshake(t *testing.T, apiURL string, min, max uint16) bool {
+	t.Helper()
+	u, err := url.Parse(apiURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := tls.DialWithDialer(&net.Dialer{Timeout: 10 * time.Second}, "tcp", u.Host, &tls.Config{InsecureSkipVerify: true, MinVersion: min, MaxVersion: max})
+	if err != nil {
+		return false
+	}
+	conn.Close()
+	return true
+}
+
+// The "TLS 1.3 only" box of the first access, on both editions: the server
+// that accepted TLS 1.2 refuses it once the password is set, the panel still
+// reaches it, and the configuration holds the three items.
+//
+//	CONTAINER_ENGINE=podman go test -tags integration -count=1 ./test/integration/ -run TestRealFirstAccessTLS13
+func TestRealFirstAccessTLS13(t *testing.T) {
+	for _, edition := range []struct {
+		name  string
+		start func(*testing.T) (string, func())
+	}{
+		{"developer", StartVPNServer},
+		{"stable", StartStableVPNServer},
+	} {
+		t.Run(edition.name, func(t *testing.T) {
+			apiURL, _ := edition.start(t)
+			var log bytes.Buffer
+			d := newDaemonLog(t, apiURL, audit.New(&log))
+			if st := d.probe(); st != softether.StateEmptyPassword {
+				t.Fatalf("first probe = %v, want empty-password", st)
+			}
+			if !tlsHandshake(t, apiURL, tls.VersionTLS10, tls.VersionTLS12) {
+				t.Fatal("a fresh server refuses TLS 1.2: the test proves nothing")
+			}
+			if !strings.Contains(d.do("GET", "/setup", nil).Body.String(), `name="tls13only" value="on"`) {
+				t.Fatal("no TLS 1.3 box on /setup")
+			}
+
+			token, err := setup.ReadTokenFile(d.cfg.RuntimeDir)
+			if err != nil {
+				t.Fatalf("read setup token: %v", err)
+			}
+			rec := d.do("POST", "/setup", url.Values{
+				"csrf": {d.csrf("/setup")}, "token": {token}, "password": {adminPassword}, "password2": {adminPassword}, "tls13only": {"on"},
+			})
+			d.wantRedirect(rec, "/dashboard?notice=setup.tls13_done")
+
+			if tlsHandshake(t, apiURL, tls.VersionTLS10, tls.VersionTLS12) {
+				t.Error("the server still accepts a TLS version before 1.3")
+			}
+			if !tlsHandshake(t, apiURL, tls.VersionTLS13, tls.VersionTLS13) {
+				t.Error("the server refuses TLS 1.3")
+			}
+
+			// The panel reaches the restarted server with the session of the
+			// first access.
+			if rec := d.do("GET", "/dashboard?notice=setup.tls13_done", nil); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "TLS 1.3") {
+				t.Errorf("/dashboard = %d\n%s", rec.Code, rec.Body.String())
+			}
+			if st := d.probe(); st != softether.StatePasswordSet {
+				t.Errorf("probe after setup = %v, want password-set", st)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			cfg, err := rpcapi.New(rpc.NewClient(apiURL, d.pins, false)).GetConfig(ctx, rpc.Credential{Password: adminPassword})
+			if err != nil {
+				t.Fatalf("GetConfig: %v", err)
+			}
+			for item, want := range map[string]string{"Tls_Disable1_0": "true", "Tls_Disable1_1": "true", "Tls_Disable1_2": "true", "Tls_Disable1_3": "false"} {
+				it, ok, err := softcfg.Lookup(bytes.TrimRight(cfg.FileData, "\x00"), []string{"ServerConfiguration"}, item)
+				if err != nil || !ok || it.Value != want {
+					t.Errorf("%s = %q (found %v, err %v), want %s", item, it.Value, ok, err, want)
+				}
+			}
+			for _, w := range []string{`"action":"server_tls_versions"`, `"role":"setup"`, `"detail":"1.0,1.1,1.2,1.3->1.3"`, `"result":"done"`} {
+				if !strings.Contains(log.String(), w) {
+					t.Errorf("the audit lacks %s\n%s", w, log.String())
+				}
+			}
+			if strings.Contains(log.String(), adminPassword) {
+				t.Error("password in the log")
+			}
+		})
 	}
 }
 

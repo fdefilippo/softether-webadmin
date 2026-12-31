@@ -17,6 +17,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptrace"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -93,16 +94,23 @@ type Client struct {
 	http      *http.Client
 	nextID    atomic.Uint64
 
-	mu       sync.Mutex // serializes pin verification, guards observed
+	mu       sync.Mutex // serializes pin verification, guards observed, tlsVersion and closed
 	observed string
+	closed   bool // set by Close: no handshake is accepted any more
+	// tlsVersion is the TLS version of the last connection whose certificate
+	// was accepted, 0 if none yet.
+	tlsVersion uint16
 
 	log *slog.Logger // debug trace of calls; nil logs nothing
+
+	own ownConns // the local addresses of the client's TCP connections, see OwnConn
 }
 
 // NewClient returns a client for the API at baseURL. When no pin exists and
 // allowTOFU is true, the first certificate presented is trusted and saved.
 func NewClient(baseURL string, pins PinStore, allowTOFU bool) *Client {
 	c := &Client{url: baseURL, pins: pins, allowTOFU: allowTOFU}
+	c.own.linger = ownConnLinger
 	// Every client has its own transport: no sharing with http.DefaultTransport,
 	// no proxy from the environment (credentials must go straight to the
 	// server), and no connection reuse, so that every call is verified against
@@ -118,6 +126,7 @@ func NewClient(baseURL string, pins PinStore, allowTOFU bool) *Client {
 		},
 		DisableKeepAlives:   true,
 		TLSHandshakeTimeout: handshakeTimeout,
+		DialContext:         c.dial,
 	}
 	c.http = &http.Client{
 		Transport: tr,
@@ -125,6 +134,133 @@ func NewClient(baseURL string, pins PinStore, allowTOFU bool) *Client {
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	return c
+}
+
+// ownConnLinger is how long OwnConn still answers for a connection after the
+// client closed it. The transport closes the connection of a call as soon as
+// the reply is read, before the caller can look at what the reply says: the
+// connection that read the server's list of connections would never be found
+// in it otherwise. The server too lists a connection for a moment after its
+// end.
+const ownConnLinger = 2 * time.Second
+
+// ownConns are the local addresses of the TCP connections of a client: the
+// open ones, with the zero time, and the ones closed less than linger ago,
+// with the time they were closed at.
+type ownConns struct {
+	mu    sync.Mutex
+	addrs map[netip.AddrPort]time.Time
+	// linger is ownConnLinger, or what a test set on its own client before
+	// the first call: it belongs to the client, because the transport of
+	// another client may still be closing a connection, and reading it,
+	// while a test runs.
+	linger time.Duration
+}
+
+// prune drops the connections closed more than o.linger ago. o.mu is held.
+func (o *ownConns) prune(now time.Time) {
+	for a, closed := range o.addrs {
+		if !closed.IsZero() && now.Sub(closed) >= o.linger {
+			delete(o.addrs, a)
+		}
+	}
+}
+
+func (o *ownConns) opened(a netip.AddrPort) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.prune(time.Now())
+	if o.addrs == nil {
+		o.addrs = map[netip.AddrPort]time.Time{}
+	}
+	o.addrs[a] = time.Time{}
+}
+
+func (o *ownConns) closed(a netip.AddrPort) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	now := time.Now()
+	o.prune(now)
+	if _, ok := o.addrs[a]; ok {
+		o.addrs[a] = now
+	}
+}
+
+// ownConn is a TCP connection of the client: Close takes its local address
+// out of the open ones.
+type ownConn struct {
+	net.Conn
+	local netip.AddrPort
+	set   *ownConns
+	once  sync.Once
+}
+
+func (c *ownConn) Close() error {
+	c.once.Do(func() { c.set.closed(c.local) })
+	return c.Conn.Close()
+}
+
+// dial is the DialContext of the transport: the dialer the transport uses
+// when it is given none, and the local address of the connection recorded
+// until its Close.
+func (c *Client) dial(ctx context.Context, network, addr string) (net.Conn, error) {
+	var d net.Dialer
+	conn, err := d.DialContext(ctx, network, addr)
+	if err != nil {
+		return nil, err
+	}
+	tcp, ok := conn.LocalAddr().(*net.TCPAddr)
+	if !ok {
+		return conn, nil
+	}
+	local := tcp.AddrPort()
+	c.own.opened(local)
+	return &ownConn{Conn: conn, local: local, set: &c.own}, nil
+}
+
+// OwnConn reports whether the connection the server lists as coming from ip
+// and port (EnumConnection) is one of this client's: open now, or closed less
+// than ownConnLinger ago. The port and the address must be the local ones of
+// the connection; for a connection over IPv6, which the server lists with the
+// address 0.0.0.0, the port alone tells. A server that sees the client under
+// another address (a port forward) lists connections OwnConn does not know.
+// A nil client has no connections.
+func (c *Client) OwnConn(ip string, port uint32) bool {
+	if c == nil || port == 0 || port > 65535 {
+		return false
+	}
+	listed, _ := netip.ParseAddr(ip) // the zero Addr, equal to none, when it is not one
+	listed = listed.Unmap()
+	c.own.mu.Lock()
+	defer c.own.mu.Unlock()
+	c.own.prune(time.Now())
+	for a := range c.own.addrs {
+		if uint32(a.Port()) != port {
+			continue
+		}
+		if local := a.Addr().Unmap(); local.Is6() || local == listed {
+			return true
+		}
+	}
+	return false
+}
+
+// errClosed fails the handshakes that end after Close.
+var errClosed = errors.New("rpc: client closed")
+
+// Close ends the use of the client: once it returns the client does not read
+// or write the pin store any more, and every later call fails.
+//
+// It exists because a call that returns does not mean its handshake is over.
+// The transport does not stop a handshake when the call that asked for it is
+// cancelled: it goes on in a goroutine of its own, and with trust on first use
+// it would save the pin when it completes, after the caller, and possibly the
+// whole daemon, believed the client idle. Close waits for a verification in
+// progress and makes the later ones fail before they touch the store.
+func (c *Client) Close() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.closed = true
 }
 
 func (c *Client) verifyConnection(cs tls.ConnectionState) error {
@@ -135,6 +271,9 @@ func (c *Client) verifyConnection(cs tls.ConnectionState) error {
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.closed {
+		return errClosed
+	}
 	c.observed = presented
 
 	pinned, ok, err := c.pins.Load()
@@ -145,6 +284,7 @@ func (c *Client) verifyConnection(cs tls.ConnectionState) error {
 		if pinned != presented {
 			return &CertMismatchError{Pinned: pinned, Presented: presented}
 		}
+		c.tlsVersion = cs.Version
 		return nil
 	}
 	if !c.allowTOFU {
@@ -153,7 +293,18 @@ func (c *Client) verifyConnection(cs tls.ConnectionState) error {
 	if err := c.pins.Save(presented); err != nil {
 		return &pinStoreError{err}
 	}
+	c.tlsVersion = cs.Version
 	return nil
+}
+
+// ObservedTLSVersion returns the TLS version (tls.VersionTLS13, ...) the
+// server negotiated on the last connection whose certificate was accepted, or
+// 0 if there was none yet. The client offers every version from TLS 1.2 up, so
+// a version below 1.3 means the server did not take TLS 1.3.
+func (c *Client) ObservedTLSVersion() uint16 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.tlsVersion
 }
 
 // ObservedFingerprint returns the fingerprint of the last certificate seen,
@@ -311,6 +462,26 @@ func classifyTransportError(err error) error {
 // nothing is saved. After verification it returns the observed fingerprint,
 // including when saving the pin fails. Only a nil error confirms persistence.
 func TrustServerCert(ctx context.Context, apiURL string, pins PinStore, expected string) (string, error) {
+	fp, err := PresentedFingerprint(ctx, apiURL)
+	if err != nil {
+		return "", err
+	}
+	if expected != "" && !strings.EqualFold(strings.TrimSpace(expected), fp) {
+		return "", &CertMismatchError{Pinned: strings.ToLower(strings.TrimSpace(expected)), Presented: fp}
+	}
+	if err := pins.Save(fp); err != nil {
+		return fp, err
+	}
+	return fp, nil
+}
+
+// PresentedFingerprint performs only a TLS handshake against the host:port of
+// apiURL (no HTTP request, no credentials) and returns the fingerprint of the
+// leaf certificate the server presents. It trusts and saves nothing: a caller
+// that expects the server to change its certificate watches for the change
+// with it, and then trusts the new one by its fingerprint (TrustServerCert).
+// A server that does not answer is ErrUnreachable.
+func PresentedFingerprint(ctx context.Context, apiURL string) (string, error) {
 	u, err := url.Parse(apiURL)
 	if err != nil {
 		return "", fmt.Errorf("rpc: invalid URL: %w", err)
@@ -323,7 +494,7 @@ func TrustServerCert(ctx context.Context, apiURL string, pins PinStore, expected
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
 	d := tls.Dialer{Config: &tls.Config{
-		InsecureSkipVerify: true, // trust is established by the caller via `expected`
+		InsecureSkipVerify: true, // trust is established by the caller, by the fingerprint
 		MinVersion:         tls.VersionTLS12,
 	}}
 	conn, err := d.DialContext(ctx, "tcp", host)
@@ -335,13 +506,5 @@ func TrustServerCert(ctx context.Context, apiURL string, pins PinStore, expected
 	if len(certs) == 0 {
 		return "", errors.New("rpc: server presented no certificate")
 	}
-	fp := Fingerprint(certs[0].Raw)
-
-	if expected != "" && !strings.EqualFold(strings.TrimSpace(expected), fp) {
-		return "", &CertMismatchError{Pinned: strings.ToLower(strings.TrimSpace(expected)), Presented: fp}
-	}
-	if err := pins.Save(fp); err != nil {
-		return fp, err
-	}
-	return fp, nil
+	return Fingerprint(certs[0].Raw), nil
 }
