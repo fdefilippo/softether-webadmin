@@ -55,8 +55,8 @@ func testCA(t *testing.T, cn string, notAfter time.Time, isCA bool) []byte {
 func certsEnv(t *testing.T) (e *env, server, hub *browser, alfa, beta []byte) {
 	t.Helper()
 	e, server, hub = usersEnv(t)
-	alfa = testCA(t, "Alfa Root CA", time.Now().AddDate(5, 0, 0), true)
-	beta = testCA(t, "Beta Old CA", time.Now().AddDate(-1, 0, 0), false)
+	alfa = testCA(t, "Alfa Root CA", e.clock.Now().AddDate(5, 0, 0), true)
+	beta = testCA(t, "Beta Old CA", e.clock.Now().AddDate(-1, 0, 0), false)
 	e.fake.AddCA("HQ", alfa)
 	e.fake.AddCA("HQ", beta)
 	return e, server, hub, alfa, beta
