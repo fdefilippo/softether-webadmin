@@ -59,7 +59,7 @@ and the TLS 1.3 switch of the first access, with the fixes found on the way.
   the Virtual Hub Administrators are closed at every change of mode. Audit event
   `cluster_setting_changed`. The status shows, on a controller, the Cluster Member List and the
   page of a member (public ports, running Virtual Hubs, certificate) and, on a member, the
-  connection to the controller with its last error. SoftEther 5.2.5189 and 4.42 give every member
+  connection to the controller with its last error. SoftEther 5.2.5189 and 4.44 give every member
   the same identifier, so only the first server of the list has its own page, and the page says so.
 - **Virtual Hubs in a cluster.** On a Cluster Controller the type of a Hub (Static or Dynamic) is
   shown read-only in its properties, because SoftEther does not let it change after the creation.
